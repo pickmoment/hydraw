@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#f3f5f8" />
+    <title>Hydraw · 드로잉 스튜디오</title>
+    <link rel="icon" href="/src/ui/mark.svg" />
+  </head>
+  <body>
+    <header id="top"></header>
+    <main id="stage">
+      <div id="paper"><canvas id="art" aria-label="그림 캔버스"></canvas><svg id="overlay"></svg></div>
+      <div id="colors" class="float"></div>
+      <nav id="side" class="float"></nav>
+      <div id="zoom" class="float"></div>
+      <div id="utility"></div>
+      <nav id="dock" class="float"></nav>
+      <aside id="panel" class="float" hidden></aside>
+      <div id="toast" role="status"></div>
+      <div id="cursor"></div>
+    </main>
+    <dialog id="modal"></dialog>
+    <input hidden id="file" type="file" accept=".hydraw,.svg" />
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

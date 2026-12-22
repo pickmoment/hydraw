@@ -1,0 +1,70 @@
+import { icon } from '../icons.js'
+import { sound } from '../../audio/sound.js'
+import { defaultSize, validSize, sameSize } from '../../shared/dimensions.js'
+
+export function filePanel({ state: { doc } }, { action, rule }) {
+  return (
+    '<div>' +
+    action('gallery', 'FilePlus2', '새 그림 · 밑그림') +
+    action('rename', 'FilePenLine', '이름 변경') +
+    action('resize', 'Scaling', `그림 크기 · ${doc.width} × ${doc.height} px`) +
+    action('load', 'FolderOpen', '불러오기 · Hydraw, SVG') +
+    action('save', 'Save', '프로젝트 저장') +
+    rule +
+    action('panel:sound', sound.volume ? 'Volume2' : 'VolumeX', '소리 설정') +
+    action('help', 'CircleHelp', '미션과 단축키') +
+    '</div>'
+  )
+}
+
+export function exportPanel({ state: { doc } }, { action, rule, note }) {
+  const preferred = sameSize(doc, defaultSize) ? 2 : 1
+  const scales = [1, 2, 3]
+    .map((s) => {
+      const width = doc.width * s,
+        height = doc.height * s
+      return validSize({ width, height })
+        ? `<option value="${s}" ${s === preferred ? 'selected' : ''}>${s}×　${width} × ${height} px</option>`
+        : ''
+    })
+    .join('')
+  return (
+    `<h3>PNG 이미지</h3><select id="scale" aria-label="이미지 크기">${scales}</select><label class="row"><input type="checkbox" id="alpha">투명 배경</label><button class="primary" data-action="png">` +
+    icon('Download', 17) +
+    'PNG 저장</button>' +
+    rule +
+    '<div>' +
+    action('svg', 'FileCode2', '벡터 원본 · SVG') +
+    action('save', 'Save', '프로젝트 · Hydraw') +
+    action('movie', 'Film', '타임랩스 · WebM') +
+    '</div>' +
+    note('SVG에는 질감과 명암이 제외됩니다. 모든 편집 기록은 프로젝트 파일에 보관하세요.')
+  )
+}
+
+export function soundPanel({ rails }, { range, cmd, note, reopen }) {
+  return (
+    range(
+      '효과음 볼륨',
+      sound.volume * 100,
+      (v) => {
+        sound.volume = v / 100
+        rails()
+      },
+      0,
+      100,
+      '%',
+      () => sound.pop(),
+    ) +
+    cmd(
+      sound.volume ? '음소거' : '소리 켜기',
+      () => {
+        sound.volume = sound.volume ? 0 : 0.5
+        sound.pop()
+        reopen()
+      },
+      'soft',
+    ) +
+    note('펜의 속도에 맞춘 연필 소리와 채우기 효과음을 들을 수 있어요.')
+  )
+}

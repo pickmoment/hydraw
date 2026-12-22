@@ -1,0 +1,96 @@
+import { drawItem, render } from '../scene/index.js'
+
+function unchanged(a, b) {
+  if (a === b) return true
+  return (
+    b &&
+    a.id === b.id &&
+    a.d === b.d &&
+    a.erase === b.erase &&
+    a.fill === b.fill &&
+    a.stroke === b.stroke &&
+    a.width === b.width &&
+    a.rule === b.rule &&
+    (a.m === b.m || (a.m && b.m && a.m.every((value, index) => value === b.m[index])))
+  )
+}
+
+function evenPixels(px) {
+  return Math.max(2, Math.round(px / 2) * 2)
+}
+
+export function painter(canvas, final, longestEdge) {
+  const { width: finalWidth, height: finalHeight } = final
+  const outputScale = longestEdge / Math.max(finalWidth, finalHeight)
+  canvas.width = evenPixels(finalWidth * outputScale)
+  canvas.height = evenPixels(finalHeight * outputScale)
+  const ctx = canvas.getContext('2d')
+  const surfaces = new Map()
+  let previousWidth, previousHeight, clippedCanvas, finishedCanvas
+
+  return ({ doc, finished }) => {
+    const { width, height } = canvas
+    const { width: sourceWidth, height: sourceHeight } = doc
+    const scale = Math.min(width / sourceWidth, height / sourceHeight)
+    const frameWidth = Math.max(1, Math.round(sourceWidth * scale)),
+      frameHeight = Math.max(1, Math.round(sourceHeight * scale))
+    const left = Math.floor((width - frameWidth) / 2),
+      top = Math.floor((height - frameHeight) / 2)
+
+    ctx.fillStyle = '#f3f5fa'
+    ctx.fillRect(0, 0, width, height)
+    if (finished) {
+      if (!finishedCanvas) {
+        finishedCanvas = document.createElement('canvas')
+        render(doc, finishedCanvas, { s: scale })
+      }
+      ctx.drawImage(finishedCanvas, left, top)
+      return
+    }
+    if (doc.layers.some((layer) => layer.clip)) {
+      clippedCanvas ??= document.createElement('canvas')
+      render(doc, clippedCanvas, {
+        s: scale,
+        fast: true,
+      })
+      ctx.drawImage(clippedCanvas, left, top)
+      return
+    }
+
+    if (sourceWidth !== previousWidth || sourceHeight !== previousHeight) {
+      surfaces.clear()
+      previousWidth = sourceWidth
+      previousHeight = sourceHeight
+    }
+    ctx.fillStyle = doc.bg
+    ctx.fillRect(left, top, frameWidth, frameHeight)
+    const active = new Set()
+    for (const layer of doc.layers) {
+      if (!layer.visible || !layer.opacity || !layer.items.length) continue
+      active.add(layer.id)
+      let current = surfaces.get(layer.id)
+      if (!current) {
+        const backing = document.createElement('canvas')
+        backing.width = frameWidth
+        backing.height = frameHeight
+        const layerCtx = backing.getContext('2d')
+        layerCtx.setTransform(frameWidth / sourceWidth, 0, 0, frameHeight / sourceHeight, 0, 0)
+        current = { backing, ctx: layerCtx, items: [] }
+        surfaces.set(layer.id, current)
+      }
+      const append = current.items.every((item, index) => unchanged(item, layer.items[index]))
+      const start = append ? current.items.length : 0
+      if (!append) current.ctx.clearRect(0, 0, sourceWidth, sourceHeight)
+      for (let i = start; i < layer.items.length; i++) drawItem(current.ctx, layer.items[i])
+      current.items = layer.items
+      ctx.save()
+      ctx.globalAlpha = layer.opacity
+      ctx.globalCompositeOperation = layer.blend === 'normal' ? 'source-over' : layer.blend
+      ctx.drawImage(current.backing, left, top)
+      ctx.restore()
+    }
+    for (const id of surfaces.keys()) {
+      if (!active.has(id)) surfaces.delete(id)
+    }
+  }
+}

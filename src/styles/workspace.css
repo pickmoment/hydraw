@@ -1,0 +1,46 @@
+#stage {
+  position: relative;
+  isolation: isolate;
+  height: calc(100dvh - var(--head));
+  background:
+    radial-gradient(circle, #d8dde7 0.9px, transparent 1.1px) center center/20px 20px,
+    #f2f4f8;
+  overflow: hidden;
+  touch-action: none;
+}
+#paper {
+  position: absolute;
+  background: white;
+  box-shadow:
+    0 5px 22px #2333550e,
+    0 1px 4px #1624450e,
+    0 0 0 1px #212d4608;
+  border-radius: 12px;
+  touch-action: none;
+}
+#art,
+#overlay {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+#overlay {
+  pointer-events: none;
+  overflow: visible;
+}
+#art {
+  cursor: crosshair;
+  touch-action: none;
+}
+#cursor {
+  display: none;
+  position: fixed;
+  border: 1.5px solid #273346;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #ffffffc9;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+}

@@ -1,0 +1,207 @@
+@media (max-height: 760px) {
+  :root {
+    --head: 58px;
+    --dock: 74px;
+    --gap: 13px;
+    --rail: 20px;
+  }
+  #dock .tool svg {
+    width: 30px;
+    height: 30px;
+  }
+  #colors {
+    gap: 10px;
+  }
+  #dock button {
+    gap: 1px;
+  }
+}
+@media (max-width: 920px) {
+  :root {
+    --rail: 14px;
+  }
+  #dock button {
+    width: 62px;
+  }
+  #dock {
+    gap: 1px;
+  }
+  #zoom .sep,
+  #zoom .fit {
+    display: none;
+  }
+  header {
+    padding: 0 15px;
+    gap: 5px;
+  }
+  header .sep {
+    margin: 0 4px;
+  }
+}
+@media (max-width: 760px), (max-height: 540px) {
+  :root {
+    --head: 56px;
+    --dock: 69px;
+    --gap: 12px;
+    --rail: 11px;
+  }
+  header {
+    padding: 0 10px;
+    gap: 2px;
+  }
+  .logo {
+    font-size: 0;
+    gap: 0;
+  }
+  .logo img {
+    width: 32px;
+  }
+  header .title {
+    font-size: 13px;
+    gap: 4px;
+    padding: 0 4px;
+  }
+  .title span {
+    max-width: 25vw;
+  }
+  #status,
+  header .sep,
+  header button span.label {
+    display: none;
+  }
+  #top .history {
+    gap: 0;
+  }
+  #top .history button,
+  #top .play,
+  #top .primary {
+    padding: 0;
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
+  }
+  #dock {
+    width: min(420px, calc(100% - 18px));
+    padding: 5px;
+    border-radius: 20px;
+    gap: 1px;
+    bottom: max(var(--gap), env(safe-area-inset-bottom));
+  }
+  #dock button,
+  #dock .config {
+    flex: 1;
+    min-width: 0;
+    font-size: 11px;
+    border-radius: 15px;
+    gap: 2px;
+  }
+  #dock .tool svg {
+    width: 29px;
+    height: 29px;
+  }
+  #side,
+  #colors {
+    flex-direction: row;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    padding: 6px 8px;
+    gap: 7px;
+    top: 12px;
+    border-radius: 28px;
+  }
+  #colors {
+    top: auto;
+    bottom: calc(var(--dock) + var(--gap) + 14px);
+  }
+  #colors .rule {
+    width: 1px;
+    height: 20px;
+  }
+  #colors button {
+    width: clamp(24px, 7.4vw, 32px);
+    height: clamp(24px, 7.4vw, 32px);
+    min-height: unset;
+    min-width: unset;
+  }
+  #colors button.swatch.chosen:after {
+    inset: -4px;
+  }
+  #side {
+    left: var(--rail);
+    transform: none;
+    padding: 3px;
+    gap: 0;
+    border-radius: 14px;
+  }
+  #side button {
+    width: 39px;
+    height: 36px;
+    border-radius: 11px;
+    font-size: 0;
+    gap: 0;
+  }
+  #side button svg {
+    height: 20px;
+  }
+  #zoom {
+    right: var(--rail);
+    left: auto;
+    top: 12px;
+    bottom: auto;
+    padding: 3px;
+  }
+  #zoom .pct {
+    width: 45px;
+  }
+  #zoom .sep,
+  #zoom .fit {
+    display: none;
+  }
+  #utility {
+    display: none;
+  }
+  #panel,
+  #panel[data-pos] {
+    left: 10px;
+    right: auto;
+    top: 8px;
+    max-height: calc(100% - var(--dock) - var(--gap) - 22px);
+    width: min(320px, calc(100% - 20px));
+  }
+  #panel[data-pos='tool'],
+  #panel[data-pos='left'] {
+    top: auto;
+    bottom: calc(var(--dock) + var(--gap) + 8px);
+  }
+  #panel[data-pos='export'] {
+    right: 10px;
+    left: auto;
+  }
+  #toast {
+    bottom: calc(var(--dock) + var(--gap) + 65px);
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #colors {
+    bottom: auto;
+    top: 8px;
+  }
+  #stage #side,
+  #zoom {
+    top: 8px;
+  }
+  #side button {
+    width: 34px;
+  }
+  #zoom .pct {
+    width: 36px;
+  }
+  #colors button {
+    width: 23px;
+    height: 23px;
+  }
+  #colors {
+    gap: 6px;
+  }
+}

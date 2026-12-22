@@ -1,0 +1,95 @@
+import { strokePath } from '../geometry/index.js'
+
+function reveal(doc, count) {
+  return {
+    ...doc,
+    layers: doc.layers.map((layer) => {
+      if (!layer.visible || !layer.opacity) return layer
+      const items = layer.items.slice(0, Math.max(0, count))
+      count -= layer.items.length
+      return { ...layer, items }
+    }),
+  }
+}
+
+function findNewStroke(before, after) {
+  const existing = new Set(before.layers.flatMap((layer) => layer.items.map((item) => item.id)))
+  for (const [layerIndex, layer] of after.layers.entries()) {
+    if (!layer.visible || !layer.opacity) continue
+    const index = layer.items.findIndex((item) => item.points?.length > 1 && !existing.has(item.id))
+    if (index >= 0) return { layerIndex, index, item: layer.items[index] }
+  }
+  return null
+}
+
+function drawStrokeTo(doc, stroke, fraction) {
+  const { layerIndex, index, item } = stroke
+  const position = fraction * (item.points.length - 1)
+  const integer = Math.floor(position)
+  const part = item.points.slice(0, integer + 1)
+  const next = item.points[integer + 1]
+  if (next && position > integer) {
+    const start = part.at(-1)
+    const end = { ...start }
+    for (const key of ['x', 'y', 'p', 'tiltX', 'tiltY']) {
+      if (Number.isFinite(next[key]) && Number.isFinite(start[key])) {
+        end[key] += (next[key] - start[key]) * (position - integer)
+      }
+    }
+    part.push(end)
+  }
+  const layers = doc.layers.slice()
+  const items = layers[layerIndex].items.slice()
+  items[index] = {
+    ...item,
+    d: strokePath(part, item.size, item.smoothing, item.tip),
+  }
+  layers[layerIndex] = { ...layers[layerIndex], items }
+  return { ...doc, layers }
+}
+
+export function timeline(history) {
+  const end = history.index
+  const initial = history.get(0)
+  const final = end ? history.get(end) : initial
+  const initialItems = initial.layers.reduce(
+    (count, layer) => count + (layer.visible && layer.opacity ? layer.items.length : 0),
+    0,
+  )
+  const intro = initialItems ? Math.min(4000, 460 + initialItems * 96) : 240
+  const step = end ? Math.min(480, 6100 / end) : 0
+  const finish = intro + end * step
+  const duration = finish + 850
+  let pair
+
+  function read(index) {
+    if (!index) return initial
+    if (index === end) return final
+    if (index === pair?.index) return pair.before
+    if (pair && index === pair.index + 1) return pair.after
+    return history.get(index)
+  }
+
+  return {
+    final,
+    duration,
+    frameAt(time) {
+      if (time >= finish) return { doc: final, finished: true }
+      if (time < intro) {
+        const progress = Math.max(0, (time - 180) / (intro - 180))
+        return { doc: reveal(initial, Math.floor(progress * (initialItems + 1))) }
+      }
+      const position = (time - intro) / step
+      const index = Math.min(end - 1, Math.floor(position))
+      if (pair?.index !== index) {
+        const before = read(index)
+        const after = read(index + 1)
+        pair = { index, before, after, stroke: findNewStroke(before, after) }
+      }
+      const amount = position - index
+      if (amount >= 0.94) return { doc: pair.after }
+      if (pair.stroke) return { doc: drawStrokeTo(pair.after, pair.stroke, amount / 0.94) }
+      return { doc: amount < 0.25 ? pair.before : pair.after }
+    },
+  }
+}

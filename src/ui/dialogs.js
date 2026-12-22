@@ -1,0 +1,139 @@
+import { templates } from '../artwork/index.js'
+import { project, render, resizeProject } from '../scene/index.js'
+import { bindSize, sizeFields } from './size.js'
+import { escape as esc } from '../shared/escape.js'
+import { $, btn, notify } from './dom.js'
+
+export function createDialogs({ state, modal, tools, defaultKeys, commit, update, dock }) {
+  function dialog(title, body) {
+    if (modal.open) modal.close()
+    modal.innerHTML = `<div class="heading"><h2>${title}</h2>${btn('dismiss', 'X', '닫기')}</div>${body}`
+    modal.showModal()
+  }
+  function gallery() {
+    dialog(
+      '새 그림 시작하기',
+      `<div class="stack">${sizeFields()}<div class="gallery">${[null, ...templates].map((t, i) => `<button data-action="new:${i}"><span class="size-preview"><canvas></canvas></span>${esc(t?.name || '빈 캔버스')}</button>`).join('')}</div>
+      <div class="line"><p class="small">실행 취소로 이전 그림에 돌아갈 수 있어요.</p><button class="soft" data-action="save">현재 그림 저장</button></div></div>`,
+    )
+    bindSize(modal, (size) => {
+      modal.querySelectorAll('canvas').forEach((c, i) => {
+        render(project(templates[i - 1], size), c, {
+          s: Math.min(512 / size.width, 320 / size.height),
+          fast: true,
+        })
+      })
+    })
+  }
+  function resize() {
+    dialog(
+      '그림 크기 변경',
+      `<div class="stack">${sizeFields(state.doc)}
+      <div class="size-preview"><canvas aria-label="크기 변경 미리보기"></canvas></div>
+      <select id="resizeMode" aria-label="크기 변경 방식">
+        <option value="fit">그림을 비율에 맞춰 확대·축소</option>
+        <option value="canvas">캔버스만 변경</option>
+      </select>
+      <p class="small" id="resizeHint"></p>
+      <div class="row"><button class="soft" data-action="dismiss">취소</button>
+      <button class="primary grow" data-action="applySize">적용</button></div></div>`,
+    )
+    bindSize(modal, (size, mode) => {
+      $('#resizeHint').textContent =
+        mode === 'canvas'
+          ? '그림 크기는 그대로 두고 중앙에 배치해요. 캔버스 밖의 내용은 가려지며 삭제되지 않아요.'
+          : '모든 레이어를 같은 비율로 조절해 중앙에 배치해요. 남는 공간은 배경색으로 채워져요.'
+      const preview = resizeProject(structuredClone(state.doc), size, mode)
+      render(preview, modal.querySelector('canvas'), {
+        s: Math.min(900 / size.width, 420 / size.height),
+        fast: true,
+      })
+    })
+  }
+  function rename(layer) {
+    const o = layer || state.doc
+    dialog(
+      layer ? '레이어 이름 변경' : '그림 이름 변경',
+      `<form class="stack"><input required maxlength="60" value="${esc(o.name)}" aria-label="이름"><button class="primary">확인</button></form>`,
+    )
+    const field = modal.querySelector('input')
+    field.select()
+    modal.querySelector('form').onsubmit = (e) => {
+      e.preventDefault()
+      if (!field.value.trim()) return
+      o.name = field.value.trim()
+      modal.close()
+      commit()
+      update()
+    }
+  }
+  function help() {
+    dialog(
+      '그리기 가이드',
+      `<div class="stack"><h3>첫 미션 · 동그라미 3개로 곰 그리기</h3><p class="small">빈 캔버스에서 블롭으로 큰 원을 그리고, 양쪽 위에 작은 원을 붙이세요. 스마트 펜으로 눈과 입을 더하고 스타일에서 질감을 골라 보세요.</p><button class="primary" data-action="mission">빈 캔버스에서 시작</button><div class="rule"></div>
+ ${[
+   ['도구 선택 · 블롭, 펜, 채우기, 변형, 지우개', Object.values(state.keys).join('  ')],
+   ['도구 설정', '선택한 도구 다시 클릭'],
+   ['이동 · 확대와 축소', 'Space + 드래그 · 휠'],
+   ['화면 맞춤', '0'],
+   ['실행 취소 · 다시 실행', 'Ctrl Z · Ctrl Shift Z'],
+   ['색상 추출', 'I'],
+   ['복제 · 삭제', 'Ctrl D · Delete'],
+   ['프로젝트 저장 · 불러오기', 'Ctrl S · Ctrl O'],
+ ]
+   .map(([a, b]) => `<div class="line"><span>${a}</span><kbd>${b}</kbd></div>`)
+   .join('')}
+ <button data-action="keys" class="soft">도구 단축키 변경</button>
+ <p class="small">두 손가락으로 이동하거나 확대할 수 있어요. 변형에서 대상을 두 번 누르면 조절점을 편집합니다. 그림은 현재 브라우저에 자동 저장됩니다.</p></div>`,
+    )
+  }
+  function shortcuts() {
+    dialog(
+      '도구 단축키',
+      `<form class="stack">${Object.entries(tools)
+        .map(
+          ([k, t]) =>
+            `<label class="line">${t}<input style="width:64px;text-align:center;text-transform:uppercase" name="${k}" value="${state.keys[k]}" maxlength="1" required></label>`,
+        )
+        .join('')}
+ <p class="small">스포이트에 지정된 I를 제외한 영문 한 글자를 사용하세요.</p><p id="error" role="alert"></p><div class="row"><button type="button" class="soft">기본값</button><button type="submit" class="primary grow">적용</button></div></form>`,
+    )
+    const form = modal.querySelector('form')
+    for (const field of form.querySelectorAll('input')) field.onfocus = () => field.select()
+    form.querySelector('button').onclick = () => {
+      for (const [k, v] of Object.entries(defaultKeys)) form.elements[k].value = v
+    }
+    form.onsubmit = (e) => {
+      e.preventDefault()
+      const keys = Object.fromEntries(Array.from(new FormData(form), ([k, v]) => [k, v.toUpperCase()]))
+      const list = Object.values(keys)
+      if (list.some((k) => !/^[A-HJ-Z]$/.test(k)) || new Set(list).size !== list.length) {
+        $('#error').textContent = '중복 없이 서로 다른 키를 입력하세요.'
+        return
+      }
+      state.keys = keys
+      try {
+        localStorage.setItem('hydraw-shortcuts', JSON.stringify(keys))
+      } catch {
+        notify('이번 세션에서만 적용됩니다.')
+      }
+      modal.close()
+      dock()
+    }
+  }
+
+  modal.addEventListener('click', (e) => {
+    if (
+      e.target === modal &&
+      !(
+        e.clientX >= modal.offsetLeft &&
+        e.clientX <= modal.offsetLeft + modal.offsetWidth &&
+        e.clientY >= modal.offsetTop &&
+        e.clientY <= modal.offsetTop + modal.offsetHeight
+      )
+    )
+      modal.close()
+  })
+
+  return { dialog, gallery, resize, rename, help, shortcuts }
+}

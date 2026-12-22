@@ -1,0 +1,29 @@
+{
+  "dependencies": {
+    "@fontsource-variable/noto-sans-kr": "^5.3.2",
+    "@fontsource-variable/nunito": "^5.3.1",
+    "lucide": "^1.95.0",
+    "paper": "^0.17.0",
+    "vite": "^8.4.5"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "prettier": "^3.10.3",
+    "sharp": "^0.35.6"
+  },
+  "name": "hydraw",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "npm run build:web && npm run build:offline",
+    "build:web": "vite build --logLevel warn && node build/verify.mjs",
+    "build:offline": "node build/standalone.mjs",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "playwright test",
+    "standalone": "npm run build:offline",
+    "pretest": "npm run build",
+    "format": "prettier --write src build tests vite.config.js playwright.config.js index.html",
+    "test:unit": "node --test --test-isolation=none tests/*.test.mjs",
+    "check": "npm run test:unit && npm test"
+  }
+}

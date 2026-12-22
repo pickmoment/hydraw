@@ -1,0 +1,105 @@
+:root {
+  font:
+    14px 'Nunito Variable',
+    'Noto Sans KR Variable',
+    sans-serif;
+  color: #252b3b;
+  --blue: #5362ee;
+  --pale: #eef0ff;
+  --gray: #697286;
+  --line: #e6e9ef;
+  --head: 68px;
+  --dock: 84px;
+  --gap: 22px;
+  --rail: 30px;
+  --float: 0 4px 14px #2634550a, 0 1px 3px #17224608;
+  letter-spacing: -0.025em;
+}
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #f2f4f8;
+  user-select: none;
+  overscroll-behavior: none;
+}
+button,
+input,
+select {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+button {
+  border: none;
+  background: none;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  font-weight: 650;
+  flex-shrink: 0;
+  color: #3b4356;
+  border-radius: 10px;
+  transition:
+    background 0.14s,
+    color 0.14s,
+    transform 0.14s;
+  min-width: 34px;
+  min-height: 34px;
+}
+button:hover {
+  background: #f0f2f7;
+  color: #192034;
+}
+button:active:not(:disabled) {
+  transform: scale(0.96);
+}
+button:disabled {
+  opacity: 0.33;
+  cursor: default;
+}
+button.active,
+button.active:hover {
+  background: var(--pale);
+  color: var(--blue);
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 3px solid #8893ff88;
+  outline-offset: 2px;
+}
+[hidden] {
+  display: none !important;
+}
+button.primary {
+  background: var(--blue);
+  color: white;
+  padding: 0 18px;
+  min-height: 40px;
+  border-radius: 12px;
+  box-shadow: 0 2px 4px #5362ee26;
+}
+button.primary:hover {
+  background: #4350df;
+}
+button.soft {
+  background: #f3f5fa;
+  padding: 0 12px;
+}
+button.soft:hover {
+  background: #e8ecf6;
+}
+button.danger {
+  color: #d84361;
+}
+svg {
+  flex-shrink: 0;
+  display: block;
+}
