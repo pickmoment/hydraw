@@ -2,19 +2,24 @@ import { editablePath, nodesPath, splitSegment } from '../geometry/curves.js'
 import { length, unit } from '../geometry/common.js'
 import { editPath, setEditPath } from './source.js'
 
+export const isNodeMode = (mode) => mode === 'nodes' || mode === 'cuts'
+
 // Selection lives only for this exact path. Replacing the path (e.g. by
 // simplifying it) invalidates references to the previous anchors.
 export function nodeEdit(s, item) {
   const edit = s.nodeEdit
-  const d = editPath(item)
-  if (edit?.item === item && edit.d === d) return edit
-  return (s.nodeEdit = { item, d, contours: editablePath(d), selected: new Set() })
+  const cutIndex = s.mode === 'cuts' ? s.cutIndex : undefined
+  const d = editPath(item, cutIndex)
+  if (edit?.item === item && edit.d === d && edit.cutIndex === cutIndex) return edit
+  return (s.nodeEdit = { item, cutIndex, d, contours: editablePath(d), selected: new Set() })
 }
 
 export function applyNodes(edit) {
   const d = nodesPath(edit.contours, (x, y) => x + ' ' + y)
   if (d === edit.d) return false
-  setEditPath(edit.item, d)
+  const { item, cutIndex } = edit
+  if (cutIndex !== undefined && editPath(item, cutIndex) !== edit.d) return false
+  setEditPath(item, d, cutIndex)
   edit.d = d
   return true
 }
@@ -38,6 +43,16 @@ export function shiftNodes(edit, dx, dy) {
       n[side + 'Y'] += dy
     }
   }
+  return applyNodes(edit)
+}
+
+export function scaleNodes(edit, axis, origin, factor) {
+  if (!Number.isFinite(factor) || factor <= 0 || factor === 1) return false
+  const handleAxis = axis.toUpperCase()
+  for (const { nodes } of edit.contours)
+    for (const node of nodes)
+      for (const key of [axis, 'in' + handleAxis, 'out' + handleAxis])
+        node[key] = origin + (node[key] - origin) * factor
   return applyNodes(edit)
 }
 

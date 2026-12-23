@@ -1,10 +1,6 @@
 @media (max-width: 1140px) {
   :root {
-    --rail: 68px;
-    --inspector: 242px;
-  }
-  #rail {
-    padding-inline: 6px;
+    --rail: 58px;
   }
   header {
     padding: 0 14px;
@@ -18,9 +14,9 @@
   :root {
     --head: 52px;
     --rail: 0px;
-    --inspector: 0px;
-    --dock: 60px;
-    --gap: 10px;
+    --dock: 54px;
+    --gap: 8px;
+    --control-bottom: calc(var(--dock) + max(var(--gap), env(safe-area-inset-bottom)) + 7px);
   }
   header {
     padding: 0 10px;
@@ -47,11 +43,7 @@
   header button span.label,
   header .doc-size,
   #status,
-  #utility,
-  #picker,
-  #quick,
-  #layerList,
-  #zoom .collapse {
+  #utility {
     display: none;
   }
   #top .history {
@@ -59,6 +51,7 @@
   }
   #top .play,
   #top .primary,
+  #top .drawing-library,
   #top .history button {
     padding: 0;
     width: 34px;
@@ -66,16 +59,10 @@
     min-height: 34px;
     margin: 0;
   }
-  #rail,
-  #inspector {
+  #rail {
     display: contents;
   }
-  #inspector #layerList {
-    display: none;
-  }
   #dock,
-  #side,
-  #inspector #palette,
   #zoom {
     position: absolute;
     z-index: 3;
@@ -110,7 +97,6 @@
   #dock [data-action='tool:blob'] {
     flex-grow: 1.15;
   }
-  #side,
   #zoom {
     top: 10px;
     left: 10px;
@@ -118,13 +104,6 @@
     gap: 0;
     padding: 3px;
     bottom: auto;
-  }
-  #side button {
-    width: 36px;
-    height: 34px;
-  }
-  #side span {
-    display: none;
   }
   #zoom {
     left: auto;
@@ -137,48 +116,63 @@
   #zoom .sep:last-of-type {
     display: none;
   }
-  #inspector #palette {
-    display: block;
-    bottom: calc(var(--dock) + max(var(--gap), env(safe-area-inset-bottom)) + 8px);
+  #workspace-controls {
+    bottom: var(--control-bottom);
     left: 50%;
     transform: translateX(-50%);
-    padding: 9px 11px;
+    width: max-content;
+    max-width: calc(100% - 16px);
+    padding: 3px 4px;
+  }
+  #side {
+    padding-left: 4px;
+    gap: 1px;
+  }
+  #side button {
+    width: 32px;
+    min-width: 32px;
   }
   #colors {
-    gap: clamp(8px, 2.8vw, 16px);
+    gap: 4px;
   }
   #colors button {
-    width: clamp(22px, 6.9vw, 30px);
-    height: clamp(22px, 6.9vw, 30px);
+    width: clamp(18px, 5.7vw, 24px);
+    height: clamp(18px, 5.7vw, 24px);
   }
-  #inspector #panel,
-  #inspector #panel.popover {
+  #panel,
+  #panel.popover {
+    --compact-panel-width: min(320px, calc(100% - 20px));
     position: absolute;
-    top: 58px;
+    top: auto;
     left: auto;
     right: 10px;
-    width: min(320px, calc(100% - 20px));
+    width: var(--compact-panel-width);
     padding: 15px;
     border: 1px solid var(--line);
     border-radius: 12px;
-    max-height: calc(100% - var(--dock) - var(--gap) - 130px);
+    max-height: calc(100% - var(--control-bottom) - 58px);
     overflow: auto;
     box-shadow: 0 6px 24px #18203422;
-    bottom: auto;
+    bottom: calc(var(--control-bottom) + 48px);
   }
-  #inspector #panel:not(.popover) {
-    overflow: auto;
+  #panel:is([data-pos='tool'], [data-pos='text']) {
+    left: clamp(
+      10px,
+      calc(var(--tool-anchor-center, 50%) - var(--compact-panel-width) / 2),
+      calc(100% - var(--compact-panel-width) - 10px)
+    );
+    right: auto;
   }
-  #inspector #panel.popover {
+  #panel.popover {
     top: 6px;
+    bottom: auto;
     max-height: calc(100% - var(--dock) - var(--gap) - 20px);
   }
-  #inspector #panel[data-pos='file'] {
+  #panel[data-pos='file'] {
     left: 10px;
     right: auto;
   }
-  #inspector #panel.text-ready:not(:has(details[open])) {
-    max-height: min(155px, calc(100% - var(--dock) - 72px));
+  #panel.text-ready {
     padding: 10px 12px;
   }
   #panel.text-ready .heading {
@@ -195,14 +189,9 @@
     margin-top: 2px;
     padding-block: 4px;
   }
-  #inspector #panel[data-pos='tool'],
-  #inspector #panel[data-pos='left'] {
-    top: auto;
-    bottom: calc(var(--dock) + var(--gap) + 65px);
-  }
   #toast,
   #selection.lower {
-    bottom: calc(var(--dock) + var(--gap) + 68px);
+    bottom: calc(var(--control-bottom) + 52px);
   }
   #selection {
     top: 60px;
@@ -214,6 +203,13 @@
   }
 }
 @media (max-width: 360px) {
+  #colors {
+    gap: 2px;
+  }
+  #side button {
+    width: 29px;
+    min-width: 29px;
+  }
   #zoom .hand,
   #zoom .sep {
     display: none;
@@ -234,10 +230,12 @@
     --dock: 48px;
     --gap: 5px;
   }
-  #inspector #palette {
-    top: 7px;
+  #workspace-controls {
+    top: 6px;
+    left: 8px;
     bottom: auto;
-    padding: 8px 10px;
+    transform: none;
+    max-width: calc(100% - 250px);
   }
   #colors {
     gap: 7px;
@@ -246,12 +244,11 @@
     width: 21px;
     height: 21px;
   }
-  #side,
   #zoom {
     top: 6px;
   }
-  #inspector #panel.text-ready {
-    width: min(240px, 45vw);
+  #panel.text-ready {
+    --compact-panel-width: min(240px, 45vw);
   }
   #dock button {
     gap: 2px;
@@ -260,12 +257,23 @@
   #dock .i {
     height: 17px;
   }
-  #inspector #panel,
-  #inspector #panel[data-pos='tool'],
-  #inspector #panel[data-pos='left'] {
+  #panel:not(.popover) {
     top: 52px;
+    left: 8px;
+    right: auto;
     bottom: auto;
     max-height: calc(100% - var(--dock) - 68px);
+  }
+  #panel:is([data-pos='tool'], [data-pos='text']) {
+    top: auto;
+    left: clamp(
+      10px,
+      calc(var(--tool-anchor-center, 50%) - var(--compact-panel-width) / 2),
+      calc(100% - var(--compact-panel-width) - 10px)
+    );
+    right: auto;
+    bottom: var(--control-bottom);
+    max-height: calc(100% - var(--control-bottom) - 52px);
   }
   #toast,
   #selection.lower {

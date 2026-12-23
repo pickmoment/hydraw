@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { setup, save } from './canvas-helpers.js'
+import { setup, save, toolOptions } from './canvas-helpers.js'
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 
 test('strength previews without editing and repeated simplification uses the current pen path', async ({
@@ -19,6 +19,7 @@ test('strength previews without editing and repeated simplification uses the cur
   const [original] = await save(page)
   await page.keyboard.press('v')
   await click(560, 360)
+  await toolOptions(page)
   await button(page, '노드 편집').click()
   const reduce = button(page, '노드 줄이기')
   await expect(reduce).toBeEnabled()
@@ -84,6 +85,7 @@ test('select, nudge, toggle and delete multiple nodes on a transformed curve', a
   )
   const original = await save(page)
   await click(550, 500)
+  await toolOptions(page)
   await button(page, '노드 편집').click()
   const anchors = page.locator('#overlay [data-handle=node]')
   const chosen = page.locator('#overlay [data-selected]')
@@ -125,7 +127,9 @@ test('selected smart pen nodes switch between straight and curved as one undoabl
 }) => {
   const { click } = await setup(page)
   await page.keyboard.press('p')
+  await toolOptions(page)
   await button(page, '베지어').click()
+  await page.locator('#panel').getByTitle('닫기').click()
   await click(200, 500)
   await click(460, 270)
   await click(720, 500)
@@ -133,6 +137,7 @@ test('selected smart pen nodes switch between straight and curved as one undoabl
   const [original] = await save(page)
   await page.keyboard.press('v')
   await click(330, 385)
+  await toolOptions(page)
   await button(page, '노드 편집').click()
   const straight = button(page, '직선 노드')
   const curved = button(page, '곡선 노드')
@@ -168,6 +173,7 @@ test('deleting a brush anchor detaches only on edit, protects the triangle and u
   const original = await save(page)
   await page.keyboard.press('v')
   await click(500, 450)
+  await toolOptions(page)
   await button(page, '노드 편집').click()
   await click(650, 450)
   expect(await save(page)).toEqual(original)
@@ -192,6 +198,7 @@ test('individual brush parts move without jumping, resize and delete independent
   await drag(500, 400, 630, 400)
   await page.keyboard.press('v')
   await click(300, 400)
+  await toolOptions(page)
   await button(page, '덩어리').click()
   await drag(260, 400, 285, 430)
   const edited = (await save(page))[0]
@@ -222,10 +229,13 @@ test('deleting a subtractive brush part restores its hole without touching the p
   const { drag, click } = await setup(page)
   await page.keyboard.press('b')
   await drag(400, 400, 560, 400)
+  await toolOptions(page)
   await button(page, '깎기').click()
+  await page.locator('#panel').getByTitle('닫기').click()
   await drag(400, 400, 450, 400)
   await page.keyboard.press('v')
   await click(300, 400)
+  await toolOptions(page)
   await button(page, '덩어리').click()
   await page.getByLabel('덩어리 선택').selectOption('b1')
   await button(page, '덩어리 삭제').click()
@@ -276,6 +286,7 @@ test('a rotated two-way axis reflects the stamp position, orientation and hover 
 }, info) => {
   const { click } = await setup(page, '', true)
   await page.keyboard.press('b')
+  await toolOptions(page)
   await button(page, '물방울').click()
   await button(page, '대칭').click()
   await button(page, '켬').click()

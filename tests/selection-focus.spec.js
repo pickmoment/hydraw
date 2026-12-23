@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { setup, save } from './canvas-helpers.js'
+import { setup, save, toolOptions } from './canvas-helpers.js'
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 const zoom = (page) => page.locator('[data-action=fitSelection]')
 const anchors = (page) => page.locator('#overlay [data-handle=node]')
@@ -12,6 +12,7 @@ test('insert via double click on a transformed cubic, then tap its closing segme
   const { click } = await setup(page, curve)
   const original = await save(page)
   await click(500, 500)
+  await toolOptions(page)
   await button(page, '노드 편집').click()
   const box = await page.locator('#art').boundingBox()
   await page.mouse.dblclick(box.x + (box.width * 500) / 1200, box.y + (box.height * 350) / 900)
@@ -48,6 +49,7 @@ test('fit one object, selected nodes, a group and return to the canvas without e
   expect(fitted.x + (fitted.width * 500) / 1200).toBeCloseTo(start.x + start.width / 2, 0)
   await page.keyboard.press('0')
   expect(await art.boundingBox()).toEqual(start)
+  await toolOptions(page)
   await button(page, '노드 편집').click()
   await click(300, 650)
   await page.keyboard.press('2')
@@ -56,6 +58,7 @@ test('fit one object, selected nodes, a group and return to the canvas without e
   expect(detail.x + (detail.width * 300) / 1200).toBeCloseTo(start.x + start.width / 2, 0)
   await expect(page.locator('#overlay [data-selected]')).toHaveCount(1)
   await page.locator('.pct').click()
+  await toolOptions(page)
   await button(page, '이동').click()
   await page.keyboard.down('Shift')
   await click(830, 320)
@@ -78,6 +81,7 @@ test('fit only the chosen brush component without moving the object', async ({ p
   const original = await save(page)
   await page.keyboard.press('v')
   await click(300, 400)
+  await toolOptions(page)
   await button(page, '덩어리').click()
   await click(300, 400)
   const start = await page.locator('#art').boundingBox()
@@ -124,6 +128,7 @@ test('small screens can add, delete and focus nodes while the inspector is close
   await button(page, '노드 삭제').click()
   await expect(anchors(page)).toHaveCount(4)
   await expect(button(page, '노드 삭제')).toBeHidden()
-  const side = await page.locator('#side').boundingBox()
-  expect(side.x + side.width).toBeLessThan((await page.locator('#zoom').boundingBox()).x)
+  const settings = await page.locator('#workspace-controls').boundingBox()
+  const zoomBar = await page.locator('#zoom').boundingBox()
+  expect(zoomBar.y + zoomBar.height).toBeLessThan(settings.y)
 })

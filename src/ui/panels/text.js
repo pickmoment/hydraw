@@ -23,7 +23,7 @@ const favorites = new Set(preferences('stars'))
 let recent = preferences('recent')
 const weightLabel = { 400: '보통', 500: '중간', 700: '굵게', 900: '아주 굵게' }
 
-export function textSettings({ state: s, input }, { cmd, note, range, segment, sel, row }) {
+export function textSettings({ state: s, input }, { cmd, note, range, segment, sel, row, advanced }) {
   const t = s.text
   const original =
     s.editingTextId && s.doc.layers.flatMap((l) => l.items).find((i) => i.id === s.editingTextId)
@@ -53,10 +53,22 @@ export function textSettings({ state: s, input }, { cmd, note, range, segment, s
     </details>
     <div class="row text-values"><label>크기 (px)<input type="number" aria-label="글자 크기" min="1" max="1024" value="${t.size}"></label>
       <label>굵기${sel('글자 굵기', weightOptions, String(t.weight), (v) => change('weight', Number(v)))}</label></div>
-    ${segment({ left: '왼쪽', center: '가운데', right: '오른쪽' }, t.align, (v) => change('align', v))}
-    ${range('자간', t.spacing, (v) => change('spacing', v), -10, 60, ' px')}
-    ${range('행간', t.lineHeight * 100, (v) => change('lineHeight', v / 100), 80, 260, '%')}
-    ${t.boxWidth ? range('상자 너비', t.boxWidth, (v) => change('boxWidth', v), 1, Math.max(s.doc.width, Math.ceil(t.boxWidth)), ' px') : ''}
+    ${advanced(
+      'text-properties',
+      segment({ left: '왼쪽', center: '가운데', right: '오른쪽' }, t.align, (v) => change('align', v)) +
+        range('자간', t.spacing, (v) => change('spacing', v), -10, 60, ' px') +
+        range('행간', t.lineHeight * 100, (v) => change('lineHeight', v / 100), 80, 260, '%') +
+        (t.boxWidth
+          ? range(
+              '상자 너비',
+              t.boxWidth,
+              (v) => change('boxWidth', v),
+              1,
+              Math.max(s.doc.width, Math.ceil(t.boxWidth)),
+              ' px',
+            )
+          : ''),
+    )}
     ${
       input.text.active
         ? row(

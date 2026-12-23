@@ -53,6 +53,72 @@ dialog .gallery {
   color: var(--blue);
   background: var(--pale);
 }
+.drawing-actions {
+  flex-wrap: wrap;
+}
+.drawing-list {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.drawing-list li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.drawing-list li:has([aria-current]) {
+  background: var(--pale);
+  border-color: #d6d9ff;
+}
+.drawing-open {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 4px;
+  text-align: left;
+}
+.drawing-preview {
+  display: grid;
+  place-items: center;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  width: 62px;
+  height: 46px;
+  flex: none;
+  background: #f0f2f7;
+  border-radius: 5px;
+}
+.drawing-preview canvas {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 3px;
+}
+.drawing-info {
+  flex: 1;
+  min-width: 0;
+}
+.drawing-info strong,
+.drawing-info small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drawing-current {
+  color: var(--blue);
+  white-space: nowrap;
+  padding-right: 4px;
+}
+.drawing-delete-name {
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
 .size-fields {
   display: grid;
   align-items: end;
@@ -126,6 +192,17 @@ dialog .gallery {
   .gallery button {
     font-size: 12px;
     padding: 6px;
+  }
+  .drawing-open {
+    gap: 6px;
+  }
+  .drawing-preview {
+    width: 46px;
+    height: 36px;
+  }
+  .drawing-current {
+    font-size: 11px;
+    padding-right: 0;
   }
 }
 dialog #movie {

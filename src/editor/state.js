@@ -1,5 +1,5 @@
 import { ink } from '../scene/index.js'
-import { penDefaults } from '../geometry/pen.js'
+import { presetPen, penDefaults } from '../geometry/pen-style.js'
 export const defaultTool = 'transform'
 export const tools = {
   blob: '도형 브러시',
@@ -31,6 +31,7 @@ export function createState(doc) {
     },
     ball: null,
     nodeEdit: null,
+    cutIndex: 0,
     allHandles: false,
     simplify: 40,
     mode: 'move',
@@ -45,8 +46,7 @@ export function createState(doc) {
         : { x: width / 2, y: height / 2 }
     },
     rays: 2,
-    pen: { ...penDefaults, penMode: 'free' },
-    applyLast: true,
+    pen: { ...presetPen('round'), smoothing: penDefaults.smoothing, penMode: 'free' },
     text: {
       fontId: 'noto',
       size: 64,

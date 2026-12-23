@@ -45,6 +45,8 @@ export function createControls(panel, reopen) {
     const index = inputs.push({ fn }) - 1
     return `<input type="checkbox" data-check="${index}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}>`
   }
+  const advanced = (key, html) =>
+    `<details class="advanced-settings ${key}"${$('.' + key)?.open ? ' open' : ''}><summary>세부 설정</summary><div class="stack">${html}</div></details>`
 
   function bind() {
     panel.onclick = (e) => {
@@ -67,5 +69,5 @@ export function createControls(panel, reopen) {
     }
   }
 
-  return { cmd, range, segment, action, note, rule, row, ico, sel, checkbox, $, bind, reopen }
+  return { cmd, range, segment, action, note, rule, row, ico, sel, checkbox, advanced, $, bind, reopen }
 }

@@ -1,33 +1,27 @@
 #rail {
-  position: absolute;
   z-index: 3;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: var(--rail);
-  background: white;
-  border-right: 1px solid var(--line);
+  left: 8px;
+  top: 10px;
+  width: calc(var(--rail) - 4px);
+  border-radius: 11px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 13px;
-  padding: 14px 8px 10px;
-}
-#dock,
-#side,
-#utility {
-  display: flex;
-  align-items: center;
-  flex-direction: column;
   gap: 4px;
+  padding: 4px 2px;
+}
+#dock {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 2px;
   width: 100%;
 }
-#dock button,
-#side button {
+#dock button {
   flex-direction: column;
   width: 100%;
-  height: clamp(45px, 6.6vh, 60px);
-  gap: 5px;
+  height: clamp(41px, 5.6vh, 48px);
+  gap: 3px;
   border-radius: 9px;
   font-size: 11px;
   letter-spacing: -0.03em;
@@ -44,13 +38,46 @@
 #dock .tool.active svg {
   stroke-width: 2;
 }
+#dock [data-action='tool:blob'] span {
+  font-size: 0.9em;
+}
 #dock .tool[data-action='tool:transform'] svg {
   fill: currentColor;
   stroke-width: 1.2;
 }
+#workspace-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  left: calc(var(--rail) + 12px);
+  bottom: 12px;
+  max-width: calc(100% - var(--rail) - 24px);
+  padding: 3px 5px;
+  border-radius: 10px;
+  z-index: 3;
+}
 #side {
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  border-left: 1px solid var(--line);
+  padding-left: 5px;
+}
+#side .layer-button {
+  width: auto;
+  max-width: clamp(72px, 25vw, 160px);
+  gap: 5px;
+  padding-inline: 6px;
+  font-size: 12px;
+}
+.layer-button .i {
+  flex: none;
+}
+.layer-button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 #side .pinned {
   position: relative;
@@ -58,7 +85,7 @@
 #side .pinned:after {
   content: '';
   position: absolute;
-  right: 9px;
+  left: 17px;
   top: 6px;
   width: 6px;
   height: 6px;
@@ -67,11 +94,16 @@
   border: 2px solid white;
 }
 #utility {
-  margin-top: auto;
-  color: var(--gray);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  padding-top: 3px;
+  border-top: 1px solid var(--line);
 }
 #utility button {
   color: var(--gray);
+  min-width: 0;
+  min-height: 28px;
 }
 button.swatch,
 button.rainbow {
@@ -113,28 +145,21 @@ button.rainbow.chosen svg {
 #colors {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 4px;
+  gap: 6px;
+  min-width: 0;
+  padding-right: 4px;
+}
+#colors .swatches {
+  display: flex;
+  gap: inherit;
+  min-width: 0;
+  padding: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  touch-action: pan-x;
 }
 @media (max-height: 775px) {
-  #rail {
-    gap: 8px;
-    padding: 9px 7px;
-  }
-  #dock,
-  #side,
-  #utility {
-    gap: 2px;
-  }
-  #side {
-    padding-top: 8px;
-  }
-  #dock button,
-  #side button {
-    height: calc((100dvh - 192px) / 9);
-    gap: 3px;
-  }
-  #rail svg {
+  #dock svg {
     width: 19px;
     height: 19px;
   }

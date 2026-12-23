@@ -2,6 +2,7 @@ import { nodesPath } from '../geometry/curves.js'
 import { penOutline } from '../geometry/pen.js'
 import { id, values } from '../scene/model.js'
 import { layerEditable } from '../scene/hierarchy.js'
+import { grainPattern } from '../scene/pencil.js'
 import { dist } from './coordinates.js'
 import { escape as esc } from '../shared/escape.js'
 
@@ -76,15 +77,18 @@ export function curveGuide(s, px) {
   const { nodes, copies, hover } = s.curve
   const spine = nodesPath([{ nodes }])
   const d = penOutline({ ...s.pen, spine })
-  let html = copies
-    .map(
-      (m) =>
-        `<path d="${d}" fill="${esc(s.color)}" opacity="${s.pen.opacity}" transform="matrix(${m})"/>`,
-    )
-    .join('')
+  const grain = s.pen.penStyle.grain
+  const color = esc(s.color)
+  const defs = grain ? `<defs>${grainPattern('curve-grain', color, grain)}</defs>` : ''
+  const fill = grain ? 'url(#curve-grain)' : color
+  let html =
+    defs +
+    copies
+      .map((m) => `<path d="${d}" fill="${fill}" opacity="${s.pen.opacity}" transform="matrix(${m})"/>`)
+      .join('')
   const n = nodes.at(-1)
-  const dot = (x, y, r, fill = 'white') =>
-    `<circle cx="${x}" cy="${y}" r="${px * r}" stroke="#5056e8" fill="${fill}" stroke-width="${px * 1.5}"/>`
+  const dot = (x, y, r, paint = 'white') =>
+    `<circle cx="${x}" cy="${y}" r="${px * r}" stroke="#5056e8" fill="${paint}" stroke-width="${px * 1.5}"/>`
   const line = (path, dash = 0) =>
     `<path d="${path}" stroke="#5362ee" stroke-width="${px * 1.4}" stroke-dasharray="${px * dash}" fill="none"/>`
   html += line(spine)

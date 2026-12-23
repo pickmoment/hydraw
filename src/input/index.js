@@ -5,6 +5,7 @@ import { createGuides } from './guides.js'
 import { createDrawing } from './drawing.js'
 import { createBezier } from './bezier.js'
 import { createBlobPreview } from './blob-preview.js'
+import { createDrawingCursor } from './drawing-cursor.js'
 import { ballPath, pickBall } from './balls.js'
 import { finishErase } from '../scene/erase.js'
 import { pruneGroups } from '../scene/hierarchy.js'
@@ -14,7 +15,7 @@ import { createViewport } from './viewport.js'
 import { createTextEditor } from '../text/editor.js'
 import { corners, selectedItems, selectHit, selectBox } from '../scene/selection.js'
 import { nearestSegment } from '../geometry/curves.js'
-import { insertNode } from '../scene/node-edit.js'
+import { insertNode, isNodeMode } from '../scene/node-edit.js'
 
 export function setupInput({
   state: s,
@@ -47,7 +48,8 @@ export function setupInput({
   const overlay = () => {
     guides.overlay(space)
     text.layout()
-    preview()
+    blobPreview.refresh()
+    drawingCursor.update()
   }
   const text = createTextEditor({
     state: s,
@@ -77,13 +79,25 @@ export function setupInput({
     notify,
     commit,
   })
-  const preview = createBlobPreview({
+  const blobPreview = createBlobPreview({
     state: s,
     art,
     activeLayer,
     drawing,
     coords,
     suspended: () => space || s.hand || s.picking || pointers.size > 0,
+  })
+  const brushDragging = () =>
+    (s.tool === 'pen' && (drag?.t === 'pen' || drag?.t === 'bezier')) ||
+    (s.tool === 'blob' && drag?.t === 'blob')
+  const drawingCursor = createDrawingCursor({
+    state: s,
+    stage,
+    art,
+    coords,
+    blobPreview,
+    isDrawing: brushDragging,
+    suspended: () => space || s.hand || s.picking || (pointers.size > 0 && !brushDragging()),
   })
   function fitSelection() {
     if (drag || pinch) return
@@ -98,7 +112,7 @@ export function setupInput({
       if (s.picking === 'area') notify('화면에 맞출 영역을 드래그하세요.')
       return
     }
-    if (s.mode === 'nodes' && s.nodeEdit?.selected.size) {
+    if (isNodeMode(s.mode) && s.nodeEdit?.selected.size) {
       const m = matrix(item)
       const points = []
       for (const n of s.nodeEdit.selected) {
@@ -111,6 +125,8 @@ export function setupInput({
         }
       }
       fitPoints(points)
+    } else if (s.mode === 'cuts' && s.nodeEdit?.d) {
+      fitPoints(corners({ m: item.m, d: s.nodeEdit.d }))
     } else if (s.mode === 'balls' && item.balls?.includes(s.ball)) {
       fitPoints(corners({ m: item.m, d: ballPath(item, s.ball) }))
     } else fitPoints(items.flatMap(corners))
@@ -121,6 +137,7 @@ export function setupInput({
     overlay()
   }
   function nearSegment(e) {
+    if (!s.nodeEdit?.d) return null
     return nearestSegment(
       { d: s.nodeEdit.d, m: s.nodeEdit.item.m },
       coords(e),
@@ -221,7 +238,7 @@ export function setupInput({
           : guides.handles
               .filter((h) => dist(h.p, p) < (e.pointerType === 'touch' ? 17 : 10) / view.s)
               .sort((a, b) => dist(a.p, p) - dist(b.p, p) || priority(b) - priority(a))[0]
-      if (s.mode === 'nodes' && handle?.n) {
+      if (isNodeMode(s.mode) && handle?.n) {
         const chosen = s.nodeEdit.selected
         const toggle = e.shiftKey && handle.t === 'node'
         if (toggle && chosen.has(handle.n)) chosen.delete(handle.n)
@@ -243,7 +260,12 @@ export function setupInput({
       }
       if (!handle) {
         const found = hit(s.doc, p, s.pin, false, 4 / view.s, true)
-        if (!e.shiftKey && s.mode === 'nodes' && current && (found?.i === current || nearSegment(e))) {
+        if (
+          !e.shiftKey &&
+          isNodeMode(s.mode) &&
+          s.nodeEdit &&
+          (found?.i === current || nearSegment(e))
+        ) {
           s.nodeEdit.selected.clear()
           overlay()
           panels()
@@ -432,8 +454,11 @@ export function setupInput({
     drag = null
   }
   stage.addEventListener('pointerdown', down)
+  stage.addEventListener('pointerdown', drawingCursor.start)
   stage.addEventListener('pointermove', move)
   stage.addEventListener('pointerup', up)
+  stage.addEventListener('pointerup', blobPreview.resume)
+  stage.addEventListener('pointerup', drawingCursor.resume)
   stage.addEventListener('pointercancel', up)
   art.addEventListener('pointerleave', () => (cursor.style.display = 'none'))
   stage.addEventListener('dblclick', (e) => {
@@ -445,8 +470,8 @@ export function setupInput({
       selected() &&
       (e.target === art || e.target === stage)
     ) {
+      if (isNodeMode(s.mode)) return addNode(e, false)
       if (selected().text) return text.edit(selected())
-      if (s.mode === 'nodes') return addNode(e, false)
       if (s.mode === 'balls') return
       s.ball = null
       s.mode = selected().balls ? 'balls' : 'nodes'
@@ -457,7 +482,7 @@ export function setupInput({
   stage.addEventListener(
     'wheel',
     (e) => {
-      if (e.target.closest('#inspector, #rail')) return
+      if (e.target.closest('#panel, #rail, #workspace-controls')) return
       e.preventDefault()
       zoom(Math.exp(-e.deltaY * 0.0015), point(e))
     },
@@ -482,5 +507,5 @@ export function setupInput({
     pointers.clear()
     pinch = null
   })
-  return { fit, fitSelection, zoom, overlay, text, curve }
+  return { fit, fitSelection, zoom, overlay, text, curve, updateDrawingCursor: drawingCursor.update }
 }

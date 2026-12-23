@@ -1,5 +1,5 @@
 import { templates } from '../artwork/index.js'
-import { project, resizeProject, ink } from '../scene/index.js'
+import { project, resizeProject } from '../scene/index.js'
 import { selectable, editSelection } from '../scene/selection.js'
 import { readSize } from '../ui/size.js'
 
@@ -13,18 +13,23 @@ export function createActions({
   close,
   panels,
   tool,
-  resetTool,
   color,
   step,
+  displayDoc,
+  renameDrawing,
+  canvasView,
   commit,
   update,
   notify,
-  rename,
   gallery,
+  drawingList,
+  drawingName,
+  confirmDrawingDelete,
   resize,
   help,
   shortcuts,
 }) {
+  const { drawings } = session
   return async function action(key) {
     const [a, v] = key.split(':')
     if (state.curve) {
@@ -32,15 +37,15 @@ export function createActions({
       if (a === 'curveFinish') return input.curve.finish()
       if (a === 'undo' || a === 'curveUndo') return input.curve.undo()
       if (
-        !['hand', 'color', 'fit', 'plus', 'minus', 'cancelPick', 'inspector'].includes(a) &&
-        !['panel:tool', 'panel:color', 'tool:pen'].includes(key)
+        !['hand', 'color', 'fit', 'plus', 'minus', 'cancelPick', 'canvasView'].includes(a) &&
+        !['panel:color', 'tool:pen'].includes(key)
       )
         input.curve.finish()
     }
     if (
       input.text.active &&
-      !['color', 'pick', 'fit', 'plus', 'minus'].includes(a) &&
-      !['panel:color', 'panel:tool', 'tool:text'].includes(key)
+      !['color', 'pick', 'fit', 'plus', 'minus', 'canvasView'].includes(a) &&
+      !['panel:color', 'tool:text'].includes(key)
     ) {
       if (!(await input.text.finish())) return
     }
@@ -50,11 +55,6 @@ export function createActions({
         state.picking = false
         close()
         input.overlay()
-        break
-      case 'inspector':
-        document.body.classList.toggle('collapsed')
-        close()
-        input.fit()
         break
       case 'panel':
         open(state.panel === v ? '' : v)
@@ -77,6 +77,9 @@ export function createActions({
         input.fit()
         panels()
         break
+      case 'canvasView':
+        canvasView()
+        break
       case 'fitSelection':
         input.fitSelection()
         break
@@ -95,6 +98,48 @@ export function createActions({
         close()
         gallery()
         break
+      case 'drawingList':
+        close()
+        drawingList()
+        break
+      case 'drawingOpen': {
+        const doc = drawings.open(decodeURIComponent(v))
+        modal.close()
+        if (doc) displayDoc(doc)
+        break
+      }
+      case 'rename':
+      case 'drawingRename': {
+        const id = v ? decodeURIComponent(v) : drawings.id()
+        const doc = drawings.get(id)
+        if (!doc) return
+        close()
+        drawingName(
+          doc.name,
+          (name) => {
+            renameDrawing(id, name)
+            if (v) drawingList()
+            else modal.close()
+          },
+          !!v,
+        )
+        break
+      }
+      case 'drawingDelete': {
+        const id = decodeURIComponent(v)
+        const doc = drawings.get(id)
+        if (doc) confirmDrawingDelete(id, doc.name)
+        break
+      }
+      case 'drawingRemove': {
+        const id = decodeURIComponent(v)
+        const active = id === drawings.id()
+        const doc = drawings.remove(id)
+        if (active) displayDoc(doc ?? drawings.create(project()))
+        else session.persist()
+        drawingList()
+        break
+      }
       case 'resize':
         close()
         resize()
@@ -116,32 +161,19 @@ export function createActions({
         const size = a === 'new' ? readSize(modal) : undefined
         if (a === 'new' && !size) return
         modal.close()
-        state.doc = project(a === 'new' ? templates[Number(v) - 1] : null, size)
-        state.pin = null
-        state.color = ink
-        state.sym = false
-        state.symOrigin = null
-        state.symAngle = 0
-        state.rays = 2
+        const doc = drawings.create(project(a === 'new' ? templates[Number(v) - 1] : null, size))
         if (a === 'mission') {
           state.shape = 'circle'
           state.sub = false
-          tool('blob')
-        } else resetTool()
-        input.fit()
-        commit()
-        update()
+        }
+        displayDoc(doc, a === 'mission' ? 'blob' : undefined)
         if (a === 'mission') notify('같은 색으로 원 두 개를 겹쳐 그려 보세요.')
         break
       }
-      case 'rename':
-        close()
-        rename()
-        break
 
       case 'save':
         files.saveProject()
-        close()
+        if (['file', 'export'].includes(state.panel)) close()
         break
       case 'load':
         if (v === 'gallery') modal.close()
@@ -164,7 +196,7 @@ export function createActions({
         close()
         try {
           const { showMovie } = await import('../movie/index.js')
-          showMovie(session.history.current(), modal)
+          showMovie(drawings.history, modal)
         } catch {
           notify('타임랩스를 열지 못했어요.')
         }

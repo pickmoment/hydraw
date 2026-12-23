@@ -14,6 +14,8 @@ async function openPicker(page, y) {
 async function commitText(page, family) {
   await expect(page.getByLabel('텍스트 입력')).toHaveCSS('font-family', family)
   await page.getByRole('button', { name: '입력 완료' }).click()
+  await expect(page.getByLabel('텍스트 입력')).toHaveCount(0)
+  await page.locator('#dock .tool.active').click()
   await expect(page.locator('.text-sample')).toHaveText('Hydraw')
   await page.waitForSelector('#status[title*=저장됨]')
 }

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { setup, save } from './canvas-helpers.js'
+import { setup, save, toolOptions } from './canvas-helpers.js'
 import { readFile } from 'node:fs/promises'
 import { editablePath } from '../src/geometry/curves.js'
 const btn = (page, name) => page.getByRole('button', { name, exact: true })
@@ -14,6 +14,112 @@ async function svg(page) {
   return readFile(await download.path(), 'utf8')
 }
 
+test('the pen cursor shows the dot it will paint at the current canvas zoom', async ({ page }, info) => {
+  await setup(page)
+  await page.keyboard.press('p')
+  const canvas = page.locator('#art')
+  const cursor = page.locator('#pen-cursor')
+  const ink = cursor.locator('.pen-cursor-ink')
+  const penIcon = cursor.locator('.pen-cursor-pointer')
+  const label = cursor.locator('.pen-cursor-label')
+  async function hover(column = 0.55, row = 0.4) {
+    const art = await canvas.boundingBox()
+    const x = art.x + art.width * column
+    const y = art.y + art.height * row
+    await page.mouse.move(x, y)
+    return { x, y, zoom: art.width / 1200 }
+  }
+
+  const start = await hover(0.4, 0.3)
+  await expect(label).toBeVisible()
+  await expect(penIcon).toBeVisible()
+  await expect(canvas).toHaveCSS('cursor', 'none')
+  await expect(label.locator('strong')).toHaveText('기본 펜')
+  await expect(label.locator('small')).toHaveText('12 px')
+  const beforeDrag = await penIcon.boundingBox()
+  await page.mouse.down()
+  await expect(penIcon).toBeVisible()
+  await expect(canvas).toHaveCSS('cursor', 'none')
+  await expect(ink).toBeHidden()
+  await expect(label).toBeHidden()
+  expect(await penIcon.boundingBox()).toEqual(beforeDrag)
+  await page.mouse.move(start.x + 30, start.y + 12, { steps: 4 })
+  await expect(penIcon).toBeVisible()
+  await expect(ink).toBeHidden()
+  const duringDrag = await penIcon.boundingBox()
+  expect(duringDrag.x - beforeDrag.x).toBeCloseTo(30)
+  expect(duringDrag.y - beforeDrag.y).toBeCloseTo(12)
+  await page.mouse.up()
+  await expect(label).toBeVisible()
+  await expect(ink).toBeVisible()
+  expect(await penIcon.boundingBox()).toEqual(duringDrag)
+
+  const swatch = page.locator('#colors .swatch').nth(1)
+  const color = await swatch.getAttribute('title')
+  await swatch.focus()
+  await page.keyboard.press('Enter')
+  await expect(ink).toHaveAttribute('fill', color)
+  await page.locator('#dock .tool.active').click()
+  await pick(page, '캘리그래피')
+  await slider(page, '굵기').press('ArrowRight')
+  await slider(page, '굵기').blur()
+  await page.locator('.pen-properties summary').click()
+  const opacitySlider = slider(page, '불투명도')
+  await opacitySlider.press('PageDown')
+  const opacity = Number(await opacitySlider.inputValue()) / 100
+  expect(opacity).toBeLessThan(1)
+  await opacitySlider.blur()
+  await page.locator('#panel').getByTitle('닫기').click()
+  await page.locator('[data-action=plus]').click()
+  const { x, y, zoom } = await hover()
+  await expect(label.locator('strong')).toHaveText('캘리그래피')
+  await expect(label.locator('small')).toHaveText('27 px')
+  await expect(ink).toHaveAttribute('fill', color)
+  await expect(ink).toHaveAttribute('fill-opacity', String(opacity))
+  const screen = await ink.evaluate((el) => {
+    const { x, y, width, height } = el.getBBox()
+    const matrix = el.getScreenCTM()
+    const center = new DOMPoint(x + width / 2, y + height / 2).matrixTransform(matrix)
+    return {
+      x: center.x,
+      y: center.y,
+      width: width * matrix.a,
+      height: height * matrix.d,
+      zoom: matrix.a,
+    }
+  })
+  expect(screen.zoom).toBeCloseTo(zoom)
+  expect(Math.abs(screen.x - x)).toBeLessThan(1)
+  expect(Math.abs(screen.y - y)).toBeLessThan(1)
+  const pointerBox = await penIcon.boundingBox()
+  expect(pointerBox.x).toBeGreaterThan(screen.x + screen.width / 2)
+  expect(pointerBox.y + pointerBox.height).toBeLessThan(screen.y - screen.height / 2)
+  const preview = editablePath(await ink.getAttribute('d'))[0].nodes
+  await page.screenshot({ path: info.outputPath('pen-cursor.png') })
+  await page.mouse.click(x, y)
+  const dot = (await save(page)).at(-1)
+  expect(dot).toMatchObject({ tip: 'flat', size: 27, fill: color, opacity })
+  const rendered = editablePath(dot.d)[0].nodes
+  const [point] = dot.points
+  expect(rendered).toHaveLength(preview.length)
+  for (const [index, node] of rendered.entries()) {
+    expect(node.x - point.x).toBeCloseTo(preview[index].x, 2)
+    expect(node.y - point.y).toBeCloseTo(preview[index].y, 2)
+  }
+
+  await page.locator('#dock .tool.active').click()
+  await pick(page, '연필')
+  await page.locator('#panel').getByTitle('닫기').click()
+  await hover()
+  await expect(ink).toHaveAttribute('fill', 'url(#pen-cursor-grain)')
+  await expect(cursor.locator('pattern path').first()).toHaveAttribute('fill', color)
+
+  await page.keyboard.press('v')
+  await hover()
+  await expect(label).toBeHidden()
+  await expect(canvas).toHaveCSS('cursor', 'default')
+})
+
 test('six pens keep independent appearance through reload and SVG', async ({ page }, info) => {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -21,8 +127,9 @@ test('six pens keep independent appearance through reload and SVG', async ({ pag
   await page.keyboard.press('p')
   const names = ['기본 펜', '연필', '붓펜', '캘리그래피', '마커', '형광펜']
   for (const [index, name] of names.entries()) {
-    if (index === 1) await page.getByLabel('마지막 획에도 적용').uncheck()
+    await toolOptions(page)
     await pick(page, name)
+    await page.locator('#panel').getByTitle('닫기').click()
     const box = await page.locator('#art').boundingBox()
     for (let k = 0; k <= 45; k++) {
       await page.mouse.move(
@@ -57,12 +164,65 @@ test('six pens keep independent appearance through reload and SVG', async ({ pag
   expect(errors).toEqual([])
 })
 
+test('a marker combines shared nib, pressure, grain and dash settings through edits and export', async ({
+  page,
+}) => {
+  const { click, drag } = await setup(page)
+  await page.keyboard.press('p')
+  await toolOptions(page)
+  await pick(page, '마커')
+  await pick(page, '직선')
+  await page.locator('.pen-properties summary').click()
+  await pick(page, '파선')
+  for (const name of ['납작함', '필압 감도', '질감']) {
+    await slider(page, name).press('End')
+    await slider(page, name).blur()
+  }
+  await drag(200, 420, 900, 420)
+  const [stroke] = await save(page)
+  expect(stroke.tip).toBe('marker')
+  expect(stroke.penStyle).toMatchObject({
+    dash: 'dash',
+    cap: 'square',
+    aspect: 0.05,
+    sensitivity: 1,
+    grain: 1,
+  })
+  expect(stroke.d.match(/M/g).length).toBeGreaterThan(1)
+  await toolOptions(page)
+  await page.locator('.pen-properties summary').click()
+  await slider(page, '질감').press('Home')
+  await slider(page, '질감').blur()
+  expect(await save(page)).toEqual([stroke])
+  const xml = await svg(page)
+  expect(xml).toContain('<pattern')
+  expect(xml).toContain('fill="url(#grain1)"')
+  expect(xml).not.toContain('stroke-dasharray=')
+
+  await page.keyboard.press('v')
+  await click(225, 420)
+  await toolOptions(page)
+  await page.locator('.pen-properties summary').click()
+  await slider(page, '질감').press('Home')
+  await slider(page, '질감').blur()
+  const [edited] = await save(page)
+  expect(edited).toEqual({ ...stroke, penStyle: { ...stroke.penStyle, grain: 0 } })
+  await page.keyboard.press('Control+z')
+  expect(await save(page)).toEqual([stroke])
+  await page.waitForSelector('#status[title*=저장됨]')
+  await page.reload()
+  await page.locator('#art').waitFor()
+  expect(await save(page)).toEqual([stroke])
+})
+
 test('offline straight pen supports dashes, width change, centerline editing and baking', async ({
   page,
 }, info) => {
   const { drag, click } = await setup(page, '', true)
   await page.keyboard.press('p')
+  await toolOptions(page)
   await pick(page, '직선')
+  await page.locator('.pen-properties summary').click()
   await pick(page, '파선')
   await page.getByLabel('선 끝').selectOption('square')
   await page.getByLabel('연결 모양').selectOption('bevel')
@@ -74,6 +234,7 @@ test('offline straight pen supports dashes, width change, centerline editing and
   expect(xml).toContain('stroke-dasharray="36 24"')
   await page.keyboard.press('v')
   await click(220, 420)
+  await toolOptions(page)
   await pick(page, '붓펜')
   await slider(page, '선 굵기').press('PageUp')
   await slider(page, '선 굵기').blur()
@@ -88,6 +249,7 @@ test('offline straight pen supports dashes, width change, centerline editing and
   const [edited] = await save(page)
   expect(edited.spine).not.toBe(initial.spine)
   expect(edited.penMode).toBe('edited')
+  await toolOptions(page)
   await pick(page, '이동')
   await pick(page, '마커')
   const [marker] = await save(page)
@@ -133,6 +295,7 @@ test('converting a pen in move mode opens node editing with a simpler outline', 
   const count = (d) => editablePath(d).reduce((total, path) => total + path.nodes.length, 0)
   await page.keyboard.press('v')
   await click(100, 500)
+  await toolOptions(page)
   await pick(page, '선을 면으로 변환')
   const [face] = await save(page)
   const bakedCount = count(face.d)
@@ -204,6 +367,7 @@ test('legacy pen stays unchanged until an actual edit and restores on undo', asy
   })
   await page.locator('#go').click()
   await click(300, 350)
+  await toolOptions(page)
   await pick(page, '노드 편집')
   expect(await save(page)).toEqual([old])
   await pick(page, '이동')
@@ -220,7 +384,9 @@ test('Bezier anchors preview, cancel, finish, close and undo without stray point
 }, info) => {
   const { drag, click } = await setup(page)
   await page.keyboard.press('p')
+  await toolOptions(page)
   await pick(page, '베지어')
+  await page.locator('#panel').getByTitle('닫기').click()
   await drag(180, 430, 240, 320)
   await click(450, 440)
   await page.keyboard.press('Escape')

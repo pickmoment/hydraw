@@ -35,7 +35,8 @@ test('desktop and mobile studio', async ({ page }, info) => {
     const dock = await page.locator('#dock').boundingBox()
     if (w >= 900) {
       expect(box.x).toBeGreaterThan(dock.x + dock.width)
-      expect(box.x + box.width).toBeLessThan((await page.locator('#inspector').boundingBox()).x)
+      expect(box.x + box.width).toBeLessThan(w)
+      await expect(page.locator('#panel')).toBeHidden()
       expect(box.y + box.height).toBeLessThan((await page.locator('#zoom').boundingBox()).y)
     } else expect(box.y + box.height).toBeLessThan((await page.locator('#colors').boundingBox()).y)
   }
@@ -458,7 +459,7 @@ test('custom palette, clipped paint, brush editing and pressure', async ({ page 
   await page.getByLabel('굵기', { exact: true }).press('End')
   const session = await snapshot(page)
   expect(session.palette[3]).toBe('#DD2244')
-  expect(session.layers.at(-1).items[0]).toMatchObject({ size: 180, tip: 'taper' })
+  expect(session.layers.at(-1).items[0]).toMatchObject({ size: 12, tip: 'round' })
   await page.locator('#dock .tool.active').click()
   const cdp = await page.context().newCDPSession(page)
   const [x, y] = await xy(page, 600, 450)
@@ -480,7 +481,9 @@ test('custom palette, clipped paint, brush editing and pressure', async ({ page 
       tiltY: -16,
     })
   }
-  const pts = (await snapshot(page)).layers.at(-1).items.at(-1).points
+  const stroke = (await snapshot(page)).layers.at(-1).items.at(-1)
+  expect(stroke).toMatchObject({ size: 180, tip: 'taper' })
+  const pts = stroke.points
   expect(pts[0].p).toBeCloseTo(0.22, 1)
   expect(pts.at(-1).p).toBeCloseTo(0.78, 1)
   expect(pts.at(-1).tiltX).toBe(22)

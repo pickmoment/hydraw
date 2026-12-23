@@ -9,6 +9,12 @@ header {
   position: relative;
   z-index: 6;
 }
+.canvas-view {
+  --head: 0px;
+}
+.canvas-view #top {
+  display: none;
+}
 .logo {
   gap: 7px;
   font:
@@ -21,13 +27,16 @@ header {
   width: 28px;
   height: 28px;
 }
-.new-art {
-  margin-left: 10px;
+.new-art,
+.drawing-library {
   padding: 0 9px;
   font-size: 12px;
   min-height: 31px;
   gap: 6px;
   border: 1px solid var(--line);
+}
+.new-art {
+  margin-left: 10px;
 }
 .sep {
   width: 1px;

@@ -8,11 +8,10 @@
   --pale: #eceefe;
   --gray: #676d7c;
   --line: #e5e7ed;
-  --head: 58px;
+  --head: 54px;
   --dock: 0px;
   --gap: 16px;
-  --rail: 76px;
-  --inspector: 272px;
+  --rail: 62px;
   --float: 0 2px 5px #20254009, 0 4px 12px #20254006;
   letter-spacing: -0.018em;
 }

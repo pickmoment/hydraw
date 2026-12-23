@@ -30,9 +30,8 @@ dialog {
   right: auto;
 }
 #panel[data-pos='sound'] {
-  left: calc(var(--rail) + 8px);
-  top: auto;
-  bottom: 12px;
+  left: calc(var(--rail) + 12px);
+  top: calc(var(--head) + 10px);
   right: auto;
 }
 h2,
@@ -142,9 +141,19 @@ output {
   border-color: #a6afff;
   font-weight: 600;
 }
-.pen-last {
+.advanced-settings {
+  border-top: 1px solid var(--line);
+  padding-top: 9px;
+}
+.advanced-settings > summary {
+  cursor: pointer;
+  color: #4b5365;
   font-size: 12px;
-  color: var(--gray);
+  font-weight: 600;
+  padding: 4px 0;
+}
+.advanced-settings > .stack {
+  margin-top: 10px;
 }
 .stack .row select {
   flex: 1;

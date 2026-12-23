@@ -7,7 +7,7 @@ export function createBlobPreview({ state, art, activeLayer, drawing, coords, su
   const svg = document.querySelector('#blob-preview')
   const paths = svg.querySelectorAll('path')
   const positions = svg.querySelector('#blob-positions')
-  let pointer, key
+  let pointer, key, bounds
 
   function hide() {
     if (!svg.hasAttribute('hidden')) svg.setAttribute('hidden', '')
@@ -32,6 +32,7 @@ export function createBlobPreview({ state, art, activeLayer, drawing, coords, su
         const d = blobPath([{ shape, r, x: 0, y: 0 }], blend, roundness)
         for (const path of paths) path.setAttribute('d', d)
         key = next
+        bounds = null
       }
       svg.setAttribute('viewBox', `0 0 ${width} ${height}`)
       svg.setAttribute('fill', state.sub ? '#ed4964' : state.color)
@@ -50,6 +51,10 @@ export function createBlobPreview({ state, art, activeLayer, drawing, coords, su
     balls.forEach(({ x, y, angle = 0 }, i) => {
       positions.children[i].setAttribute('transform', `translate(${x} ${y}) rotate(${angle})`)
     })
+    if (!bounds) {
+      const box = positions.firstElementChild.getBBox()
+      if (box.width && box.height) bounds = box
+    }
   }
 
   function clear() {
@@ -66,9 +71,17 @@ export function createBlobPreview({ state, art, activeLayer, drawing, coords, su
   art.addEventListener('pointerleave', clear)
   art.addEventListener('pointerdown', clear)
   window.addEventListener('blur', clear)
-  return () => {
-    // The stationary pointer may have changed tool, layer or viewport.
-    hide()
-    update()
+  return {
+    refresh() {
+      // The stationary pointer may have changed tool, layer or viewport.
+      hide()
+      update()
+    },
+    resume(e) {
+      if (state.tool === 'blob' && document.elementFromPoint(e.clientX, e.clientY) === art) hover(e)
+    },
+    get bounds() {
+      return bounds
+    },
   }
 }

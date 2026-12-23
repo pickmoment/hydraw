@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test'
-import { setup, save } from './canvas-helpers.js'
+import { setup, save, toolOptions } from './canvas-helpers.js'
 
 test('shape brush label fits the toolbar and opens the matching options', async ({ page }) => {
   await page.goto('/')
   const brush = page.locator('#dock').getByRole('button', { name: '도형 브러시', exact: true })
   await brush.click()
-  await expect(page.locator('#quick h2')).toHaveText('도형 브러시')
+  await expect(page.locator('#panel')).toBeHidden()
   for (const width of [1440, 1024, 390, 320]) {
     await page.setViewportSize({ width, height: 844 })
     const label = await brush.locator('span').boundingBox()
@@ -15,14 +15,39 @@ test('shape brush label fits the toolbar and opens the matching options', async 
   await expect(page.locator('#panel h2')).toHaveText('도형 브러시')
 })
 
+test('the floating desktop toolbar leaves workspace below it available for panning', async ({
+  page,
+}, info) => {
+  await setup(page)
+  const rail = await page.locator('#rail').boundingBox()
+  const stage = await page.locator('#stage').boundingBox()
+  expect(rail.y).toBeGreaterThan(stage.y)
+  expect(rail.height).toBeLessThan(stage.height * 0.65)
+
+  const x = rail.x + rail.width / 2
+  const y = rail.y + rail.height + 36
+  expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.id, { x, y })).toBe('stage')
+  await page.screenshot({ path: info.outputPath('floating-toolbar.png') })
+
+  const paper = page.locator('#paper')
+  const before = await paper.boundingBox()
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 56, y, { steps: 4 })
+  await page.mouse.up()
+  expect((await paper.boundingBox()).x - before.x).toBeCloseTo(56)
+})
+
 test('guide opens a fresh additive blob exercise and undo brings back the artwork', async ({ page }) => {
   await page.goto('/')
   await page.locator('[data-action="tool:blob"]').click()
-  await page.locator('#quick').getByText('깎기').click()
-  await page.locator('#quick').getByText('사각형').click()
+  await toolOptions(page)
+  await page.locator('#panel').getByText('깎기').click()
+  await page.locator('#panel').getByText('사각형').click()
   await page.locator('#utility [data-action=help]').click()
   await page.locator('[data-action=mission]').click()
-  await expect(page.locator('#quick .segment .active')).toHaveText(['원', '합치기'])
+  await toolOptions(page)
+  await expect(page.locator('#panel .segment .active')).toHaveText(['원', '합치기'])
   await page.locator('[data-action=undo]').click()
   await expect(page.locator('#top .title')).toHaveText('해안의 오후')
 })
@@ -40,18 +65,19 @@ test('new drawing shortcut offers file opening independently of size', async ({ 
   await chooser.setFiles([])
 })
 
-test('narrow desktop inspector keeps controls inside the available width', async ({ page }, info) => {
+test('narrow desktop settings keep controls inside the available width', async ({ page }, info) => {
   await page.setViewportSize({ width: 900, height: 600 })
   await page.goto('/')
-  const inspector = page.locator('#inspector')
+  const panel = page.locator('#panel')
   for (const tool of ['pen', 'blob', 'transform', 'fill', 'eraser', 'text']) {
     await page.locator('[data-action="tool:' + tool + '"]').click()
+    await toolOptions(page)
     if (tool === 'text') {
       await page.locator('.font-picker summary').click()
     }
     await page.screenshot({ path: info.outputPath(tool + '.png') })
     expect
-      .soft(await inspector.evaluate((el) => el.scrollWidth - el.clientWidth), tool)
+      .soft(await panel.evaluate((el) => el.scrollWidth - el.clientWidth), tool)
       .toBeLessThanOrEqual(1)
   }
   for (const key of ['layers', 'style', 'sym', 'color']) {
@@ -61,37 +87,36 @@ test('narrow desktop inspector keeps controls inside the available width', async
       .click()
     await page.screenshot({ path: info.outputPath(key + '.png') })
     expect
-      .soft(await inspector.evaluate((el) => el.scrollWidth - el.clientWidth), key)
+      .soft(await panel.evaluate((el) => el.scrollWidth - el.clientWidth), key)
       .toBeLessThanOrEqual(1)
   }
 })
 
-test('quick controls update both the preview and the next stroke', async ({ page }) => {
+test('color and pen controls update both the cursor and the next stroke', async ({ page }) => {
   const { drag } = await setup(page)
   await page.keyboard.press('p')
-  const hex = page.locator('#quickHex')
+  await page.locator('[data-action="panel:color"]').click()
+  const hex = page.locator('#hex')
   const firstColor = await page.locator('#colors .swatch').first().getAttribute('title')
   await hex.fill('#DD2244')
-  await hex.press('Enter')
-  await expect(page.locator('#swash path')).toHaveAttribute('fill', '#DD2244')
+  await hex.press('Tab')
   await expect(page.locator('#colors .swatch').first()).toHaveAttribute('title', firstColor)
-  await page.locator('#tone').click({ position: { x: 105, y: 38 } })
-  const selected = await hex.inputValue()
-  expect(selected).not.toBe('#DD2244')
-  await page.locator('#hue').press('Home')
+  await page.locator('#panel').getByRole('slider', { name: '색상', exact: true }).press('Home')
   const finalColor = await hex.inputValue()
-  expect(finalColor).not.toBe(selected)
-  await page.locator('#quick').getByText('붓펜', { exact: true }).click()
-  await expect(page.locator('#swash path')).toHaveAttribute('fill', finalColor.toLowerCase())
+  expect(finalColor).not.toBe('#DD2244')
+  await toolOptions(page)
+  await page.locator('#panel').getByText('붓펜', { exact: true }).click()
+  await page.locator('#panel').getByTitle('닫기').click()
+  const art = await page.locator('#art').boundingBox()
+  await page.mouse.move(art.x + art.width / 2, art.y + art.height / 2)
+  await expect(page.locator('.pen-cursor-ink')).toHaveAttribute('fill', finalColor.toLowerCase())
   await drag(140, 200, 610, 300)
   const items = await save(page)
   expect(items).toHaveLength(1)
   expect(items[0]).toMatchObject({ tip: 'taper', fill: finalColor.toLowerCase() })
 })
 
-test('hand pans without drawing, and collapsing the inspector increases usable width', async ({
-  page,
-}) => {
+test('hand pans without drawing and full view reclaims the header height', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 800 })
   const { drag } = await setup(page)
   const hand = page.locator('[data-action=hand]')
@@ -103,42 +128,144 @@ test('hand pans without drawing, and collapsing the inspector increases usable w
   await page.keyboard.press('Escape')
   await expect(hand).toHaveAttribute('aria-pressed', 'false')
   expect(await save(page)).toHaveLength(0)
-  const collapse = page.locator('[data-action=inspector]')
-  await collapse.click()
-  await expect(page.locator('#picker')).toBeHidden()
+  const fullView = page.getByRole('button', { name: '전체 보기', exact: true })
+  await expect(page.getByRole('button', { name: '속성 패널 고정' })).toHaveCount(0)
+  await fullView.click()
+  await expect(fullView).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('#top')).toBeHidden()
+  expect((await page.locator('#stage').boundingBox()).y).toBe(0)
   expect((await paper.boundingBox()).width).toBeGreaterThan(original.width)
-  await collapse.click()
-  await expect(page.locator('#picker')).toBeVisible()
+  await expect(page.locator('#dock')).toBeVisible()
+  await fullView.click()
+  await expect(fullView).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('#top')).toBeVisible()
   expect((await paper.boundingBox()).width).toBeCloseTo(original.width)
 })
 
-test('layer shortcuts manage visibility and scrolling stays inside the list', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
+test('layer settings manage visibility and scrolling stays inside the panel', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 })
   await page.goto('/')
-  const list = page.locator('#layerList')
-  await expect(list.locator('.mini-layer')).not.toHaveCount(0)
-  const count = await list.locator('.mini-layer').count()
-  await list.getByTitle('레이어 추가').click()
-  await expect(list.locator('.mini-layer')).toHaveCount(count + 1)
+  await page.locator('[data-action="panel:layers"]').click()
+  const list = page.locator('#panel')
+  await expect(list.locator('.layerRow')).not.toHaveCount(0)
+  const count = await list.locator('.layerRow').count()
+  await list.getByTitle('새 레이어').click()
+  await expect(list.locator('.layerRow')).toHaveCount(count + 1)
   const current = list.locator('.current')
-  await current.getByTitle('레이어 숨김').click()
-  await current.getByTitle('레이어 표시').click()
+  await current.getByTitle('숨기기').click()
+  await current.getByTitle('보이기').click()
   const zoom = await page.locator('.pct').textContent()
-  const stack = list.locator('.layer-stack')
-  await stack.hover()
+  await list.hover()
   await page.mouse.wheel(0, 240)
-  await expect.poll(() => stack.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
   await expect(page.locator('.pct')).toHaveText(zoom)
   await page.keyboard.press('Control+z')
   await page.keyboard.press('Control+z')
   await page.keyboard.press('Control+z')
-  await expect(list.locator('.mini-layer')).toHaveCount(count)
+  await expect(list.locator('.layerRow')).toHaveCount(count)
+})
+
+test('the layer button follows automatic layers, manual selection and rename', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await setup(page)
+  const label = page.locator('[data-action="panel:layers"]')
+  await expect(label).toHaveText('선화')
+  await page.locator('[data-action="tool:blob"]').click()
+  await expect(label).toHaveText('면 채색')
+  await page.locator('[data-action="panel:layers"]').click()
+  const panel = page.locator('#panel')
+  await panel.getByRole('button', { name: '밑그림', exact: true }).click()
+  await expect(label).toHaveText('밑그림')
+  await panel.getByTitle('이름 변경').click()
+  await page.getByRole('textbox', { name: '이름', exact: true }).fill('스케치')
+  await page.getByRole('button', { name: '확인', exact: true }).click()
+  await expect(label).toHaveText('스케치')
+  await page.keyboard.press('Control+z')
+  await expect(label).toHaveText('밑그림')
+})
+
+test('pressing the active tool opens details without changing the drawing area', async ({
+  page,
+}, info) => {
+  await page.goto('/')
+  await expect(page.locator('#dock .active')).toBeVisible()
+  for (const [width, height] of [
+    [1440, 900],
+    [900, 600],
+    [390, 844],
+    [320, 640],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await page.keyboard.press('p')
+    const art = page.locator('#art')
+    const before = await art.boundingBox()
+    const dock = page.locator('#workspace-controls')
+    const settings = page.locator('#dock .tool.active')
+    await expect(dock.getByRole('button', { name: '색상 만들기' })).toBeInViewport({ ratio: 1 })
+    await expect(dock.getByRole('button', { name: '레이어' })).toBeVisible()
+    await expect(dock.getByRole('button', { name: '도구 설정' })).toHaveCount(0)
+    await expect(page.locator('#panel')).toBeHidden()
+    await page.screenshot({ path: info.outputPath(width + '-canvas.png') })
+    await settings.press('Enter')
+    await expect(settings).toBeFocused()
+    await expect(settings).toHaveAttribute('aria-expanded', 'true')
+    const panel = page.locator('#panel')
+    await expect(panel.getByRole('slider', { name: '굵기', exact: true })).toBeVisible()
+    const button = await settings.boundingBox()
+    const popup = await panel.boundingBox()
+    if (width >= 900) {
+      expect(popup.x - (button.x + button.width)).toBeCloseTo(12)
+      expect(popup.y).toBeCloseTo(button.y)
+    } else {
+      expect(popup.y + popup.height).toBeLessThan(button.y)
+      expect(popup.x).toBeLessThan(button.x + button.width / 2)
+      expect(popup.x + popup.width).toBeGreaterThan(button.x + button.width / 2)
+    }
+    await expect(panel.getByRole('slider', { name: '필압 감도' })).toBeHidden()
+    await panel.getByText('세부 설정', { exact: true }).click()
+    await expect(panel.getByRole('slider', { name: '필압 감도' })).toBeVisible()
+    const expanded = await panel.boundingBox()
+    expect(expanded.height).toBeGreaterThan(popup.height)
+    expect(expanded.y + expanded.height).toBeLessThan(height)
+    await page.screenshot({ path: info.outputPath(width + '-details.png') })
+    expect(await art.boundingBox()).toEqual(before)
+    await settings.press('Enter')
+    await expect(settings).toHaveAttribute('aria-expanded', 'false')
+    await expect(panel).toBeHidden()
+    expect(await art.boundingBox()).toEqual(before)
+  }
+})
+
+test('expanded settings shift up to fit and return to the tool when collapsed', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 })
+  await page.goto('/')
+  await page.locator('[data-action="tool:pen"]').click()
+  await toolOptions(page)
+  const panel = page.locator('#panel')
+  const summary = panel.getByText('세부 설정', { exact: true })
+  const compact = await panel.boundingBox()
+  const controls = await page.locator('#workspace-controls').boundingBox()
+
+  await summary.click()
+  await expect
+    .poll(async () => {
+      const box = await panel.boundingBox()
+      return box.y < compact.y && box.y + box.height < controls.y
+    })
+    .toBe(true)
+  expect((await panel.boundingBox()).height).toBeGreaterThan(compact.height)
+  await panel.getByRole('slider', { name: '거칠기' }).scrollIntoViewIfNeeded()
+  await expect(panel.getByRole('slider', { name: '거칠기' })).toBeInViewport()
+
+  await summary.click()
+  await expect.poll(() => panel.boundingBox()).toEqual(compact)
 })
 
 test('compact portrait and landscape keep settings reachable without covering tools', async ({
   page,
 }, info) => {
   await page.goto('/')
+  await page.locator('#dock .tool.active').click()
   for (const [width, height] of [
     [390, 844],
     [844, 390],
@@ -150,12 +277,14 @@ test('compact portrait and landscape keep settings reachable without covering to
     const toolbar = await dock.boundingBox()
     expect(paper.y + paper.height).toBeLessThan(toolbar.y)
     expect(colors.y + colors.height < paper.y || colors.y > paper.y + paper.height).toBe(true)
-    await dock.locator('.tool.active').click()
     await expect(page.locator('#panel')).toBeVisible()
     const panel = await page.locator('#panel').boundingBox()
+    const active = await dock.locator('.tool.active').boundingBox()
     await expect(page.locator('#panel')).toHaveCSS('overflow-y', 'auto')
     expect(panel.y + panel.height).toBeLessThan(toolbar.y)
+    expect(panel.x).toBeLessThan(active.x + active.width / 2)
+    expect(panel.x + panel.width).toBeGreaterThan(active.x + active.width / 2)
     await page.screenshot({ path: info.outputPath(width + '-settings.png') })
-    await page.locator('#panel').getByTitle('닫기').click()
   }
+  await page.locator('#panel').getByTitle('닫기').click()
 })

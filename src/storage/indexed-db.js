@@ -17,9 +17,9 @@ export async function restore() {
     req.onerror = () => reject(req.error)
   })
 }
-export async function save(hist) {
+export async function save(drawings) {
   const tx = (await connect()).transaction('local', 'readwrite')
-  tx.objectStore('local').put(hist.snapshot(), 'session')
+  tx.objectStore('local').put(drawings.snapshot(), 'session')
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve()
     tx.onabort = () => reject(tx.error)

@@ -1,7 +1,7 @@
 import { matrix, values } from '../scene/index.js'
 import { cutMask } from '../scene/cut-mask.js'
 import { geometry } from '../scene/geometry.js'
-import { deletionLimit, nodeEdit } from '../scene/node-edit.js'
+import { deletionLimit, isNodeMode, nodeEdit } from '../scene/node-edit.js'
 import { mid, dist } from './coordinates.js'
 import { ballAxes, ballPath } from './balls.js'
 import { curveGuide } from './bezier.js'
@@ -48,7 +48,8 @@ export function createGuides({ state: s, guide, art, selected }) {
       html += curveGuide(s, px)
     }
     nodeDelete.hidden = true
-    if (s.mode !== 'nodes' || !i) s.nodeEdit = null
+    if (s.mode === 'cuts' && !i?.cuts?.[s.cutIndex]) s.mode = 'move'
+    if (!isNodeMode(s.mode) || !i) s.nodeEdit = null
     if (!s.nodeEdit && s.picking === 'node') s.picking = false
     const items = s.tool === 'transform' && s.ids.size > 1 ? selectedItems(s) : []
     const multi = items.length > 1 ? items : null
@@ -120,7 +121,11 @@ export function createGuides({ state: s, guide, art, selected }) {
           nodeDelete.hidden = false
           nodeDelete.disabled = !!deletionLimit(edit)
         }
-        html += `<path d="${edit.d.replace(/[^a-zA-Z0-9+,. eE\s-]/g, '')}" transform="matrix(${values(m)})" stroke="#5362ee" stroke-width="1.2" vector-effect="non-scaling-stroke" fill="none"/>`
+        const outline =
+          s.mode === 'cuts'
+            ? 'data-cut-outline stroke="#ae3f67" stroke-dasharray="5 3" fill="#ae3f6722" fill-rule="evenodd"'
+            : 'stroke="#5362ee" fill="none"'
+        html += `<path d="${edit.d.replace(/[^a-zA-Z0-9+,. eE\s-]/g, '')}" transform="matrix(${values(m)})" ${outline} stroke-width="1.2" vector-effect="non-scaling-stroke"/>`
         const active = []
         for (const c of edit.contours)
           for (const n of c.nodes) {
@@ -149,7 +154,8 @@ export function createGuides({ state: s, guide, art, selected }) {
       html += `<g data-origin pointer-events="all" cursor="move" transform="translate(${x} ${y}) scale(${px})"><circle r="10" stroke="#5056e8" stroke-width="2" fill="white"/><path d="M-6 0H6M0 -6V6" stroke="#5056e8" stroke-width="2"/></g>`
     }
     guide.innerHTML = html
-    art.style.cursor =
+    art.style.setProperty(
+      '--art-cursor',
       s.picking === 'area'
         ? 'zoom-in'
         : s.picking === 'origin' || s.picking === 'node'
@@ -164,7 +170,8 @@ export function createGuides({ state: s, guide, art, selected }) {
                   ? 'none'
                   : s.tool === 'text'
                     ? 'text'
-                    : 'crosshair'
+                    : 'crosshair',
+    )
   }
 
   return {

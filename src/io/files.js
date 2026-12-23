@@ -3,7 +3,7 @@ import { bitmap, render } from '../scene/index.js'
 
 export function createFiles({
   state,
-  session,
+  drawings,
   modal,
   file,
   notify,
@@ -11,7 +11,7 @@ export function createFiles({
   commit,
   update,
   dialog,
-  newDoc,
+  displayDoc,
 }) {
   function download(blob, ext) {
     const a = document.createElement('a')
@@ -23,7 +23,7 @@ export function createFiles({
 
   function saveProject() {
     download(
-      new Blob([JSON.stringify(session.history.current().snapshot())], { type: 'application/json' }),
+      new Blob([JSON.stringify(drawings.history.snapshot())], { type: 'application/json' }),
       'hydraw',
     )
   }
@@ -58,11 +58,11 @@ export function createFiles({
         const history = openProject(JSON.parse(text))
         dialog(
           '프로젝트 열기',
-          `<div class="stack"><p>현재 작업을 불러온 프로젝트로 교체합니다. 현재 그림을 보관하려면 먼저 파일로 저장하세요.</p><div class="row"><button class="soft" data-action="save">현재 그림 저장</button><button class="primary grow" id="go">열기</button></div></div>`,
+          `<div class="stack"><p>파일을 그림 목록에 추가하고 엽니다.</p><div class="row"><button class="soft" data-action="dismiss">취소</button><button class="primary grow" id="go">열기</button></div></div>`,
         )
         modal.querySelector('#go').onclick = () => {
           modal.close()
-          newDoc(history)
+          displayDoc(drawings.import(history))
         }
       }
     } catch {

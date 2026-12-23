@@ -56,8 +56,10 @@ export class History {
   current() {
     const docId = this.frames[this.index].docId
     const frames = this.frames.filter((f) => f.docId === docId)
+    return this.subset(frames, frames.indexOf(this.frames[this.index]))
+  }
+  subset(frames, index) {
     const refs = new Set(frames.flatMap((f) => f.layers.flatMap((l) => l.items)))
-    const index = frames.indexOf(this.frames[this.index])
     return new History(null, { frames, index, items: Array.from(refs, (r) => [r, this.items.get(r)]) })
   }
 }

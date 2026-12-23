@@ -1,7 +1,7 @@
 import { bounds } from './hit-test.js'
 import { id, matrix, values } from './model.js'
 import { refresh } from './source.js'
-import { nodeEdit, shiftNodes, deleteNodes } from './node-edit.js'
+import { nodeEdit, shiftNodes, deleteNodes, isNodeMode } from './node-edit.js'
 import {
   groupAncestors,
   groupPath,
@@ -113,9 +113,10 @@ export function editSelection(s, op, arg) {
   const hierarchy = hierarchyOf(s)
   const nodes = selectedNodes(hierarchy, s.ids)
   if (!nodes.length) return false
-  if (s.mode === 'nodes' && (op === 'delete' || op === 'nudge')) {
-    if (nodes.length !== 1 || nodes[0].item.text) return false
+  if (isNodeMode(s.mode) && (op === 'delete' || op === 'nudge')) {
+    if (nodes.length !== 1) return false
     const item = nodes[0].item
+    if (s.mode === 'cuts' ? !item.cuts?.[s.cutIndex] : item.text) return false
     const edit = nodeEdit(s, item)
     if (op === 'delete') return deleteNodes(edit)
     const [x, y] = arg.split(',').map(Number)

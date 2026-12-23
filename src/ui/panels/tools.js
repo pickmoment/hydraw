@@ -10,8 +10,9 @@ import {
   reduceSelectedNodes,
 } from '../../scene/path-operations.js'
 import { sourceKind, isPen } from '../../scene/source.js'
+import { geometry } from '../../scene/geometry.js'
 import { penSettings } from './pen.js'
-import { nodeEdit, deletionLimit, hasHandles, setNodeType } from '../../scene/node-edit.js'
+import { nodeEdit, deletionLimit, hasHandles, scaleNodes, setNodeType } from '../../scene/node-edit.js'
 
 export function symmetryPanel(
   { state: s, input, close, notify },
@@ -100,12 +101,28 @@ export function toolPanel(context, controls) {
       return textSettings(context, controls)
     default:
       const item = context.selected()
-      if (item?.text) return textTransform(context, controls)
+      const { state: s, input } = context
+      if (s.mode === 'cuts' && item?.cuts?.length)
+        return cutOptions(item, context, controls) + reduceOptions(item, context, controls)
+      const editCut =
+        item?.cuts?.length && s.mode === 'move'
+          ? controls.cmd(
+              '지운 영역 편집',
+              () => {
+                s.mode = 'cuts'
+                s.cutIndex = item.cuts.length - 1
+                input.overlay()
+                controls.reopen()
+              },
+              'soft',
+            )
+          : ''
+      if (item?.text) return editCut + textTransform(context, controls)
       const settings = transformSettings(context, controls)
-      if ((item && context.state.mode === 'nodes') || context.state.ids.size > 1)
+      if ((item && s.mode === 'nodes') || s.ids.size > 1)
         return settings + reduceOptions(item, context, controls)
       return (
-        settings + (item && context.state.mode === 'move' ? shapeActions(item, context, controls) : '')
+        editCut + settings + (item && s.mode === 'move' ? shapeActions(item, context, controls) : '')
       )
   }
 }
@@ -116,6 +133,7 @@ function reduceOptions(item, { state, commit, notify }, { cmd, range, note, rule
   const help = ({ before, after }) => {
     if (!before) return '단순화할 수 있는 벡터 경로를 선택하세요.'
     if (before === after) return '현재 강도에서는 더 줄일 수 있는 노드가 없습니다.'
+    if (state.mode === 'cuts') return '선택한 지우개 획의 경계를 단순화합니다.'
     if (item?.balls) return '적용하면 일반 경로로 바뀝니다. 실행 취소로 복원할 수 있습니다.'
     return '현재 경로에 적용됩니다. 강도가 높을수록 모양이 더 달라질 수 있습니다.'
   }
@@ -156,6 +174,7 @@ function reduceOptions(item, { state, commit, notify }, { cmd, range, note, rule
 function nodeOptions(i, context, { note, checkbox, reopen, cmd, row }) {
   const { state: s, input, close, notify, commit } = context
   const edit = nodeEdit(s, i)
+  const editingCut = edit.cutIndex !== undefined
   const count = edit.selected.size
   const min = count && deletionLimit(edit)
   const adding = s.picking === 'node'
@@ -214,13 +233,15 @@ function nodeOptions(i, context, { note, checkbox, reopen, cmd, row }) {
     '모든 손잡이 표시</label>' +
     note(
       help +
-        (i.balls
-          ? ' 노드를 수정하면 일반 경로로 바뀝니다.'
-          : isPen(i)
-            ? ' 중심선을 수정해도 펜 속성은 유지됩니다.'
-            : ''),
+        (editingCut
+          ? ''
+          : i.balls
+            ? ' 노드를 수정하면 일반 경로로 바뀝니다.'
+            : isPen(i)
+              ? ' 중심선을 수정해도 펜 속성은 유지됩니다.'
+              : ''),
     ) +
-    (isPen(i) && canBake(i)
+    (!editingCut && isPen(i) && canBake(i)
       ? cmd(
           '선을 면으로 변환',
           () => applyShape(i, context, reopen, { editNodes: true }),
@@ -229,6 +250,61 @@ function nodeOptions(i, context, { note, checkbox, reopen, cmd, row }) {
           adding,
         )
       : '')
+  )
+}
+
+function cutOptions(item, context, controls) {
+  const { state: s, input, paint, commit } = context
+  const { cmd, sel, range, reopen, $ } = controls
+  const edit = nodeEdit(s, item)
+  const { x, y, w, h } = geometry({ d: edit.d }).inkBounds
+  const { a, b, c, d } = matrix(item)
+
+  function size(label, axis, origin, extent) {
+    if (extent <= 0) return ''
+    return range(
+      label,
+      Math.max(1, extent),
+      (next) => {
+        if (!scaleNodes(edit, axis, origin, next / extent)) return
+        extent = next
+        paint(true)
+        input.overlay()
+      },
+      1,
+      Math.max(480, Math.ceil(extent * 2)),
+      ' px',
+      () => {
+        const slider = `input[aria-label="${label}"]`
+        const focused = $(slider)?.matches(':focus')
+        commit()
+        reopen()
+        if (focused) $(slider)?.focus({ preventScroll: true })
+      },
+    )
+  }
+
+  const done = cmd(
+    '지운 영역 편집 완료',
+    () => {
+      s.mode = 'move'
+      input.overlay()
+      reopen()
+    },
+    'soft',
+  )
+  const cuts = Object.fromEntries(item.cuts.map((_, index) => [index, `지우개 획 ${index + 1}`]))
+  return (
+    done +
+    sel('지우개 획 선택', cuts, String(s.cutIndex), (v) => {
+      s.cutIndex = Number(v)
+      s.picking = false
+      input.overlay()
+      reopen()
+    }) +
+    size('지운 영역 너비', 'x', x + w / 2, w * Math.hypot(a, b)) +
+    size('지운 영역 높이', 'y', y + h / 2, h * Math.hypot(c, d)) +
+    nodeOptions(item, context, controls)
   )
 }
 
@@ -318,7 +394,7 @@ function shapeActions(item, context, { cmd, row, note, reopen, rule }) {
   )
 }
 
-export function strokeSettings(context, controls) {
+function strokeSettings(context, controls) {
   const { state: s, commit, dock } = context
   const { range, segment, note } = controls
   if (s.tool === 'pen') return penSettings(context, controls)
@@ -342,7 +418,7 @@ export function strokeSettings(context, controls) {
   )
 }
 
-function blobSettings({ state: s, selected, paint, commit, input }, { range, segment, note }) {
+function blobSettings({ state: s, selected, paint, commit, input }, { range, segment, note, advanced }) {
   const i = selected()
   const last = i?.balls ? i : null
   const set = (k, v) => {
@@ -358,8 +434,11 @@ function blobSettings({ state: s, selected, paint, commit, input }, { range, seg
     segment({ circle: '원', drop: '물방울', square: '사각형' }, s.shape, (k) => set('shape', k)) +
     segment({ add: '합치기', sub: '깎기' }, s.sub ? 'sub' : 'add', (k) => set('sub', k === 'sub')) +
     range('기본 크기', s.blob, (v) => set('blob', v), 16, 480, ' px') +
-    range('결합 강도', s.blend * 100, (v) => set('blend', v / 100), 0, 100, '%', commit) +
-    range('둥글기', s.roundness * 100, (v) => set('roundness', v / 100), 0, 100, '%', commit) +
+    advanced(
+      'blob-properties',
+      range('결합 강도', s.blend * 100, (v) => set('blend', v / 100), 0, 100, '%', commit) +
+        range('둥글기', s.roundness * 100, (v) => set('roundness', v / 100), 0, 100, '%', commit),
+    ) +
     note(
       '누르거나 드래그해 크기를 정하세요. 같은 색의 도형이 가까워지면 서로 붙어요. 선택 도구에서 덩어리별로 분리할 수 있습니다.',
     )

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import paper from 'paper'
 import { simplifyPath } from '../src/geometry/simplify.js'
 import { strokePath, blobPath, editablePath } from '../src/geometry/index.js'
-import { penDefaults } from '../src/geometry/pen.js'
+import { presetPen } from '../src/geometry/pen-style.js'
 import { refresh } from '../src/scene/source.js'
 import { materialize } from '../src/scene/geometry.js'
 import { pathPieces, previewNodeReduction, reduceSelectedNodes } from '../src/scene/path-operations.js'
@@ -85,9 +85,8 @@ test('batch simplification preserves per-contour color, clipping, groups and liv
 
 test('baking a closed calligraphy stroke reduces sampling nodes and preserves its hole', () => {
   const pen = {
-    ...penDefaults,
+    ...presetPen('flat'),
     id: 'calligraphy',
-    tip: 'flat',
     penMode: 'bezier',
     spine: 'M250 450C250 200 550 100 650 300C850 520 660 780 410 680C310 630 250 550 250 450Z',
     size: 26,
@@ -116,9 +115,8 @@ test('baking a closed calligraphy stroke reduces sampling nodes and preserves it
 
 test('a tight bend that touches its outline does not block simplification of the rest of the stroke', () => {
   const pen = {
-    ...penDefaults,
+    ...presetPen('taper'),
     id: 'tight-bend',
-    tip: 'taper',
     penMode: 'bezier',
     spine: 'M100 200L400 500L401 499L1000 700',
     size: 14,
@@ -139,9 +137,8 @@ test('a tight bend that touches its outline does not block simplification of the
 
 test('a higher strength keeps the best valid reduction of a baked pencil outline', () => {
   const pen = {
-    ...penDefaults,
+    ...presetPen('pencil'),
     id: 'pencil',
-    tip: 'pencil',
     penMode: 'bezier',
     spine: 'M100 420C300 100 450 680 650 390S960 100 1110 350',
     size: 5,

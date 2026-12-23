@@ -2,6 +2,11 @@ import { expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 
+export async function toolOptions(page) {
+  const active = page.locator('#dock .tool.active')
+  if ((await active.getAttribute('aria-expanded')) !== 'true') await active.click()
+}
+
 export async function setup(page, svg = '', offline = false) {
   if (offline) await page.context().setOffline(true)
   await page.goto(offline ? pathToFileURL('dist/Hydraw.html').href : '/')

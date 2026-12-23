@@ -16,8 +16,7 @@ function pathScale(item) {
 // Compute on demand in document pixels, independent of zoom and rotation.
 const plans = new WeakMap()
 const strengthStep = 5
-function nodeReduction(item, strength) {
-  const source = editPath(item)
+function nodeReduction(item, source, strength) {
   const scale = pathScale(item)
   const level = Math.floor(clamp(strength, 1, 100) / strengthStep)
   let entry = plans.get(item)
@@ -52,20 +51,25 @@ export function previewNodeReduction(state) {
   let before = 0,
     after = 0
   const edits = []
-  for (const item of selectedItems(state)) {
-    if (item.text) continue
-    const plan = nodeReduction(item, state.simplify)
+  const items = selectedItems(state)
+  const editingCut = state.mode === 'cuts'
+  const cutIndex = editingCut ? state.cutIndex : undefined
+  if (editingCut && (items.length !== 1 || cutIndex === undefined)) return { before, after, edits }
+  for (const item of items) {
+    if (item.text && !editingCut) continue
+    const source = editPath(item, cutIndex)
+    const plan = source && nodeReduction(item, source, state.simplify)
     if (!plan) continue
     before += plan.before
     after += plan.after
-    if (plan.after < plan.before) edits.push({ item, d: plan.d })
+    if (plan.after < plan.before) edits.push({ item, d: plan.d, cutIndex })
   }
   return { before, after, edits }
 }
 
 export function reduceSelectedNodes(state) {
   const { before, after, edits } = previewNodeReduction(state)
-  for (const { item, d } of edits) setEditPath(item, d)
+  for (const { item, d, cutIndex } of edits) setEditPath(item, d, cutIndex)
   return { before, after }
 }
 
@@ -75,7 +79,7 @@ export function canBake(i) {
 
 export function pathPieces(item, split) {
   if (!canBake(item)) return null
-  const { paints, geometry } = evaluate(item)
+  const { paints, geometry, texture } = evaluate(item)
   const parts = []
   // Distinct contour colors already represent disconnected components.
   // Resolve each color with its own holes before rebuilding contour indices.
@@ -92,7 +96,7 @@ export function pathPieces(item, split) {
     const piece = { id: split ? id() : item.id, d: group.map((p) => p.d).join(''), fill: group[0].fill }
     if (item.m) piece.m = item.m.slice()
     if (item.opacity != null) piece.opacity = item.opacity
-    if (item.tip === 'pencil' || item.texture) piece.texture = item.texture ?? item.grain
+    if (texture) piece.texture = texture
     if (item.groups) piece.groups = item.groups.slice()
     if (item.patches) piece.patches = structuredClone(item.patches)
     if (group.some((p) => p.fill !== piece.fill))

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { setup, save } from './canvas-helpers.js'
+import { setup, save, toolOptions } from './canvas-helpers.js'
 
 async function sample(page, xs) {
   return page.locator('#art').evaluate(
@@ -33,6 +33,7 @@ test('a partial cut bakes into a path and separates along the cut with undoable 
   expect(original[0].cuts).toHaveLength(1)
   await page.keyboard.press('v')
   await click(300, 350)
+  await toolOptions(page)
   await page.getByRole('button', { name: '형상 확정', exact: true }).click()
   const [baked] = await save(page)
   expect(baked.cuts).toBeUndefined()
@@ -60,6 +61,7 @@ test('a pen can be separated directly and undo returns its editable samples', as
   await click(400, 350)
   await page.keyboard.press('v')
   await click(300, 350)
+  await toolOptions(page)
   await page.getByRole('button', { name: '떨어진 면 분리' }).click()
   const parts = await save(page)
   expect(parts).toHaveLength(2)

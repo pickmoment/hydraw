@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import { setup, save } from './canvas-helpers.js'
+import { setup, save, toolOptions } from './canvas-helpers.js'
 
 const shapes =
   '<rect x="600" y="250" width="200" height="200" fill="#e52222"/>' +
@@ -154,6 +154,103 @@ test('cuts travel with a pen stroke through grouping and duplication', async ({ 
   expect(items).toHaveLength(4)
   expect(items[2].cuts).toEqual(items[0].cuts)
   expect(items[3].cuts).toBeUndefined()
+})
+
+test('an erased boundary can be reshaped and resized independently on a transformed object', async ({
+  page,
+}) => {
+  const { click } = await setup(page, shapes)
+  await page.keyboard.press('e')
+  await click(265, 320)
+  await click(335, 380)
+  const [red, blue] = await save(page)
+  expect(blue.cuts).toHaveLength(2)
+
+  await page.keyboard.press('v')
+  await click(235, 350)
+  await page.locator('#dock .tool.active').click()
+  await page.getByRole('button', { name: '지운 영역 편집', exact: true }).click()
+  const pass = page.getByRole('combobox', { name: '지우개 획 선택' })
+  await expect(pass).toHaveValue('1')
+  await pass.selectOption('0')
+  await expect(page.locator('[data-cut-outline]')).toHaveAttribute('d', blue.cuts[0])
+  const first = await page.locator('[data-handle=node]').first().boundingBox()
+  const x = first.x + first.width / 2
+  const y = first.y + first.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 12, y - 8, { steps: 4 })
+  await page.mouse.up()
+  const reshaped = await save(page)
+  expect(reshaped[1].cuts[0]).not.toBe(blue.cuts[0])
+  expect(reshaped).toEqual([red, { ...blue, cuts: [reshaped[1].cuts[0], blue.cuts[1]] }])
+
+  await toolOptions(page)
+  const width = page.getByRole('slider', { name: '지운 영역 너비' })
+  const oldWidth = Number(await width.inputValue())
+  await width.press('PageUp')
+  await width.blur()
+  expect(Number(await width.inputValue())).toBeGreaterThan(oldWidth)
+  const resized = await save(page)
+  expect(resized[1].cuts[0]).not.toBe(reshaped[1].cuts[0])
+  expect(resized).toEqual([red, { ...blue, cuts: [resized[1].cuts[0], blue.cuts[1]] }])
+  await toolOptions(page)
+  await page.getByRole('button', { name: '지운 영역 편집 완료' }).click()
+  await expect(page.locator('[data-cut-outline]')).toHaveCount(0)
+  await page.keyboard.press('Control+z')
+  expect(await save(page)).toEqual(reshaped)
+  await page.keyboard.press('Control+Shift+z')
+  await page.waitForSelector('#status[title*=저장됨]')
+  await page.reload()
+  await page.locator('#art').waitFor()
+  expect(await save(page)).toEqual(resized)
+})
+
+test('erase boundaries share node insertion, node types, deletion and curve simplification', async ({
+  page,
+}) => {
+  const { click } = await setup(page, shapes)
+  const [file] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')])
+  const project = JSON.parse(await readFile(await file.path(), 'utf8'))
+  const ref = project.frames[project.index].layers.flatMap((layer) => layer.items).at(-1)
+  const [, item] = project.items.find(([id]) => id === ref)
+  item.cuts = ['M20 20H25H30H35H40H45H50V45H45H40H35H30H25H20Z', 'M63 63H80V80H63Z']
+  await page.locator('#file').setInputFiles({
+    name: 'erase-nodes.hydraw',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(project)),
+  })
+  await page.locator('#go').click()
+  await click(225, 350)
+  await page.locator('#dock .tool.active').click()
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  await button('지운 영역 편집').click()
+  await page.getByRole('combobox', { name: '지우개 획 선택' }).selectOption('0')
+  const nodes = page.locator('#overlay [data-handle=node]')
+  const initial = await nodes.count()
+  expect(initial).toBeGreaterThan(4)
+  await button('노드 추가').click()
+  await click(300, 310)
+  await expect(nodes).toHaveCount(initial + 1)
+  await page.locator('#dock .tool.active').click()
+  await button('곡선 노드').click()
+  await button('직선 노드').click()
+  await button('노드 삭제').click()
+  await expect(nodes).toHaveCount(initial)
+
+  const strength = page.getByRole('slider', { name: '단순화 강도' })
+  await strength.press('End')
+  await strength.blur()
+  const before = await save(page)
+  await toolOptions(page)
+  await expect(button('노드 줄이기')).toBeEnabled()
+  await button('노드 줄이기').click()
+  await expect(nodes).toHaveCount(4)
+  const after = await save(page)
+  expect(after[1].cuts[0]).not.toBe(before[1].cuts[0])
+  expect(after).toEqual([before[0], { ...before[1], cuts: [after[1].cuts[0], item.cuts[1]] }])
+  await page.keyboard.press('Control+z')
+  expect(await save(page)).toEqual(before)
 })
 
 test('an off-center hole rotates and scales with a blob, then accepts a new blob', async ({ page }) => {

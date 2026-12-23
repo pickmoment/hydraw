@@ -1,10 +1,11 @@
 import { test, expect } from '@playwright/test'
-import { setup, save } from './canvas-helpers.js'
+import { setup, save, toolOptions } from './canvas-helpers.js'
 
 test('blob hover follows shape, size and zoom without adding ink', async ({ page }, info) => {
   const { click } = await setup(page)
   const art = page.locator('#art')
   const preview = page.locator('#blob-preview')
+  const penIcon = page.locator('#pen-cursor .pen-cursor-pointer')
   const stamp = preview.locator('use').first()
   const box = await art.boundingBox()
   const x = box.x + box.width / 2,
@@ -12,7 +13,11 @@ test('blob hover follows shape, size and zoom without adding ink', async ({ page
   await page.mouse.move(x, y)
   await page.keyboard.press('b')
   await expect(preview).toBeVisible()
+  await expect(penIcon).toBeVisible()
+  await expect(art).toHaveCSS('cursor', 'none')
   const circle = await stamp.boundingBox()
+  const icon = await penIcon.boundingBox()
+  expect(icon.y + icon.height).toBeLessThan(circle.y)
   // Read the outline without its constant-width contrast stroke.
   const size = () =>
     stamp.evaluate((el) => {
@@ -28,6 +33,7 @@ test('blob hover follows shape, size and zoom without adding ink', async ({ page
   const zoomed = await stamp.boundingBox()
   expect(zoomed.x + zoomed.width / 2).toBeCloseTo(x + 50, 0)
   await page.keyboard.press('0')
+  await toolOptions(page)
   await page.getByRole('button', { name: '물방울', exact: true }).click()
   await expect(preview).toBeHidden()
   const slider = page.getByRole('slider', { name: '기본 크기' })
@@ -39,23 +45,35 @@ test('blob hover follows shape, size and zoom without adding ink', async ({ page
   const drop = await size()
   expect(Math.abs(drop.height - 480)).toBeLessThan(2)
   await page.screenshot({ path: info.outputPath('drop.png') })
-  await page.keyboard.press('b')
+  await page.locator('#panel').getByTitle('닫기').click()
   expect(await save(page)).toHaveLength(0)
   await click(600, 450)
   const [item] = await save(page)
   expect(item.balls[0]).toMatchObject({ shape: 'drop', r: 240 })
+  await toolOptions(page)
   await page.getByRole('button', { name: '사각형', exact: true }).click()
   await slider.press('Home')
   await page.getByRole('button', { name: '깎기', exact: true }).click()
+  await page.locator('#panel').getByTitle('닫기').click()
   await page.mouse.move(x, y)
   await expect(preview).toHaveClass(/subtract/)
   expect((await size()).width).toBeCloseTo(16, 0)
+  const beforeDrag = await penIcon.boundingBox()
   await page.mouse.down()
   await expect(preview).toBeHidden()
+  await expect(penIcon).toBeVisible()
+  expect(await penIcon.boundingBox()).toEqual(beforeDrag)
+  await page.mouse.move(x + 20, y + 10, { steps: 4 })
+  const duringDrag = await penIcon.boundingBox()
+  expect(duringDrag.x - beforeDrag.x).toBeCloseTo(20, 0)
+  expect(duringDrag.y - beforeDrag.y).toBeCloseTo(10, 0)
   await page.mouse.up()
+  await expect(preview).toBeVisible()
+  expect(await penIcon.boundingBox()).toEqual(duringDrag)
   await page.mouse.move(x + 20, y)
   await page.keyboard.press('Escape')
   await expect(preview).toBeHidden()
+  await expect(penIcon).toBeHidden()
 })
 
 test('mirrored stamps match the actual centers and hide when panning or picking', async ({
@@ -82,8 +100,10 @@ test('mirrored stamps match the actual centers and hide when panning or picking'
   await page.mouse.click(x, y)
   const [item] = await save(page)
   expect(item.balls.map((b) => Math.round(b.x))).toEqual([300, 900])
+  await toolOptions(page)
   await page.getByRole('button', { name: '깎기', exact: true }).click()
   await page.getByRole('button', { name: '사각형', exact: true }).click()
+  await page.locator('#panel').getByTitle('닫기').click()
   await page.mouse.move(x + 40, y - 35)
   await page.screenshot({ path: info.outputPath('subtract.png') })
   const other = await preview.locator('use').last().boundingBox()

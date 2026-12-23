@@ -18,6 +18,24 @@ const panels = {
   color: { title: '색상', render: colorPanel, mount: bindColorInputs, position: 'left' },
 }
 
+export function positionToolPanel(panel) {
+  if (panel.hidden || !['tool', 'text'].includes(panel.dataset.pos)) return
+  const stage = panel.closest('#stage')
+  const tool = stage.querySelector('#dock .tool.active')
+  if (!tool) return
+  const workspace = stage.getBoundingClientRect()
+  const button = tool.getBoundingClientRect()
+  panel.style.setProperty('--tool-anchor-right', `${button.right - workspace.left}px`)
+  panel.style.setProperty('--tool-anchor-center', `${button.left + button.width / 2 - workspace.left}px`)
+  const css = getComputedStyle(panel)
+  const topGap = parseFloat(css.getPropertyValue('--panel-top-gap'))
+  const bottomGap = parseFloat(css.getPropertyValue('--panel-bottom-gap'))
+  if (Number.isFinite(topGap) && Number.isFinite(bottomGap)) {
+    const top = Math.min(button.top - workspace.top, stage.clientHeight - bottomGap - panel.offsetHeight)
+    panel.style.setProperty('--tool-anchor-top', `${Math.max(topGap, top)}px`)
+  }
+}
+
 export function showPanels(context) {
   const { state, panel, tools, open, close } = context
   const key = state.panel
@@ -35,4 +53,5 @@ export function showPanels(context) {
   panel.innerHTML = `<div class="heading"><h2>${heading}</h2>${closeButton}</div><div class="stack">${body}</div>`
   controls.bind()
   mount?.(context, controls)
+  if (key === 'tool') positionToolPanel(panel)
 }

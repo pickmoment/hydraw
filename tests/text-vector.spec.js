@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
+import { toolOptions } from './canvas-helpers.js'
 
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 async function exportFile(page, trigger) {
@@ -39,12 +40,15 @@ for (const offline of [false, true])
       await expect(page.locator('#text-editor')).toHaveCSS('font-size', '112px')
       expect(scripts.some((url) => url.includes('layout-'))).toBe(false)
       await button(page, '입력 완료').click()
+      await expect(page.locator('#text-editor')).toHaveCount(0)
+      await page.locator('#dock .tool.active').click()
       await expect(page.locator('.text-sample')).toHaveText('안녕 B')
       expect(scripts.some((url) => url.includes('layout-'))).toBe(!offline)
       const original = (await saved(page)).ink[0]
       expect(original.text.ends).toHaveLength(3)
       expect(original.text.weight).toBe(900)
       expect(original.m.slice(0, 4)).toEqual([1, 0, 0, 1])
+      await toolOptions(page)
       await button(page, '글자별로 분리').click()
       await page.getByLabel('원본을 숨긴 레이어에 보관').check()
       await page.screenshot({ path: info.outputPath('conversion.png') })
@@ -56,6 +60,7 @@ for (const offline of [false, true])
       expect(result.ink[2].d.match(/M/g)).toHaveLength(3)
       expect(result.layers.at(-1).visible).toBe(false)
       expect(result.layers.at(-1).items[0].text).toEqual(original.text)
+      await toolOptions(page)
       await button(page, '노드 편집').click()
       expect(await page.locator('#overlay circle').count()).toBeGreaterThan(6)
       await page.locator('[data-action="panel:export"]').click()
@@ -78,6 +83,8 @@ test('a project missing its font still converts the saved paths as one object', 
   await page.locator('#art').click({ position: { x: 150, y: 160 } })
   await page.locator('#text-editor').fill('벡터 글자')
   await page.keyboard.press('Control+Enter')
+  await expect(page.locator('#text-editor')).toHaveCount(0)
+  await page.locator('#dock .tool.active').click()
   await expect(page.locator('.text-sample')).toBeVisible()
   const {
     data,
@@ -92,6 +99,7 @@ test('a project missing its font still converts the saved paths as one object', 
   await page.locator('#go').click()
   await page.keyboard.press('v')
   await page.locator('#art').click({ position: { x: 170, y: 185 } })
+  await page.locator('#dock .tool.active').click()
   await button(page, '벡터로 변환').click()
   const { text, ...shape } = original
   expect((await saved(page)).ink).toEqual([shape])

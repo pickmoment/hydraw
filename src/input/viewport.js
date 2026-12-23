@@ -1,5 +1,8 @@
 import { clamp, point } from './coordinates.js'
 export function createViewport({ stage, paper, view, getDoc, paint, overlay }) {
+  const dock = stage.querySelector('#dock')
+  const controls = stage.querySelector('#workspace-controls')
+  const zoomBar = stage.querySelector('#zoom')
   const screen = (p) => ({ x: (p.x - view.x) / view.s, y: (p.y - stage.offsetTop - view.y) / view.s })
   const coords = (e) => screen(point(e))
   let minScale = 0.08,
@@ -19,20 +22,22 @@ export function createViewport({ stage, paper, view, getDoc, paint, overlay }) {
     overlay()
   }
   function workspace() {
-    const css = getComputedStyle(stage)
-    const length = (k) => parseFloat(css.getPropertyValue('--' + k))
-    const compact = !length('rail')
-    const landscape = compact && matchMedia('(max-height:599px) and (orientation:landscape)').matches
-    const x = length('rail'),
-      right = length('inspector')
-    const top = landscape ? 52 : compact ? 64 : 28
-    const bottom = compact ? length('dock') + length('gap') + (landscape ? 10 : 70) : 72
+    const x = parseFloat(getComputedStyle(stage).getPropertyValue('--rail'))
+    const workspace = stage.getBoundingClientRect()
+    let top = 14,
+      bottom = 14
+    for (const bar of x ? [controls, zoomBar] : [dock, controls, zoomBar]) {
+      const r = bar.getBoundingClientRect()
+      if (r.top + r.height / 2 < workspace.top + workspace.height / 2)
+        top = Math.max(top, r.bottom - workspace.top + 8)
+      else bottom = Math.max(bottom, workspace.bottom - r.top + 8)
+    }
     return {
       x,
       y: top,
-      w: stage.clientWidth - x - right,
+      w: stage.clientWidth - x,
       h: stage.clientHeight - top - bottom,
-      margin: compact ? 10 : 28,
+      margin: x ? 18 : 8,
     }
   }
   function fit() {

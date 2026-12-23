@@ -3,12 +3,15 @@ import { penLine, penOutline } from '../geometry/pen.js'
 
 export const isPen = (i) => !!(i.spine || i.points?.length)
 export const sourceKind = (i) => (i.text ? 'text' : i.balls ? 'blob' : isPen(i) ? 'pen' : 'path')
-export function editPath(i) {
+export function editPath(i, cutIndex) {
+  if (cutIndex !== undefined) return i.cuts?.[cutIndex] ?? ''
   return i.spine || (i.points?.length ? penLine(i.points, i.smoothing) : i.d)
 }
 
-export function setEditPath(i, d) {
-  if (isPen(i)) {
+export function setEditPath(i, d, cutIndex) {
+  if (cutIndex !== undefined) {
+    if (i.cuts?.[cutIndex]) i.cuts = i.cuts.with(cutIndex, d)
+  } else if (isPen(i)) {
     i.spine = d
     i.penMode = 'edited'
     refresh(i)
@@ -40,6 +43,7 @@ export function detachSource(i) {
   delete i.points
   delete i.spine
   delete i.penMode
+  delete i.penStyle
   delete i.size
   delete i.smoothing
   delete i.tip

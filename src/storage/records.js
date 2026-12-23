@@ -1,4 +1,6 @@
-// Version 1 stores flat scene items. The path is the portable outline, even
+import { penStyleFields } from '../geometry/pen-style.js'
+
+// Version 1 stores scene items. The path is the portable outline, even
 // when an editable source is also present. Runtime caches live off-record.
 const documentFields = ['docId', 'name', 'width', 'height', 'bg']
 const styleFields = [
@@ -26,17 +28,7 @@ const itemFields = [
   'spine',
   'penMode',
   'opacity',
-  'dash',
-  'cap',
-  'join',
-  'sensitivity',
-  'minimum',
-  'taperStart',
-  'taperEnd',
-  'nibAngle',
-  'aspect',
-  'grain',
-  'roughness',
+  ...penStyleFields,
   'texture',
   'blend',
   'roundness',
@@ -73,6 +65,7 @@ export function itemRecord(item) {
     if (value !== undefined) record[key] = value?.slice() ?? value
   }
   if (item.points) record.points = item.points.map((point) => fields(point, pointFields))
+  if (item.penStyle) record.penStyle = fields(item.penStyle, penStyleFields)
   if (item.balls) record.balls = item.balls.map((ball) => fields(ball, ballFields))
   if (item.text) record.text = { ...fields(item.text, textFields), ends: item.text.ends.slice() }
   if (item.patches) record.patches = item.patches.map((patch) => fields(patch, patchFields))
@@ -88,6 +81,7 @@ const sameList = (a, b, compare = equal) =>
 export function sameItem(a, b) {
   return (
     sameFields(a, b, itemFields) &&
+    sameFields(a.penStyle, b.penStyle, penStyleFields) &&
     itemLists.every((key) => sameList(a[key], b[key])) &&
     sameList(a.points, b.points, (x, y) => sameFields(x, y, pointFields)) &&
     sameList(a.balls, b.balls, (x, y) => sameFields(x, y, ballFields)) &&

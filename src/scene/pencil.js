@@ -11,3 +11,13 @@ for (let y = 0; y < 32; y++) {
 export function pencilTile(grain) {
   return paths.map((d, index) => ({ d, alpha: 1 - (grain * index) / 3 }))
 }
+
+export function grainPattern(id, color, grain) {
+  return (
+    `<pattern id="${id}" width="32" height="32" patternUnits="userSpaceOnUse">` +
+    pencilTile(grain)
+      .map(({ d, alpha }) => `<path d="${d}" fill="${color}" opacity="${alpha}"/>`)
+      .join('') +
+    '</pattern>'
+  )
+}

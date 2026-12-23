@@ -1,29 +1,25 @@
-import { History } from './history.js'
+import { Drawings } from './drawings.js'
 import { save, restore } from './indexed-db.js'
-import { openProject } from './project.js'
 
-export async function startSession(state, notify) {
-  let history
+export async function startSession(state, notify, status) {
+  let drawings
   try {
-    const data = await restore()
-    if (data) {
-      history = openProject(data)
-      state.doc = history.get()
-    }
+    drawings = new Drawings(state.doc, await restore())
   } catch {
     notify('자동 저장한 그림을 열지 못했어요.')
+    drawings = new Drawings(state.doc)
   }
-  history ??= new History(state.doc)
+  state.doc = drawings.history.get()
   let token = 0
   const session = {
-    history,
+    drawings,
     saved: 'CloudCheck',
-    async persist(status) {
+    async persist() {
       const n = ++token
       session.saved = 'Loader'
       status()
       try {
-        await save(session.history)
+        await save(drawings)
         if (n !== token) return
         session.saved = 'CloudCheck'
       } catch {

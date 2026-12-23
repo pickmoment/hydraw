@@ -3,8 +3,9 @@ import { id, values, layer } from '../scene/model.js'
 import { evaluate } from '../scene/object.js'
 import { cutMask } from '../scene/cut-mask.js'
 import { escape } from '../shared/escape.js'
-import { pencilTile } from '../scene/pencil.js'
+import { grainPattern } from '../scene/pencil.js'
 import { lineStyle } from '../geometry/pen.js'
+import { getPenStyle, variableWidth } from '../geometry/pen-style.js'
 
 export function exportSVG(doc) {
   const size = `width="${doc.width}" height="${doc.height}"`
@@ -20,6 +21,7 @@ export function exportSVG(doc) {
       let g = ''
       for (const i of l.items) {
         const { geometry, paints, transform: m, opacity, texture } = evaluate(i)
+        const pen = i.spine ? getPenStyle(i) : null
         const transform = m ? ' transform="matrix(' + m.map(Number).join(' ') + ')"' : ''
         let body = ''
         for (const p of paints) {
@@ -29,24 +31,20 @@ export function exportSVG(doc) {
             : `fill="${color}" fill-rule="${p.rule}"`
           let d = p.d
           if (
-            i.spine &&
-            ['round', 'highlight', 'marker'].includes(i.tip) &&
+            pen?.aspect === 1 &&
+            !variableWidth(pen) &&
+            !texture &&
             !i.patches?.length &&
             /[lLhHvVcCsSqQ]/.test(i.spine)
           ) {
-            const { cap, join, dash } = lineStyle(i)
+            const { cap, join, dash } = lineStyle(pen, i.size)
             d = i.spine
             style =
               `fill="none" stroke="${color}" stroke-width="${i.size}" stroke-linecap="${cap}" stroke-linejoin="${join}"` +
               (dash ? ` stroke-dasharray="${dash.join(' ')}"` : '')
           } else if (texture) {
             const key = 'grain' + ++n
-            defs +=
-              `<pattern id="${key}" width="32" height="32" patternUnits="userSpaceOnUse">` +
-              pencilTile(texture)
-                .map(({ d, alpha }) => `<path d="${d}" fill="${color}" opacity="${alpha}"/>`)
-                .join('') +
-              '</pattern>'
+            defs += grainPattern(key, color, texture)
             style = `fill="url(#${key})" fill-rule="${p.rule}"`
           }
           let mark = `<path d="${escape(d)}" ${style}/>`

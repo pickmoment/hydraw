@@ -5,18 +5,56 @@ import { escape as esc } from '../shared/escape.js'
 import { $, btn, notify } from './dom.js'
 import { icon } from './icons.js'
 
-export function createDialogs({ state, modal, tools, defaultKeys, commit, update, dock }) {
+export function createDialogs({ state, modal, drawings, tools, defaultKeys, commit, update, dock }) {
+  let previews
+
   function dialog(title, body) {
+    previews?.disconnect()
     if (modal.open) modal.close()
     modal.innerHTML = `<div class="heading"><h2>${title}</h2>${btn('dismiss', 'X', '닫기')}</div>${body}`
     modal.showModal()
+  }
+  function drawingList() {
+    dialog(
+      '그림 목록',
+      `<div class="stack"><div class="row drawing-actions">
+        <button class="primary" data-action="gallery">${icon('FilePlus2', 16)}새 그림</button>
+        <button class="soft" data-action="load:gallery">${icon('FolderOpen', 16)}파일 열기</button>
+      </div>
+      <ul class="drawing-list">${drawings
+        .list()
+        .map(({ id, name, width, height }) => {
+          const key = encodeURIComponent(id)
+          const active = id === drawings.id()
+          const label = esc(name)
+          return `<li>
+            <button class="drawing-open" data-action="drawingOpen:${key}" title="${label}" ${active ? 'aria-current="true"' : ''}>
+              <span class="drawing-preview"><canvas data-drawing="${key}" aria-hidden="true"></canvas></span>
+              <span class="drawing-info"><strong>${label}</strong><small>${width} × ${height} px</small></span>
+              ${active ? '<small class="drawing-current">현재 그림</small>' : ''}
+            </button>
+            ${btn('drawingRename:' + key, 'Pencil', '이름 변경 · ' + label, '', 16)}
+            ${btn('drawingDelete:' + key, 'Trash2', '삭제 · ' + label, 'danger', 16)}
+          </li>`
+        })
+        .join('')}</ul></div>`,
+    )
+    previews = new IntersectionObserver((entries, observer) => {
+      for (const { target, isIntersecting } of entries) {
+        if (!isIntersecting || !target.isConnected || !modal.open) continue
+        observer.unobserve(target)
+        const doc = drawings.get(decodeURIComponent(target.dataset.drawing))
+        if (doc) render(doc, target, { s: Math.min(110 / doc.width, 80 / doc.height), fast: true })
+      }
+    })
+    modal.querySelectorAll('.drawing-preview canvas').forEach((canvas) => previews.observe(canvas))
   }
   function gallery() {
     dialog(
       '새 그림 시작하기',
       `<div class="stack">${sizeFields()}<div class="gallery">${[null, ...templates].map((t, i) => `<button data-action="new:${i}"><span class="size-preview"><canvas></canvas></span>${esc(t?.name || '빈 캔버스')}</button>`).join('')}
       <button data-action="load:gallery"><span class="size-preview">${icon('FolderOpen', 32)}</span>파일 열기</button></div>
-      <div class="line"><p class="small">실행 취소로 이전 그림에 돌아갈 수 있어요.</p><button class="soft" data-action="save">현재 그림 저장</button></div></div>`,
+      <div class="line"><p class="small">기존 그림은 그림 목록에서 다시 열 수 있어요.</p><button class="soft" data-action="save">현재 그림 저장</button></div></div>`,
     )
     bindSize(modal, (size) => {
       modal.querySelectorAll('canvas').forEach((c, i) => {
@@ -52,22 +90,39 @@ export function createDialogs({ state, modal, tools, defaultKeys, commit, update
       })
     })
   }
-  function rename(layer) {
-    const o = layer || state.doc
+  function nameForm(title, name, apply, cancel) {
     dialog(
-      layer ? '레이어 이름 변경' : '그림 이름 변경',
-      `<form class="stack"><input required maxlength="60" value="${esc(o.name)}" aria-label="이름"><button class="primary">확인</button></form>`,
+      title,
+      `<form class="stack"><input required maxlength="60" value="${esc(name)}" aria-label="이름" autofocus>
+        <div class="row">${cancel ? `<button type="button" class="soft" data-action="${cancel}">취소</button>` : ''}
+        <button class="primary grow">확인</button></div></form>`,
     )
     const field = modal.querySelector('input')
     field.select()
     modal.querySelector('form').onsubmit = (e) => {
       e.preventDefault()
-      if (!field.value.trim()) return
-      o.name = field.value.trim()
+      const value = field.value.trim()
+      if (value) apply(value)
+    }
+  }
+  function rename(layer) {
+    nameForm('레이어 이름 변경', layer.name, (name) => {
+      layer.name = name
       modal.close()
       commit()
       update()
-    }
+    })
+  }
+  function drawingName(name, apply, fromList) {
+    nameForm('그림 이름 변경', name, apply, fromList ? 'drawingList' : 'dismiss')
+  }
+  function confirmDrawingDelete(id, name) {
+    dialog(
+      '그림 삭제',
+      `<div class="stack"><p class="drawing-delete-name">‘${esc(name)}’ 그림과 편집 기록을 이 브라우저에서 삭제할까요?</p>
+      <div class="row drawing-actions"><button class="soft" data-action="drawingList" autofocus>취소</button>
+      <button class="soft danger" data-action="drawingRemove:${encodeURIComponent(id)}">삭제</button></div></div>`,
+    )
   }
   function help() {
     dialog(
@@ -140,6 +195,19 @@ export function createDialogs({ state, modal, tools, defaultKeys, commit, update
     )
       modal.close()
   })
+  modal.addEventListener('close', () => {
+    if (!modal.open) previews?.disconnect()
+  })
 
-  return { dialog, gallery, resize, rename, help, shortcuts }
+  return {
+    dialog,
+    gallery,
+    drawingList,
+    drawingName,
+    confirmDrawingDelete,
+    resize,
+    rename,
+    help,
+    shortcuts,
+  }
 }

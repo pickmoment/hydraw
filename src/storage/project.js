@@ -2,7 +2,7 @@ import { History } from './history.js'
 import { frameRecord, itemRecord } from './records.js'
 import { cutItem, eraserOutline } from '../scene/erase.js'
 import { validText } from '../text/model.js'
-import { penKinds } from '../geometry/pen.js'
+import { penPresets } from '../geometry/pen-style.js'
 import { defaultSize, validSize } from '../shared/dimensions.js'
 
 const string = (value) => typeof value === 'string'
@@ -22,10 +22,23 @@ const optionalPaint = (value) => value == null || value === '' || paints(value)
 const coords = (value) => record(value) && Number.isFinite(value.x) && Number.isFinite(value.y)
 const finiteFields = (obj, fields) => fields.every((field) => optional(obj[field], Number.isFinite))
 const fraction = (v) => Number.isFinite(v) && v >= 0 && v <= 1
+const required = (value, check) => check(value)
+
+function validPenStyle(style, check) {
+  return (
+    check(style.dash, (v) => ['solid', 'dash', 'dot'].includes(v)) &&
+    check(style.cap, (v) => ['round', 'butt', 'square'].includes(v)) &&
+    check(style.join, (v) => ['round', 'miter', 'bevel'].includes(v)) &&
+    check(style.nibAngle, Number.isFinite) &&
+    ['sensitivity', 'minimum', 'taperStart', 'taperEnd', 'aspect', 'grain', 'roughness'].every((k) =>
+      check(style[k], fraction),
+    )
+  )
+}
 
 function validPen(i) {
   if (!optional(i.opacity, fraction) || !optional(i.texture, fraction)) return false
-  if (i.spine === undefined && i.penMode === undefined) return true
+  if (i.spine === undefined && i.penMode === undefined) return i.penStyle === undefined
   return (
     !i.text &&
     !i.balls &&
@@ -38,14 +51,11 @@ function validPen(i) {
     Number.isFinite(i.size) &&
     i.size >= 1 &&
     i.size <= 180 &&
-    Object.hasOwn(penKinds, i.tip) &&
-    optional(i.dash, (v) => ['solid', 'dash', 'dot'].includes(v)) &&
-    optional(i.cap, (v) => ['round', 'butt', 'square'].includes(v)) &&
-    optional(i.join, (v) => ['round', 'miter', 'bevel'].includes(v)) &&
-    optional(i.nibAngle, Number.isFinite) &&
-    ['sensitivity', 'minimum', 'taperStart', 'taperEnd', 'aspect', 'grain', 'roughness'].every((k) =>
-      optional(i[k], fraction),
-    )
+    (i.penStyle === undefined
+      ? Object.hasOwn(penPresets, i.tip) && validPenStyle(i, optional)
+      : optional(i.tip, (tip) => Object.hasOwn(penPresets, tip)) &&
+        record(i.penStyle) &&
+        validPenStyle(i.penStyle, required))
   )
 }
 

@@ -1,42 +1,10 @@
 import paper from 'paper'
 import { clamp, ellipse, fmt, length, smoothNodes, unit, xy } from './common.js'
 import { nodesPath } from './curves.js'
+import { getPenStyle, penDefaults, variableWidth } from './pen-style.js'
 
 // The centerline is independent of nib size and style. Keep raw device
 // samples for re-filtering and for the pressure profile after node edits.
-export const penKinds = {
-  round: '기본 펜',
-  pencil: '연필',
-  taper: '붓펜',
-  flat: '캘리그래피',
-  marker: '마커',
-  highlight: '형광펜',
-}
-export const penDefaults = {
-  tip: 'round',
-  size: 12,
-  opacity: 1,
-  smoothing: 0.55,
-  dash: 'solid',
-  cap: 'round',
-  join: 'round',
-  sensitivity: 0.85,
-  minimum: 0.1,
-  taperStart: 0.6,
-  taperEnd: 1,
-  nibAngle: 35,
-  aspect: 0.2,
-  grain: 0.65,
-  roughness: 0.4,
-}
-export const presets = {
-  round: [12, 1],
-  pencil: [5, 0.86],
-  taper: [22, 1],
-  flat: [26, 1],
-  marker: [28, 0.72],
-  highlight: [42, 0.36],
-}
 export function penLine(points, weight = 0.55) {
   if (!points?.length) return ''
   const filtered = points.map(({ x, y }) => ({ x, y }))
@@ -55,26 +23,9 @@ export function penLine(points, weight = 0.55) {
   return nodesPath([{ nodes, closed: false }])
 }
 
-export function lineStyle(i) {
-  const basic = i.tip === 'round'
-  const cap = basic
-    ? (i.cap ?? 'round')
-    : i.tip === 'highlight'
-      ? 'butt'
-      : i.tip === 'marker'
-        ? 'square'
-        : 'round'
-  const dash =
-    basic && i.dash === 'dash'
-      ? [3 * i.size, 2 * i.size]
-      : basic && i.dash === 'dot'
-        ? [0.01, 2 * i.size]
-        : null
-  return {
-    cap: basic && i.dash === 'dot' ? 'round' : cap,
-    join: basic ? (i.join ?? 'round') : 'round',
-    dash,
-  }
+export function lineStyle({ cap, join, dash }, size) {
+  if (dash === 'dot') return { cap: 'round', join, dash: [0.01, 2 * size] }
+  return { cap, join, dash: dash === 'dash' ? [3 * size, 2 * size] : null }
 }
 
 // Walk the two offset sides in opposite directions. Closed lines have two
@@ -126,9 +77,9 @@ function ribbon(points, closed, cap, join) {
   )
 }
 
-function dashed(points, pattern, cap, join) {
+function dashed(points, pattern, cap, join, measure) {
   // Limit the number of subdivisions on extremely long imported paths.
-  const total = points.reduce((sum, p, k) => (k ? sum + length(p, points[k - 1]) : 0), 0)
+  const total = points.reduce((sum, p, k) => (k ? sum + measure(p, points[k - 1]) : 0), 0)
   const scale = Math.max(1, total / (10000 * (pattern[0] + pattern[1])))
   pattern = pattern.map((v) => v * scale)
   let left = pattern[0],
@@ -138,9 +89,10 @@ function dashed(points, pattern, cap, join) {
   for (let k = 1; k < points.length; k++) {
     let a = points[k - 1]
     const b = points[k]
-    let gap = length(a, b)
+    let gap = measure(a, b)
     while (gap >= left) {
-      const q = { x: a.x + ((b.x - a.x) * left) / gap, y: a.y + ((b.y - a.y) * left) / gap, r: a.r }
+      const t = left / gap
+      const q = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, r: a.r + (b.r - a.r) * t }
       if (ink) d += ribbon([...piece, q], false, cap, join)
       ink = !ink
       piece = [q]
@@ -173,20 +125,55 @@ function pressureAt(samples) {
   }
 }
 
+function adjustWidth(points, samples, style, size, closed, measure) {
+  const { sensitivity, minimum, taperStart, taperEnd, roughness } = style
+  const distance = points.reduce((sum, p, j) => (j ? sum + measure(p, points[j - 1]) : 0), 0)
+  const pressure = pressureAt(samples)
+  const dense = []
+  const step = Math.max(distance / 4000, roughness ? 1.25 : Math.min(size / 3, 4))
+  const taper = Math.min(distance * 0.45, size * 3.5)
+  const fade = (d, amount) => 1 - amount * (1 - Math.sin((clamp(d / taper) * Math.PI) / 2))
+  let at = 0
+  for (let j = 1; j < points.length; j++) {
+    const a = points[j - 1],
+      b = points[j],
+      len = measure(a, b)
+    const count = Math.max(Math.ceil(len / step), points.length === 2 && !roughness ? 12 : 1)
+    for (let k = j === 1 ? 0 : 1; k <= count; k++) {
+      const t = k / count
+      const offset = at + len * t
+      const width = sensitivity ? 1 + sensitivity * (pressure(offset / distance) * 2 - 1) : 1
+      const ends = closed ? 1 : fade(offset, taperStart) * fade(distance - offset, taperEnd)
+      const noise = roughness ? Math.sin(dense.length * 347.13) * Math.cos(dense.length * 14.89) : 0
+      dense.push({
+        x: a.x + (b.x - a.x) * t,
+        y: a.y + (b.y - a.y) * t,
+        r: a.r * Math.max(minimum, width * ends * (1 + noise * 0.35 * roughness)),
+      })
+    }
+    at += len
+  }
+  return dense
+}
+
 // Reconstruct a portable painted outline from the exact editable centerline.
-// Work in a circular nib's coordinates for the inclined calligraphy pen.
+// Compute offsets in nib space and measure travel in drawing coordinates.
 export function penOutline(item) {
-  const i = { ...penDefaults, ...item }
-  if (!i.spine || !(i.size > 0)) return ''
+  const { spine, points, size = penDefaults.size } = item
+  if (!spine || !(size > 0)) return ''
+  const style = getPenStyle(item)
   if (!paper.project) paper.setup([1200, 900])
-  const path = new paper.Path({ pathData: i.spine, insert: false })
+  const path = new paper.Path({ pathData: spine, insert: false })
   if (!path.firstSegment) return ''
-  const r = i.size / 2
-  const { cap, join, dash } = lineStyle(i)
+  const r = size / 2
+  const { cap, join, dash } = lineStyle(style, size)
   let nib
-  if (i.tip === 'flat') {
-    nib = new paper.Matrix().rotate(i.nibAngle).scale(1, Math.max(0.05, i.aspect))
+  let measure = length
+  if (style.aspect < 1) {
+    const aspect = Math.max(0.05, style.aspect)
+    nib = new paper.Matrix().rotate(style.nibAngle).scale(1, aspect)
     path.transform(nib.inverted())
+    measure = (a, b) => Math.hypot(b.x - a.x, (b.y - a.y) * aspect)
   }
   const closed = path.closed
   if (path.segments.length > 1) path.flatten(0.12)
@@ -202,46 +189,16 @@ export function penOutline(item) {
     d =
       cap === 'round'
         ? ellipse(x, y, r, r)
-        : 'M' + xy(x - r, y - r) + 'h' + i.size + 'v' + i.size + 'h-' + i.size + 'Z'
+        : 'M' + xy(x - r, y - r) + 'h' + size + 'v' + size + 'h-' + size + 'Z'
   } else {
     if (closed) pts.push({ ...pts[0] })
-    const brush = i.tip === 'taper',
-      pencil = i.tip === 'pencil'
-    if (brush || pencil) {
-      const distance = pts.reduce((sum, p, j) => (j ? sum + length(p, pts[j - 1]) : 0), 0)
-      const pressure = pressureAt(i.points)
-      const dense = []
-      let at = 0
-      const step = Math.max(distance / 4000, pencil ? 1.25 : Math.min(i.size / 3, 4))
-      const taper = Math.min(distance * 0.45, i.size * 3.5)
-      for (let j = 1; j < pts.length; j++) {
-        const a = pts[j - 1],
-          b = pts[j],
-          len = length(a, b)
-        const count = Math.max(1, Math.ceil(len / step), brush && pts.length === 2 ? 12 : 1)
-        for (let k = j === 1 ? 0 : 1; k <= count; k++) {
-          const t = k / count,
-            x = a.x + (b.x - a.x) * t,
-            y = a.y + (b.y - a.y) * t
-          const offset = at + len * t
-          if (pencil) {
-            const noise = Math.sin(dense.length * 347.13) * Math.cos(dense.length * 14.89)
-            dense.push({ x, y, r: r * (1 + noise * 0.35 * i.roughness) })
-          } else {
-            const fade = (d, amount) => 1 - amount * (1 - Math.sin((clamp(d / taper) * Math.PI) / 2))
-            const width = 1 + i.sensitivity * (pressure(offset / distance) * 2 - 1)
-            const ends = closed ? 1 : fade(offset, i.taperStart) * fade(distance - offset, i.taperEnd)
-            dense.push({ x, y, r: r * Math.max(i.minimum, width * ends) })
-          }
-        }
-        at += len
-      }
-      if (closed) dense.pop()
-      d = ribbon(dense, closed, cap, join)
-    } else if (dash) d = dashed(pts, dash, cap, join)
+    const outlinePoints = variableWidth(style)
+      ? adjustWidth(pts, points, style, size, closed, measure)
+      : pts
+    if (dash) d = dashed(outlinePoints, dash, cap, join, measure)
     else {
-      if (closed) pts.pop()
-      d = ribbon(pts, closed, cap, join)
+      if (closed) outlinePoints.pop()
+      d = ribbon(outlinePoints, closed, cap, join)
     }
   }
   if (nib) {

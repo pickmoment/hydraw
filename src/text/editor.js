@@ -143,10 +143,7 @@ export function createTextEditor({
     // The canvas and application actions handle their own explicit commits.
     field.onblur = (e) => {
       if (draft?.field !== field || !document.hasFocus()) return
-      if (
-        e.relatedTarget?.closest('#inspector, [data-action]') ||
-        document.querySelector('#inspector:hover')
-      )
+      if (e.relatedTarget?.closest('#panel, [data-action]') || document.querySelector('#panel:hover'))
         return
       finish()
     }

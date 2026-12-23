@@ -6,8 +6,8 @@ const presetColors = [
   ['#FFFCF5', '#AFE475', '#4DC6A1', '#73C7F4', '#FFCE48', '#FF929D', '#29303B'],
   ['#F8F4FF', '#A7A8F5', '#C6E9FF', '#EFA3BD', '#FF8E57', '#FFBD73', '#35354F'],
 ]
-// A project can store CSS colors. Both color pickers edit their RGB components.
-export function pickerHex(color) {
+// A project can store CSS colors. The picker edits their RGB components.
+function pickerHex(color) {
   if (/^#[0-9a-f]{6}$/i.test(color)) return color
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 1
