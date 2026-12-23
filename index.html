@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#ffffff" />
+    <title>Hydraw · 드로잉 스튜디오</title>
+    <link rel="icon" href="./assets/media/mark-B8oz6ywD.svg" />
+    <script type="module" crossorigin src="./assets/js/studio-nzml_TFh.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/js/rolldown-runtime-BLXQ4ufn.js">
+    <link rel="modulepreload" crossorigin href="./assets/js/vendor/paper-xh_e4iKj.js">
+    <link rel="modulepreload" crossorigin href="./assets/js/geometry-D05CtEze.js">
+    <link rel="modulepreload" crossorigin href="./assets/js/effects-2O-CNUSr.js">
+    <link rel="modulepreload" crossorigin href="./assets/js/scene-CdudOPK1.js">
+    <link rel="modulepreload" crossorigin href="./assets/js/artwork-ZlnEWZ7K.js">
+    <link rel="modulepreload" crossorigin href="./assets/js/audio-DtxODROH.js">
+    <link rel="modulepreload" crossorigin href="./assets/js/text-Dk1MPpxD.js">
+    <link rel="modulepreload" crossorigin href="./assets/js/storage-C9XoXZys.js">
+    <link rel="modulepreload" crossorigin href="./assets/js/vendor/lucide-BHtW3jwr.js">
+    <link rel="modulepreload" crossorigin href="./assets/js/ui-Cmb9SpaG.js">
+    <link rel="modulepreload" crossorigin href="./assets/js/preload-R788qrqa.js">
+    <link rel="modulepreload" crossorigin href="./assets/js/input-Boabxzl7.js">
+    <link rel="modulepreload" crossorigin href="./assets/js/panels-DI7vWqiD.js">
+    <link rel="stylesheet" crossorigin href="./assets/css/index-A19m3ap7.css">
+    <link rel="stylesheet" crossorigin href="./assets/css/fonts-D1TB4hxp.css">
+  </head>
+  <body>
+    <header id="top"></header>
+    <main id="stage">
+      <div id="paper">
+        <canvas id="art" aria-label="그림 캔버스"></canvas>
+        <svg id="overlay"></svg>
+        <svg id="blob-preview" aria-hidden="true" hidden>
+          <defs>
+            <g id="blob-stamp">
+              <path fill="none" stroke="white" stroke-width="3" vector-effect="non-scaling-stroke" />
+              <path fill-opacity=".3" stroke-width="1.4" vector-effect="non-scaling-stroke" />
+            </g>
+          </defs>
+          <g id="blob-positions"></g>
+        </svg>
+      </div>
+      <div id="rail" class="float">
+        <nav id="dock" aria-label="그리기 도구"></nav>
+        <div id="utility"></div>
+      </div>
+      <div id="workspace-controls" class="float">
+        <div id="colors" role="group" aria-label="빠른 색상"></div>
+        <nav id="side" aria-label="그림 설정"></nav>
+      </div>
+      <div id="zoom" class="float"></div>
+      <nav id="curve-actions" class="float" aria-label="베지어 그리기" hidden>
+        <button data-action="curveCancel">취소</button>
+        <button data-action="curveUndo">마지막 점 삭제</button>
+        <button data-action="curveFinish" class="primary">곡선 완료</button>
+      </nav>
+      <nav id="selection" class="float" aria-label="선택 작업" hidden>
+        <span></span>
+        <button data-action="group" title="그룹화 (Ctrl+G)">그룹화</button>
+        <button data-action="ungroup" title="그룹 해제 (Ctrl+Shift+G)">그룹 해제</button>
+        <button data-action="duplicate">복제</button>
+        <button data-action="delete" class="danger">삭제</button>
+      </nav>
+      <section id="panel" hidden></section>
+      <button id="node-delete" data-action="delete" class="float danger" hidden>노드 삭제</button>
+      <div id="toast" role="status"></div>
+      <div id="cursor"></div>
+      <div id="pen-cursor" aria-hidden="true" hidden>
+        <svg class="pen-cursor-tip" width="1" height="1">
+          <defs></defs>
+          <g>
+            <path fill="none" stroke="white" stroke-width="2.5" vector-effect="non-scaling-stroke" />
+            <path
+              class="pen-cursor-ink"
+              stroke="#27334660"
+              stroke-width="0.75"
+              paint-order="stroke"
+              vector-effect="non-scaling-stroke"
+            />
+          </g>
+        </svg>
+        <span class="pen-cursor-pointer"></span>
+        <span class="pen-cursor-label"><strong></strong><small></small></span>
+      </div>
+    </main>
+    <dialog id="modal"></dialog>
+    <input hidden id="file" type="file" accept=".hydraw,.svg" />
+  </body>
+</html>
