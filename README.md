@@ -2,6 +2,8 @@
 
 브라우저에서 실행하는 한국어 벡터 드로잉 도구입니다. [단일 파일](./dist/Hydraw.html)을 Chrome에서 열면 네트워크나 설치 없이 그릴 수 있습니다. 소스 폴더의 index.html은 개발 서버의 진입점입니다.
 
+[웹에서 Hydraw 열기](https://pickmoment.github.io/hydraw/)
+
 ## 첫 그림
 
 1. 저장된 그림이 없으면 편집 가능한 **해안의 오후**가 열립니다. 왼쪽 위 로고나 **새 그림**을 누르면 빈 캔버스와 **연못의 오후**를 비롯한 밑그림을 고르거나 파일을 열 수 있습니다.
@@ -190,6 +192,7 @@
 
 두 배포본은 같은 소스와 [Vite 설정](./vite.config.js)을 사용합니다.
 
+- `main`에 변경을 푸시하면 GitHub Actions가 웹과 오프라인 빌드를 생성해 GitHub Pages에 배포합니다.
 - **웹 호스팅**에는 `dist/index.html`, `dist/assets/`, `dist/THIRD-PARTY-NOTICES.txt`를 함께 배포합니다. 상대 경로를 사용하므로 하위 경로에도 배포할 수 있습니다. 정적 서버에서 열어야 합니다.
 - **오프라인**에서는 [dist/Hydraw.html](./dist/Hydraw.html) 하나를 바로 엽니다. 이 파일에는 JS, CSS, 글꼴, 아이콘, 라이선스가 포함됩니다.
 - 웹 배포본의 `assets/js/`는 기능별 ES 모듈과 `vendor/`의 외부 라이브러리로 구성됩니다. SVG와 타임랩스는 처음 사용할 때 요청합니다. `assets/css/`에는 글꼴 선언과 화면 스타일이 분리되어 있고 실제 파일은 `assets/fonts/`, `assets/media/`에 있습니다.
