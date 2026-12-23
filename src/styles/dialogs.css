@@ -1,12 +1,12 @@
 #toast {
   position: absolute;
-  bottom: calc(var(--dock) + var(--gap) + 15px);
-  left: 50%;
+  bottom: 67px;
+  left: var(--center);
   transform: translate(-50%, 6px);
   background: #242b3de8;
   color: white;
   padding: 10px 17px;
-  border-radius: 14px;
+  border-radius: 8px;
   font-size: 13px;
   pointer-events: none;
   opacity: 0;
@@ -38,14 +38,14 @@ dialog .heading {
 }
 dialog .gallery {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 .gallery button {
   flex-direction: column;
   padding: 8px 8px 12px;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 9px;
   overflow: hidden;
 }
 .gallery button:hover:not(:disabled) {
@@ -93,7 +93,9 @@ dialog .gallery {
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
 .gallery .size-preview {
-  height: clamp(86px, 17dvh, 168px);
+  height: clamp(86px, 17dvh, 126px);
+  border-radius: 5px;
+  color: var(--gray);
 }
 .size-preview canvas {
   max-width: 100%;
@@ -104,6 +106,10 @@ dialog .gallery {
     0 0 0 1px #1928530a;
 }
 @media (max-width: 560px) {
+  dialog .gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
   dialog {
     padding: 16px;
   }
@@ -130,6 +136,31 @@ dialog #movie {
 dialog #movie {
   max-height: 55dvh;
   object-fit: contain;
+}
+.movie-controls {
+  margin-top: 16px;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.movie-controls label {
+  white-space: nowrap;
+}
+#movie-speed {
+  width: auto;
+  height: 34px;
+  padding: 0 8px;
+}
+#movie-play {
+  min-width: 106px;
+}
+@media (max-width: 570px) {
+  .movie-controls > div {
+    width: 100%;
+    justify-content: space-between;
+  }
+  #movie-export {
+    padding: 0 10px;
+  }
 }
 kbd {
   font:

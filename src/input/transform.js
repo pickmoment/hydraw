@@ -1,14 +1,19 @@
 import { values, local, refresh } from '../scene/index.js'
 import { clamp, dist } from './coordinates.js'
+import { applyNodes, shiftNodes } from '../scene/node-edit.js'
+import { ballAxes } from './balls.js'
 
-export function transform(s, drag, p, e, guides) {
-  const { t, i, m, handle: h } = drag
+export function transform(s, drag, p, e) {
+  const { t, i, handle: h } = drag
+  function apply(transform) {
+    for (const [item, original] of drag.originals) item.m = values(transform.multiply(original))
+  }
   const dx = p.x - drag.p.x,
     dy = p.y - drag.p.y
   if (t === 'move') {
     const tx = s.snap ? Math.round(dx / 10) * 10 : dx,
       ty = s.snap ? Math.round(dy / 10) * 10 : dy
-    i.m = values(new DOMMatrix().translate(tx, ty).multiply(m))
+    apply(new DOMMatrix().translate(tx, ty))
   } else if (t === 'scale' || t === 'rotate') {
     const q = h.base
     const mat = new DOMMatrix().translate(q.x, q.y)
@@ -26,34 +31,30 @@ export function transform(s, drag, p, e, guides) {
         )
       else mat.scaleSelf(k)
     }
-    i.m = values(mat.translate(-q.x, -q.y).multiply(m))
+    apply(mat.translate(-q.x, -q.y))
   } else if (t === 'ball' || t === 'radius' || t === 'height') {
     const b = i.balls[h.j],
       q = local(i, p)
     if (t === 'ball') {
-      b.x = q.x
-      b.y = q.y
-    } else if (t === 'height') b.ry = clamp(Math.abs(q.y - b.y), 2, 1000)
-    else b.r = clamp(dist(q, b), 2, 1000)
+      const start = local(i, drag.p)
+      b.x = drag.ballOrigin.x + q.x - start.x
+      b.y = drag.ballOrigin.y + q.y - start.y
+    } else if (t === 'height') {
+      const v = ballAxes(b).vertical
+      b.ry = clamp(Math.abs((q.x - b.x) * v.x + (q.y - b.y) * v.y), 2, 1000)
+    } else b.r = clamp(dist(q, b), 2, 1000)
     refresh(i)
   } else if (t === 'node' || t === 'tangent') {
-    const n = h.n,
-      q = local(i, p)
-    if (t === 'node') {
-      for (const side of ['in', 'out']) {
-        n[side + 'X'] += q.x - n.x
-        n[side + 'Y'] += q.y - n.y
-      }
-      n.x = q.x
-      n.y = q.y
-    } else {
-      n[h.side + 'X'] = q.x
-      n[h.side + 'Y'] = q.y
+    // Keep a click (including slight stylus jitter) selection-only.
+    if (!drag.lastNodePoint && dist(p, drag.p) * s.view.s < 2) return
+    const q = local(i, p),
+      prev = drag.lastNodePoint ?? local(i, drag.p)
+    drag.lastNodePoint = q
+    if (t === 'node') shiftNodes(s.nodeEdit, q.x - prev.x, q.y - prev.y)
+    else {
+      h.n[h.side + 'X'] += q.x - prev.x
+      h.n[h.side + 'Y'] += q.y - prev.y
+      applyNodes(s.nodeEdit)
     }
-    // Node editing bakes the metaballs into a path, which remains a fill boundary.
-    if (i.balls) i.blobOutline = true
-    delete i.balls
-    delete i.points
-    guides.applyNodes(i)
   }
 }

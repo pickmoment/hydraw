@@ -3,6 +3,7 @@ import { project, render, resizeProject } from '../scene/index.js'
 import { bindSize, sizeFields } from './size.js'
 import { escape as esc } from '../shared/escape.js'
 import { $, btn, notify } from './dom.js'
+import { icon } from './icons.js'
 
 export function createDialogs({ state, modal, tools, defaultKeys, commit, update, dock }) {
   function dialog(title, body) {
@@ -13,7 +14,8 @@ export function createDialogs({ state, modal, tools, defaultKeys, commit, update
   function gallery() {
     dialog(
       '새 그림 시작하기',
-      `<div class="stack">${sizeFields()}<div class="gallery">${[null, ...templates].map((t, i) => `<button data-action="new:${i}"><span class="size-preview"><canvas></canvas></span>${esc(t?.name || '빈 캔버스')}</button>`).join('')}</div>
+      `<div class="stack">${sizeFields()}<div class="gallery">${[null, ...templates].map((t, i) => `<button data-action="new:${i}"><span class="size-preview"><canvas></canvas></span>${esc(t?.name || '빈 캔버스')}</button>`).join('')}
+      <button data-action="load:gallery"><span class="size-preview">${icon('FolderOpen', 32)}</span>파일 열기</button></div>
       <div class="line"><p class="small">실행 취소로 이전 그림에 돌아갈 수 있어요.</p><button class="soft" data-action="save">현재 그림 저장</button></div></div>`,
     )
     bindSize(modal, (size) => {
@@ -70,12 +72,16 @@ export function createDialogs({ state, modal, tools, defaultKeys, commit, update
   function help() {
     dialog(
       '그리기 가이드',
-      `<div class="stack"><h3>첫 미션 · 동그라미 3개로 곰 그리기</h3><p class="small">빈 캔버스에서 블롭으로 큰 원을 그리고, 양쪽 위에 작은 원을 붙이세요. 스마트 펜으로 눈과 입을 더하고 스타일에서 질감을 골라 보세요.</p><button class="primary" data-action="mission">빈 캔버스에서 시작</button><div class="rule"></div>
+      `<div class="stack"><h3>도형 브러시로 도형 합치기</h3><p class="small">같은 색의 원 두 개를 겹쳐 그리면 하나의 도형이 됩니다. 선택 도구로 도형을 두 번 누르면 원을 각각 옮기거나 크기를 바꿀 수 있습니다.</p><button class="primary" data-action="mission">빈 캔버스에서 연습하기</button><div class="rule"></div>
  ${[
-   ['도구 선택 · 블롭, 펜, 채우기, 변형, 지우개', Object.values(state.keys).join('  ')],
+   [Object.values(tools).join(' · '), Object.values(state.keys).join('  ')],
+   ['텍스트 확정 · 취소', 'Ctrl Enter · Esc'],
+   ['여러 개 선택', '드래그 · Shift + 클릭'],
+   ['전체 선택', 'Ctrl A'],
+   ['그룹화 · 그룹 해제', 'Ctrl G · Ctrl Shift G'],
    ['도구 설정', '선택한 도구 다시 클릭'],
    ['이동 · 확대와 축소', 'Space + 드래그 · 휠'],
-   ['화면 맞춤', '0'],
+   ['그림 전체 · 선택 영역 맞춤', '0 · 2'],
    ['실행 취소 · 다시 실행', 'Ctrl Z · Ctrl Shift Z'],
    ['색상 추출', 'I'],
    ['복제 · 삭제', 'Ctrl D · Delete'],
@@ -84,7 +90,7 @@ export function createDialogs({ state, modal, tools, defaultKeys, commit, update
    .map(([a, b]) => `<div class="line"><span>${a}</span><kbd>${b}</kbd></div>`)
    .join('')}
  <button data-action="keys" class="soft">도구 단축키 변경</button>
- <p class="small">두 손가락으로 이동하거나 확대할 수 있어요. 변형에서 대상을 두 번 누르면 조절점을 편집합니다. 그림은 현재 브라우저에 자동 저장됩니다.</p></div>`,
+ <p class="small">선택 도구로 대상을 두 번 누르면 노드, 덩어리 또는 텍스트를 편집합니다. 채우기는 연결된 부분을, 선택 후 색상 변경은 대상 전체를 칠합니다. 그림은 현재 브라우저에 자동 저장됩니다.</p></div>`,
     )
   }
   function shortcuts() {

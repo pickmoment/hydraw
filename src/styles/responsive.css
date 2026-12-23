@@ -1,207 +1,291 @@
-@media (max-height: 760px) {
+@media (max-width: 1140px) {
   :root {
-    --head: 58px;
-    --dock: 74px;
-    --gap: 13px;
-    --rail: 20px;
+    --rail: 68px;
+    --inspector: 242px;
   }
-  #dock .tool svg {
-    width: 30px;
-    height: 30px;
-  }
-  #colors {
-    gap: 10px;
-  }
-  #dock button {
-    gap: 1px;
-  }
-}
-@media (max-width: 920px) {
-  :root {
-    --rail: 14px;
-  }
-  #dock button {
-    width: 62px;
-  }
-  #dock {
-    gap: 1px;
-  }
-  #zoom .sep,
-  #zoom .fit {
-    display: none;
+  #rail {
+    padding-inline: 6px;
   }
   header {
-    padding: 0 15px;
-    gap: 5px;
+    padding: 0 14px;
+    gap: 4px;
   }
   header .sep {
-    margin: 0 4px;
+    margin: 0 6px;
   }
 }
-@media (max-width: 760px), (max-height: 540px) {
+@media (max-width: 899px), (max-height: 599px) {
   :root {
-    --head: 56px;
-    --dock: 69px;
-    --gap: 12px;
-    --rail: 11px;
+    --head: 52px;
+    --rail: 0px;
+    --inspector: 0px;
+    --dock: 60px;
+    --gap: 10px;
   }
   header {
     padding: 0 10px;
-    gap: 2px;
+    gap: 3px;
   }
   .logo {
     font-size: 0;
     gap: 0;
   }
+  .new-art {
+    display: none;
+  }
   .logo img {
-    width: 32px;
+    width: 27px;
   }
   header .title {
     font-size: 13px;
     gap: 4px;
-    padding: 0 4px;
   }
   .title span {
-    max-width: 25vw;
+    max-width: 29vw;
   }
-  #status,
   header .sep,
-  header button span.label {
+  header button span.label,
+  header .doc-size,
+  #status,
+  #utility,
+  #picker,
+  #quick,
+  #layerList,
+  #zoom .collapse {
     display: none;
   }
   #top .history {
     gap: 0;
   }
-  #top .history button,
   #top .play,
-  #top .primary {
+  #top .primary,
+  #top .history button {
     padding: 0;
     width: 34px;
     height: 34px;
     min-height: 34px;
+    margin: 0;
+  }
+  #rail,
+  #inspector {
+    display: contents;
+  }
+  #inspector #layerList {
+    display: none;
+  }
+  #dock,
+  #side,
+  #inspector #palette,
+  #zoom {
+    position: absolute;
+    z-index: 3;
+    border: 1px solid #dfe2e9;
+    border-radius: 11px;
+    background: white;
+    flex-direction: row;
+    width: auto;
+    box-shadow: var(--float);
   }
   #dock {
-    width: min(420px, calc(100% - 18px));
-    padding: 5px;
-    border-radius: 20px;
-    gap: 1px;
+    width: min(490px, calc(100% - 16px));
+    height: var(--dock);
     bottom: max(var(--gap), env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 4px;
+    gap: 1px;
   }
-  #dock button,
-  #dock .config {
+  #dock button {
     flex: 1;
     min-width: 0;
-    font-size: 11px;
-    border-radius: 15px;
-    gap: 2px;
+    font-size: min(11px, 2.85vw);
+    height: 100%;
+    gap: 4px;
+    border-radius: 7px;
   }
-  #dock .tool svg {
-    width: 29px;
-    height: 29px;
+  #dock .i {
+    width: 20px;
+    height: 20px;
+  }
+  #dock [data-action='tool:blob'] {
+    flex-grow: 1.15;
   }
   #side,
-  #colors {
-    flex-direction: row;
-    left: 50%;
-    right: auto;
-    transform: translateX(-50%);
-    padding: 6px 8px;
-    gap: 7px;
-    top: 12px;
-    border-radius: 28px;
-  }
-  #colors {
-    top: auto;
-    bottom: calc(var(--dock) + var(--gap) + 14px);
-  }
-  #colors .rule {
-    width: 1px;
-    height: 20px;
-  }
-  #colors button {
-    width: clamp(24px, 7.4vw, 32px);
-    height: clamp(24px, 7.4vw, 32px);
-    min-height: unset;
-    min-width: unset;
-  }
-  #colors button.swatch.chosen:after {
-    inset: -4px;
-  }
-  #side {
-    left: var(--rail);
+  #zoom {
+    top: 10px;
+    left: 10px;
     transform: none;
-    padding: 3px;
     gap: 0;
-    border-radius: 14px;
+    padding: 3px;
+    bottom: auto;
   }
   #side button {
-    width: 39px;
-    height: 36px;
-    border-radius: 11px;
-    font-size: 0;
-    gap: 0;
+    width: 36px;
+    height: 34px;
   }
-  #side button svg {
-    height: 20px;
+  #side span {
+    display: none;
   }
   #zoom {
-    right: var(--rail);
     left: auto;
-    top: 12px;
-    bottom: auto;
-    padding: 3px;
+    right: 10px;
   }
   #zoom .pct {
-    width: 45px;
+    min-width: 42px;
   }
-  #zoom .sep,
-  #zoom .fit {
+  #zoom .fit,
+  #zoom .sep:last-of-type {
     display: none;
   }
-  #utility {
-    display: none;
+  #inspector #palette {
+    display: block;
+    bottom: calc(var(--dock) + max(var(--gap), env(safe-area-inset-bottom)) + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 9px 11px;
   }
-  #panel,
-  #panel[data-pos] {
+  #colors {
+    gap: clamp(8px, 2.8vw, 16px);
+  }
+  #colors button {
+    width: clamp(22px, 6.9vw, 30px);
+    height: clamp(22px, 6.9vw, 30px);
+  }
+  #inspector #panel,
+  #inspector #panel.popover {
+    position: absolute;
+    top: 58px;
+    left: auto;
+    right: 10px;
+    width: min(320px, calc(100% - 20px));
+    padding: 15px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    max-height: calc(100% - var(--dock) - var(--gap) - 130px);
+    overflow: auto;
+    box-shadow: 0 6px 24px #18203422;
+    bottom: auto;
+  }
+  #inspector #panel:not(.popover) {
+    overflow: auto;
+  }
+  #inspector #panel.popover {
+    top: 6px;
+    max-height: calc(100% - var(--dock) - var(--gap) - 20px);
+  }
+  #inspector #panel[data-pos='file'] {
     left: 10px;
     right: auto;
-    top: 8px;
-    max-height: calc(100% - var(--dock) - var(--gap) - 22px);
-    width: min(320px, calc(100% - 20px));
   }
-  #panel[data-pos='tool'],
-  #panel[data-pos='left'] {
+  #inspector #panel.text-ready:not(:has(details[open])) {
+    max-height: min(155px, calc(100% - var(--dock) - 72px));
+    padding: 10px 12px;
+  }
+  #panel.text-ready .heading {
+    margin-bottom: 3px;
+  }
+  #panel.text-ready .stack {
+    gap: 8px;
+  }
+  #panel.text-ready .font-picker summary {
+    padding: 7px;
+  }
+  #panel.text-ready .text-values :is(input, select) {
+    height: 32px;
+    margin-top: 2px;
+    padding-block: 4px;
+  }
+  #inspector #panel[data-pos='tool'],
+  #inspector #panel[data-pos='left'] {
     top: auto;
-    bottom: calc(var(--dock) + var(--gap) + 8px);
-  }
-  #panel[data-pos='export'] {
-    right: 10px;
-    left: auto;
-  }
-  #toast {
     bottom: calc(var(--dock) + var(--gap) + 65px);
   }
+  #toast,
+  #selection.lower {
+    bottom: calc(var(--dock) + var(--gap) + 68px);
+  }
+  #selection {
+    top: 60px;
+    font-size: 12px;
+  }
+  #selection span,
+  #selection button {
+    padding: 0 7px;
+  }
 }
-@media (max-height: 540px) and (orientation: landscape) {
-  #colors {
+@media (max-width: 360px) {
+  #zoom .hand,
+  #zoom .sep {
+    display: none;
+  }
+  .title span {
+    max-width: 25vw;
+  }
+  #top .history button,
+  #top .play,
+  #top .primary {
+    width: 31px;
+    min-width: 31px;
+  }
+}
+@media (max-height: 599px) and (orientation: landscape) {
+  :root {
+    --head: 44px;
+    --dock: 48px;
+    --gap: 5px;
+  }
+  #inspector #palette {
+    top: 7px;
     bottom: auto;
-    top: 8px;
+    padding: 8px 10px;
   }
-  #stage #side,
-  #zoom {
-    top: 8px;
-  }
-  #side button {
-    width: 34px;
-  }
-  #zoom .pct {
-    width: 36px;
+  #colors {
+    gap: 7px;
   }
   #colors button {
-    width: 23px;
-    height: 23px;
+    width: 21px;
+    height: 21px;
+  }
+  #side,
+  #zoom {
+    top: 6px;
+  }
+  #inspector #panel.text-ready {
+    width: min(240px, 45vw);
+  }
+  #dock button {
+    gap: 2px;
+    font-size: 10px;
+  }
+  #dock .i {
+    height: 17px;
+  }
+  #inspector #panel,
+  #inspector #panel[data-pos='tool'],
+  #inspector #panel[data-pos='left'] {
+    top: 52px;
+    bottom: auto;
+    max-height: calc(100% - var(--dock) - 68px);
+  }
+  #toast,
+  #selection.lower {
+    bottom: calc(var(--dock) + 10px);
+  }
+}
+@media (max-width: 620px) and (max-height: 599px) and (orientation: landscape) {
+  #zoom .hand,
+  #zoom .sep {
+    display: none;
+  }
+  #side button {
+    width: 31px;
+    min-width: 31px;
   }
   #colors {
-    gap: 6px;
+    gap: 5px;
+  }
+  #colors button {
+    width: 18px;
+    height: 18px;
   }
 }

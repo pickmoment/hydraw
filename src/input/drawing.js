@@ -1,29 +1,27 @@
-import { hit, mask, refresh, id, colored, values, resolveFillReference, isBlob } from '../scene/index.js'
-import { traceFill } from '../geometry/index.js'
+import { hit, refresh, id, values, resolveFillReference, fillAt } from '../scene/index.js'
 import { sound } from '../audio/sound.js'
+import { layerEditable, sceneHierarchy } from '../scene/hierarchy.js'
 import { clamp, dist } from './coordinates.js'
 
 export function createDrawing({ state: s, stage, activeLayer, commit, notify, coords }) {
   const view = s.view
   function matrices() {
     const list = [new DOMMatrix()]
-    const { width, height } = s.doc
-    const centerX = width / 2,
-      centerY = height / 2
-    if (s.sym === 'mirror') list.push(new DOMMatrix().translate(width, 0).scale(-1, 1))
-    if (s.sym === 'radial')
-      for (let j = 1; j < s.rays; j++)
-        list.push(
-          new DOMMatrix()
-            .translate(centerX, centerY)
-            .rotate((360 * j) / s.rays)
-            .translate(-centerX, -centerY),
-        )
+    if (!s.sym) return list
+    const { x, y } = s.center
+    const origin = new DOMMatrix().translate(x, y)
+    for (let j = 1; j < s.rays; j++) {
+      // Reflect in the rotated axis for two halves. With more divisions
+      // the first mark stays under the pointer and rotations are relative.
+      const copy =
+        s.rays === 2 ? origin.rotate(2 * s.symAngle).scale(-1, 1) : origin.rotate((360 * j) / s.rays)
+      list.push(copy.translate(-x, -y))
+    }
     return list
   }
   function writable(l) {
-    if (!l || l.locked || !l.visible) {
-      notify('레이어의 잠금 또는 숨김을 해제해 주세요.')
+    if (!l || !layerEditable(l)) {
+      notify('레이어를 표시하고 잠금과 불투명도를 확인해 주세요.')
       return false
     }
     return true
@@ -36,52 +34,19 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
       notify(warning)
       return
     }
-    // Reference-only modes must not recolor a shape under the pointer, even
-    // when a previous fill on the destination spans multiple ink regions.
-    const target =
-      reference.mode === 'all'
-        ? hit(s.doc, p, s.pin, true, 0)
-        : reference.mode === 'current'
-          ? hit(s.doc, p, destination.id, true, 0)
-          : null
-    const blob = target && isBlob(target.i)
-    const retrace =
-      target?.i.rule === 'evenodd' &&
-      !target.i.stroke &&
-      !target.i.m &&
-      sources.some((layer) => layer.items.some(isBlob))
-    if (target && !blob && !writable(target.l)) return
-    if (target && !blob && !retrace && colored(target.i.fill) && !target.i.points) {
-      target.i.fill = s.color
-    } else {
-      if (!writable(destination)) return
-      const boundaries = mask(sources, s.doc)
-      let filled = false
-      for (const m of matrices()) {
-        const q = m.transformPoint(p)
-        const region = traceFill(boundaries, q.x, q.y, s.gap)
-        if (!region) continue
-        const { d, wholeLabel } = region
-        const wholeBlob = boundaries.owners[wholeLabel]
-        if (wholeBlob && target?.i === wholeBlob && target.l === destination) {
-          wholeBlob.fill = s.color
-          filled = true
-          continue
-        }
-        // Reuse a matching paint region, but never a boundary object.
-        const previous = hit(s.doc, q, destination.id, false, 0)?.i
-        if (previous?.rule === 'evenodd' && !previous.stroke && !previous.m && previous.d === d)
-          previous.fill = s.color
-        else destination.items.push({ id: id(), d, fill: s.color, rule: 'evenodd' })
-        filled = true
-      }
-      if (!filled) {
-        if (target?.i.points) target.i.fill = s.color
-        else {
-          notify('닫힌 영역을 탭하거나 틈새 허용치를 높여 보세요.')
-          return
-        }
-      }
+    const result = fillAt(
+      s.doc,
+      sources,
+      destination,
+      reference.mode,
+      s.pin,
+      matrices().map((m) => m.transformPoint(p)),
+      s.color,
+      s.gap,
+    )
+    if (result) {
+      notify(result)
+      return
     }
     commit()
     sound.pop()
@@ -112,25 +77,51 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
     if (target) target.l.items.splice(target.l.items.indexOf(target.i), 1)
   }
 
+  function blobTarget(layer) {
+    const { byId } = sceneHierarchy(s.doc)
+    return layer.items.findLast(
+      (b) =>
+        b.balls &&
+        !b.m &&
+        byId.get(b.id)?.root.type !== 'group' &&
+        (s.sub || (!b.cuts && b.fill === s.color)),
+    )
+  }
+
+  function blobBalls(p) {
+    return matrices().map((m) => {
+      const q = m.transformPoint(p)
+      // All stamp shapes are symmetric about their local vertical axis.
+      const angle = (Math.atan2(-m.c, m.d) * 180) / Math.PI
+      return {
+        x: q.x,
+        y: q.y,
+        r: s.blob / 2,
+        shape: s.shape,
+        subtract: s.sub,
+        ...(angle ? { angle } : {}),
+      }
+    })
+  }
+
   function begin(e, base, before) {
     const { p } = base
     let drag
-    const l = s.tool === 'eraser' && !s.pin ? hit(s.doc, p)?.l || activeLayer() : activeLayer()
+    const autoErase = s.tool === 'eraser' && !s.pin
+    const first = autoErase && hit(s.doc, p)?.l
+    const l = first || activeLayer()
     if (!writable(l)) return
     if (s.tool === 'blob') {
-      let i = [...l.items].reverse().find((b) => b.balls && !b.m && (b.fill === s.color || s.sub))
+      let i = blobTarget(l)
       if (s.sub && !i) {
-        notify('먼저 같은 레이어에 블롭을 그려 주세요.')
+        notify('먼저 같은 레이어에 도형 브러시로 그려 주세요.')
         return
       }
       if (!i) {
         i = { id: id(), fill: s.color, balls: [], blend: s.blend, roundness: s.roundness }
         l.items.push(i)
       }
-      const balls = matrices().map((m) => {
-        const q = m.transformPoint(p)
-        return { x: q.x, y: q.y, r: s.blob / 2, shape: s.shape, subtract: s.sub }
-      })
+      const balls = blobBalls(p)
       i.balls.push(...balls)
       refresh(i)
       drag = { ...base, before, t: 'blob', i, balls }
@@ -142,19 +133,21 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
         const i = {
           id: id(),
           points: [sample(e, p, base.time)],
-          size: s[s.tool],
-          smoothing: s.smoothing,
-          tip: erase ? 'round' : s.tip,
+          ...(erase ? { size: s.eraser, smoothing: 0.55, tip: 'round' } : s.pen),
           fill: erase ? '#000000' : s.color,
-          erase,
         }
         if (k) i.m = values(m)
         refresh(i)
-        l.items.push(i)
+        if (!erase) l.items.push(i)
         return i
       })
       drag.items = items
-      s.selected = items[0].id
+      if (erase) {
+        s.eraserPreview = { layer: l, items }
+        drag.eraser = s.eraserPreview
+        drag.seekLayer = autoErase && !first
+      }
+      s.selected = erase ? null : items[0].id
       if (!erase) sound.start()
     }
     return drag
@@ -168,12 +161,31 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
       const pts = drag.items[0].points
       for (const pe of events?.length ? events : [e]) {
         const q = coords(pe)
-        if (dist(q, pts.at(-1)) > 0.65) pts.push(sample(pe, q, drag.time))
+        // Starting in a gap must not pin the gesture to the default ink
+        // layer. The preview never enters the document being queried.
+        if (drag.seekLayer) {
+          const found = hit(s.doc, q)?.l
+          if (found) {
+            drag.seekLayer = false
+            drag.eraser.layer = found
+          }
+        }
+        if (drag.items[0].penMode === 'line') {
+          if (e.shiftKey) {
+            const angle =
+              (Math.round((Math.atan2(q.y - pts[0].y, q.x - pts[0].x) * 12) / Math.PI) * Math.PI) / 12
+            const r = dist(q, pts[0])
+            q.x = pts[0].x + r * Math.cos(angle)
+            q.y = pts[0].y + r * Math.sin(angle)
+          }
+          pts[1] = sample(pe, q, drag.time)
+        } else if (dist(q, pts.at(-1)) > 0.65) pts.push(sample(pe, q, drag.time))
       }
       const head = drag.items[0]
       refresh(head)
       for (const item of drag.items) {
         item.points = pts
+        if (head.spine) item.spine = head.spine
         item.d = head.d
       }
       sound.move(dist(p, drag.last) / Math.max(1, e.timeStamp - drag.lastTime))
@@ -185,5 +197,5 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
       refresh(i)
     }
   }
-  return { begin, move, flood, removeAt }
+  return { begin, move, flood, removeAt, blobTarget, blobBalls, matrices }
 }

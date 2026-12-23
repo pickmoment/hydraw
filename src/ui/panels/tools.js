@@ -1,25 +1,89 @@
 import { icon } from '../icons.js'
 import { refresh, bounds, values, matrix, id } from '../../scene/index.js'
 import { fillSettings } from './fill.js'
+import { textSettings, textTransform } from './text.js'
+import {
+  canBake,
+  pathPieces,
+  replaceObject,
+  previewNodeReduction,
+  reduceSelectedNodes,
+} from '../../scene/path-operations.js'
+import { sourceKind, isPen } from '../../scene/source.js'
+import { penSettings } from './pen.js'
+import { nodeEdit, deletionLimit, hasHandles, setNodeType } from '../../scene/node-edit.js'
 
-export function symmetryPanel({ state: s, input }, { segment, range, note }) {
-  let body = segment({ none: '끔', mirror: '좌우', radial: '방사형' }, s.sym, (k) => {
-    s.sym = k
+export function symmetryPanel(
+  { state: s, input, close, notify },
+  { segment, range, note, cmd, row, reopen, $ },
+) {
+  let body = segment({ off: '끔', on: '켬' }, s.sym ? 'on' : 'off', (k) => {
+    s.sym = k === 'on'
     input.overlay()
   })
-  if (s.sym === 'radial')
-    body += range(
-      '분할 수',
-      s.rays,
-      (v) => {
-        s.rays = v
-        input.overlay()
-      },
-      3,
-      16,
-      '개',
-    )
-  body += note('캔버스 중심을 기준으로 새로 그리는 펜과 블롭을 대칭으로 복제합니다.')
+  if (!s.sym) return body + note('중심과 각도를 정해 한 번에 여러 방향으로 그립니다.')
+  const detail = () =>
+    s.rays === 2
+      ? '점선을 기준으로 반사합니다. 십자 표시를 끌어 중심을 옮기세요.'
+      : '중심 둘레에 같은 간격으로 복제합니다. 각도는 안내선 방향을 바꿉니다.'
+  body += range(
+    '분할 수',
+    s.rays,
+    (v) => {
+      s.rays = v
+      $('.stack .small').textContent = detail()
+      input.overlay()
+    },
+    2,
+    16,
+    '개',
+  )
+  body += range(
+    '회전 각도',
+    s.symAngle,
+    (v) => {
+      s.symAngle = v
+      input.overlay()
+    },
+    0,
+    180,
+    '°',
+  )
+  body += row(
+    [0, 45, 90, 135]
+      .map((angle) =>
+        cmd(
+          angle + '°',
+          () => {
+            s.symAngle = angle
+            reopen()
+          },
+          'soft grow',
+        ),
+      )
+      .join(''),
+  )
+  body +=
+    row(
+      cmd(
+        '기준점 지정',
+        () => {
+          s.hand = false
+          s.picking = 'origin'
+          close()
+          notify('캔버스에서 대칭 기준점을 누르세요.')
+        },
+        'soft grow',
+      ) +
+        cmd(
+          '가운데로',
+          () => {
+            s.symOrigin = null
+            input.overlay()
+          },
+          'soft grow',
+        ),
+    ) + note(detail())
   return body
 }
 
@@ -32,134 +96,333 @@ export function toolPanel(context, controls) {
       return blobSettings(context, controls)
     case 'fill':
       return fillSettings(context, controls)
+    case 'text':
+      return textSettings(context, controls)
     default:
-      return transformSettings(context, controls)
+      const item = context.selected()
+      if (item?.text) return textTransform(context, controls)
+      const settings = transformSettings(context, controls)
+      if ((item && context.state.mode === 'nodes') || context.state.ids.size > 1)
+        return settings + reduceOptions(item, context, controls)
+      return (
+        settings + (item && context.state.mode === 'move' ? shapeActions(item, context, controls) : '')
+      )
   }
 }
 
-function strokeSettings({ state: s, selected, paint, commit, dock }, { range, segment, note }) {
-  const t = s.tool
-  const i = selected()
-  const last = i?.points && (t === 'eraser') === !!i.erase ? i : null
-  const edit = (k, v) => {
-    if (last) {
-      last[k] = v
-      refresh(last)
-      paint(true)
-    }
+function reduceOptions(item, { state, commit, notify }, { cmd, range, note, rule, reopen, $ }) {
+  const describe = ({ before, after }) =>
+    after < before ? `${before}개 → ${after}개` : before ? `현재 ${before}개` : '적용할 경로 없음'
+  const help = ({ before, after }) => {
+    if (!before) return '단순화할 수 있는 벡터 경로를 선택하세요.'
+    if (before === after) return '현재 강도에서는 더 줄일 수 있는 노드가 없습니다.'
+    if (item?.balls) return '적용하면 일반 경로로 바뀝니다. 실행 취소로 복원할 수 있습니다.'
+    return '현재 경로에 적용됩니다. 강도가 높을수록 모양이 더 달라질 수 있습니다.'
   }
-  let body = range(
-    '굵기',
-    s[t],
-    (v) => {
-      s[t] = v
-      edit('size', v)
-      dock()
-    },
-    1,
-    180,
-    ' px',
-    commit,
-  )
-  if (t === 'pen') {
-    body +=
-      range(
-        '손떨림 보정',
-        s.smoothing * 100,
-        (v) => {
-          s.smoothing = v / 100
-          edit('smoothing', v / 100)
-        },
-        0,
-        100,
-        '%',
-        commit,
-      ) +
-      '<h3>펜촉</h3>' +
-      segment({ round: '둥근 펜', taper: '붓펜', flat: '납작 펜' }, s.tip, (k) => {
-        s.tip = k
-        edit('tip', k)
-        commit()
-      })
-    body += note(last ? '마지막 획과 다음 획에 반영됩니다.' : '펜의 필압과 기울기를 지원해요.')
-  } else
-    body +=
-      segment({ stroke: '부분 지우기', object: '도형 지우기' }, s.eraseMode, (k) => (s.eraseMode = k)) +
-      note('자동 모드에서는 처음 닿은 도형의 레이어를 지워요.')
-  return body
-}
-
-function blobSettings({ state: s, selected, paint, commit }, { range, segment, note }) {
-  const i = selected()
-  const last = i?.balls ? i : null
-  const set = (k, v) => {
-    s[k] = v
-    if (last) {
-      last[k] = v
-      refresh(last)
-      paint(true)
-    }
+  const plan = previewNodeReduction(state)
+  let frame
+  function changeStrength(value) {
+    state.simplify = value
+    if (frame) return
+    const section = $('[data-simplify]')
+    frame = requestAnimationFrame(() => {
+      frame = null
+      if (!section.isConnected) return
+      const next = previewNodeReduction(state)
+      section.querySelector('[data-simplify-count]').textContent = describe(next)
+      section.querySelector('button').disabled = next.before === next.after
+      section.querySelector('.small').textContent = help(next)
+    })
+  }
+  const apply = () => {
+    const { before, after } = reduceSelectedNodes(state)
+    if (before === after) return notify('현재 강도에서 더 줄일 수 있는 노드가 없습니다.')
+    const keepFocus = $('[data-simplify] button').matches(':focus-visible')
+    commit()
+    reopen()
+    if (keepFocus) ($('[data-simplify] button:enabled') ?? $('[data-simplify] input'))?.focus()
+    notify(`노드 ${before}개 → ${after}개`)
   }
   return (
-    segment({ circle: '원', drop: '물방울', square: '사각형' }, s.shape, (k) => (s.shape = k)) +
-    segment({ add: '합치기', sub: '깎기' }, s.sub ? 'sub' : 'add', (k) => (s.sub = k === 'sub')) +
-    range('기본 크기', s.blob, (v) => (s.blob = v), 16, 480, ' px') +
-    range('결합 강도', s.blend * 100, (v) => set('blend', v / 100), 0, 100, '%', commit) +
-    range('둥글기', s.roundness * 100, (v) => set('roundness', v / 100), 0, 100, '%', commit) +
+    rule +
+    `<section class="stack" data-simplify><div class="line"><h3>곡선 단순화</h3><output data-simplify-count>${describe(plan)}</output></div>` +
+    range('단순화 강도', state.simplify, changeStrength, 1, 100) +
+    cmd('노드 줄이기', apply, 'primary', '', plan.before === plan.after) +
+    note(help(plan)) +
+    '</section>'
+  )
+}
+
+function nodeOptions(i, context, { note, checkbox, reopen, cmd, row }) {
+  const { state: s, input, close, notify, commit } = context
+  const edit = nodeEdit(s, i)
+  const count = edit.selected.size
+  const min = count && deletionLimit(edit)
+  const adding = s.picking === 'node'
+  const help = adding
+    ? '점을 추가할 선을 누르세요. Esc로 취소합니다.'
+    : min
+      ? min === 3
+        ? '닫힌 윤곽은 노드를 3개 이상 남겨야 합니다.'
+        : '열린 선은 노드를 2개 이상 남겨야 합니다.'
+      : count
+        ? '드래그나 방향키로 옮기고 Delete로 지웁니다.'
+        : 'Shift로 여러 점을 선택하고, 선을 더블클릭해 점을 추가하세요.'
+  const add = cmd(
+    icon('Plus', 16) + (adding ? '추가 취소' : '노드 추가'),
+    () => {
+      s.hand = false
+      s.picking = adding ? false : 'node'
+      close()
+      input.overlay()
+      notify(s.picking ? '노드를 추가할 선을 누르세요.' : '')
+    },
+    (adding ? 'active' : 'soft') + ' grow',
+  )
+  const canStraighten = [...edit.selected].some(hasHandles)
+  const canCurve = edit.contours.some(
+    ({ nodes }) =>
+      nodes.length > 1 && nodes.some((node) => edit.selected.has(node) && !hasHandles(node)),
+  )
+  function changeType(curved) {
+    if (!setNodeType(edit, curved)) return
+    commit()
+    reopen()
+  }
+  return (
+    '<div class="line"><h3>선택한 노드</h3><output>' +
+    count +
+    '개</output></div>' +
+    row(
+      add +
+        '<button class="soft danger grow" data-action="delete" ' +
+        (!count || min || adding ? 'disabled' : '') +
+        '>' +
+        icon('Trash2', 16) +
+        '노드 삭제</button>',
+    ) +
+    row(
+      cmd('직선 노드', () => changeType(false), 'soft grow', '', adding || !canStraighten) +
+        cmd('곡선 노드', () => changeType(true), 'soft grow', '', adding || !canCurve),
+    ) +
+    '<label class="row">' +
+    checkbox(s.allHandles, (v) => {
+      s.allHandles = v
+      input.overlay()
+      reopen()
+    }) +
+    '모든 손잡이 표시</label>' +
     note(
-      '누르거나 드래그해 크기를 정하세요. 같은 색 블롭이 가까워지면 서로 붙어요. 변형에서 덩어리별로 분리할 수 있습니다.',
+      help +
+        (i.balls
+          ? ' 노드를 수정하면 일반 경로로 바뀝니다.'
+          : isPen(i)
+            ? ' 중심선을 수정해도 펜 속성은 유지됩니다.'
+            : ''),
+    ) +
+    (isPen(i) && canBake(i)
+      ? cmd(
+          '선을 면으로 변환',
+          () => applyShape(i, context, reopen, { editNodes: true }),
+          'soft',
+          '',
+          adding,
+        )
+      : '')
+  )
+}
+
+function ballOptions(i, { state: s, paint, commit, input }, { sel, range, note, reopen }) {
+  const b = s.ball
+  const options = { '': '덩어리 선택' }
+  const shapes = { circle: '원', drop: '물방울', square: '사각형' }
+  i.balls.forEach(
+    (ball, j) =>
+      (options['b' + j] =
+        j + 1 + ' · ' + (shapes[ball.shape] ?? '원') + (ball.subtract ? ' · 깎기' : '')),
+  )
+  let html = sel('덩어리 선택', options, b ? 'b' + i.balls.indexOf(b) : '', (v) => {
+    s.ball = v ? i.balls[Number(v.slice(1))] : null
+    input.overlay()
+    reopen()
+  })
+  if (!b || !i.balls.includes(b))
+    return html + note('도형 안을 누르거나 목록에서 조절할 덩어리를 고르세요.')
+  const size = (label, key, r) =>
+    range(
+      label,
+      r * 2,
+      (v) => {
+        if (key === 'r') b.ry ??= b.r
+        b[key] = v / 2
+        refresh(i)
+        paint(true)
+        input.overlay()
+      },
+      4,
+      Math.max(480, Math.ceil((r * 2) / 100) * 100),
+      ' px',
+      commit,
+    )
+  const last = !b.subtract && !i.balls.some((other) => other !== b && !other.subtract)
+  return (
+    html +
+    size('너비', 'r', b.r) +
+    size('높이', 'ry', b.ry ?? b.r) +
+    '<button class="soft danger" data-action="delete">' +
+    icon('Trash2', 16) +
+    '덩어리 삭제</button>' +
+    note(
+      last
+        ? '마지막 덩어리를 삭제하면 도형도 사라집니다.'
+        : '드래그하거나 방향키로 옮기고, 가장자리 점으로 크기를 조절하세요.',
     )
   )
 }
 
-function transformSettings(
-  { state: s, selected, paint, commit, input, btn },
-  { range, segment, row, ico, cmd, note, reopen },
-) {
-  const doc = s.doc
+function applyShape(item, { state, commit, notify }, reopen, { split = false, editNodes = false } = {}) {
+  const pieces = pathPieces(item, split)
+  if (!pieces?.length) return notify('이 도형의 경로를 확정할 수 없어요. 원본을 유지했어요.')
+  if (split && pieces.length === 1) return notify('서로 떨어진 면이 없어요.')
+  if (!replaceObject(state, item, pieces)) return
+  if (editNodes) state.mode = 'nodes'
+  commit()
+  reopen()
+  notify(
+    editNodes
+      ? '면의 외곽 노드를 편집할 수 있습니다.'
+      : split
+        ? pieces.length + '개 도형으로 분리했어요.'
+        : '현재 모양을 벡터 경로로 확정했어요.',
+  )
+}
+
+function shapeActions(item, context, { cmd, row, note, reopen, rule }) {
+  if (!canBake(item)) return ''
+  const bake = item.cuts?.length || ['pen', 'blob'].includes(sourceKind(item))
+  const separate = item.cuts?.length || /[mM]/.test(item.d.slice(1))
+  if (!bake && !separate) return ''
+  const apply = (split) =>
+    applyShape(item, context, reopen, {
+      split,
+      editNodes: !split && isPen(item),
+    })
+  return (
+    rule +
+    row(
+      (bake
+        ? cmd(isPen(item) ? '선을 면으로 변환' : '형상 확정', () => apply(false), 'soft grow')
+        : '') + (separate ? cmd('떨어진 면 분리', () => apply(true), 'soft grow') : ''),
+    ) +
+    note('지운 부분을 반영해 일반 벡터 경로로 바꿔요. 실행 취소로 원본을 복원할 수 있어요.')
+  )
+}
+
+export function strokeSettings(context, controls) {
+  const { state: s, commit, dock } = context
+  const { range, segment, note } = controls
+  if (s.tool === 'pen') return penSettings(context, controls)
+  return (
+    range(
+      '굵기',
+      s.eraser,
+      (v) => {
+        s.eraser = v
+        dock()
+      },
+      1,
+      180,
+      ' px',
+      commit,
+    ) +
+    segment({ stroke: '부분 지우기', object: '도형 지우기' }, s.eraseMode, (k) => (s.eraseMode = k)) +
+    note(
+      '자동 모드에서는 처음 닿은 도형의 레이어를 지워요. 부분 지우기로 지운 자리는 도형을 옮겨도 그대로 유지돼요.',
+    )
+  )
+}
+
+function blobSettings({ state: s, selected, paint, commit, input }, { range, segment, note }) {
   const i = selected()
+  const last = i?.balls ? i : null
+  const set = (k, v) => {
+    s[k] = v
+    if (last && (k === 'blend' || k === 'roundness')) {
+      last[k] = v
+      refresh(last)
+      paint(true)
+    }
+    input.overlay()
+  }
+  return (
+    segment({ circle: '원', drop: '물방울', square: '사각형' }, s.shape, (k) => set('shape', k)) +
+    segment({ add: '합치기', sub: '깎기' }, s.sub ? 'sub' : 'add', (k) => set('sub', k === 'sub')) +
+    range('기본 크기', s.blob, (v) => set('blob', v), 16, 480, ' px') +
+    range('결합 강도', s.blend * 100, (v) => set('blend', v / 100), 0, 100, '%', commit) +
+    range('둥글기', s.roundness * 100, (v) => set('roundness', v / 100), 0, 100, '%', commit) +
+    note(
+      '누르거나 드래그해 크기를 정하세요. 같은 색의 도형이 가까워지면 서로 붙어요. 선택 도구에서 덩어리별로 분리할 수 있습니다.',
+    )
+  )
+}
+
+function transformSettings(context, controls) {
+  const { state: s, selected, paint, commit, input, btn } = context
+  const { range, segment, row, ico, cmd, note, reopen } = controls
+  const i = selected()
+  if (s.ids.size > 1)
+    return (
+      note(
+        '선택한 ' +
+          s.ids.size +
+          '개를 함께 이동하거나 모서리와 위쪽 점으로 크기와 회전을 조절하세요. Shift를 누르고 클릭하면 선택을 추가하거나 해제할 수 있어요.',
+      ) +
+      cmd(
+        icon('Magnet', 16) + '격자 맞춤 · ' + (s.snap ? '켬' : '끔'),
+        () => {
+          s.snap = !s.snap
+          reopen()
+        },
+        s.snap ? 'active' : 'soft',
+      )
+    )
+  if (!i)
+    return (
+      '<button class="soft" data-action="selectAll">전체 선택</button>' +
+      note(
+        '도형을 누르거나 빈 곳에서 드래그해 여러 개를 감싸세요. Shift를 누르고 클릭하면 선택을 추가하거나 해제할 수 있어요.',
+      )
+    )
   let body = segment(
-    { move: '이동', ...(i?.balls ? { balls: '덩어리' } : {}), nodes: '조절점', pro: '프로 노드' },
+    { move: '이동', ...(i?.balls ? { balls: '덩어리' } : {}), nodes: '노드 편집' },
     s.mode,
     (k) => {
+      s.ball = null
       s.mode = k
       input.overlay()
     },
   )
   if (i) {
+    if (s.mode === 'nodes') return body + nodeOptions(i, context, controls)
+    if (s.mode === 'balls' && i.balls) body += ballOptions(i, context, controls)
     if (s.mode === 'balls' && i.balls?.length > 1 && !i.balls.some((b) => b.subtract)) {
       body += cmd(
         '개별 도형으로 분리',
         () => {
-          const layer = doc.layers.find((l) => l.items.includes(i))
           const pieces = i.balls.map((b) => {
             const obj = { ...i, balls: [b], id: id(), m: values(matrix(i)) }
             refresh(obj)
             return obj
           })
-          layer.items.splice(layer.items.indexOf(i), 1, ...pieces)
-          s.selected = pieces.at(-1).id
-          s.mode = 'move'
+          if (!replaceObject(s, i, pieces, -1)) return
           commit()
           reopen()
         },
         'soft',
       )
     }
-    if (i.points)
-      body += range(
-        '선 굵기',
-        i.size,
-        (v) => {
-          i.size = v
-          refresh(i)
-          paint(true)
-        },
-        1,
-        180,
-        ' px',
-        commit,
-      )
+    if (s.mode === 'balls') return body
+    if (isPen(i)) body += penSettings(context, controls, i)
     if (i.stroke && i.stroke !== 'none')
       body += range(
         '윤곽선 굵기',
@@ -200,14 +463,6 @@ function transformSettings(
     },
     s.snap ? 'active' : 'soft',
   )
-  body += note(
-    !i
-      ? '캔버스에서 편집할 대상을 선택하세요.'
-      : s.mode === 'move'
-        ? '모서리로 크기 조절, 위쪽 점으로 회전합니다. Shift를 누르면 가로세로를 따로 조절합니다.'
-        : s.mode === 'balls'
-          ? '가운데 점으로 이동하거나 옆 점으로 크기를 바꾸세요.'
-          : '점을 움직이면 일반 벡터 경로로 변환돼요. 실행 취소로 원본을 복구할 수 있어요.',
-  )
+  body += note('모서리로 크기 조절, 위쪽 점으로 회전합니다. Shift를 누르면 가로세로를 따로 조절합니다.')
   return body
 }

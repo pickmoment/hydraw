@@ -1,50 +1,39 @@
 #panel,
 dialog {
-  color: #2b3140;
+  color: #272b37;
   border: 1px solid var(--line);
-  border-radius: 20px;
+  border-radius: 12px;
   background: #fff;
   box-shadow:
-    0 12px 40px #2433551c,
-    0 2px 6px #2634550c;
+    0 14px 40px #1820341a,
+    0 2px 6px #26345508;
   padding: 16px;
   width: 300px;
   overflow: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
   scrollbar-width: thin;
-  scrollbar-color: #dae0ed transparent;
+  scrollbar-color: #d6d9e2 transparent;
 }
 #panel {
   z-index: 5;
-  max-height: calc(100% - 32px);
-  top: 16px;
-  right: calc(var(--rail) + 88px);
 }
-#panel[data-pos='left'] {
-  left: calc(var(--rail) + 78px);
-  right: auto;
-}
-#panel[data-pos='file'],
-#panel[data-pos='export'] {
-  top: 10px;
-  right: 22px;
+#panel.popover {
+  position: fixed;
+  top: calc(var(--head) + 6px);
+  right: 14px;
   width: 268px;
+  max-height: calc(100dvh - var(--head) - 22px);
 }
 #panel[data-pos='file'] {
-  left: 144px;
+  left: 145px;
   right: auto;
 }
-#panel[data-pos='tool'] {
-  top: auto;
-  bottom: calc(var(--dock) + var(--gap) + 12px);
-  right: max(12px, 50% - 250px);
-  max-height: calc(100% - var(--dock) - var(--gap) - 28px);
-}
 #panel[data-pos='sound'] {
+  left: calc(var(--rail) + 8px);
   top: auto;
-  bottom: calc(var(--gap) + 64px);
-  right: var(--rail);
+  bottom: 12px;
+  right: auto;
 }
 h2,
 h3,
@@ -52,8 +41,8 @@ p {
   margin: 0;
 }
 h2 {
-  font-size: 16px;
-  font-weight: 800;
+  font-size: 15px;
+  font-weight: 650;
 }
 h3 {
   font-size: 13px;
@@ -109,9 +98,9 @@ select {
 }
 input[type='range'] {
   appearance: none;
-  height: 6px;
+  height: 4px;
   background: linear-gradient(to right, var(--blue) var(--p), #e9ebf4 var(--p));
-  border-radius: 10px;
+  border-radius: 7px;
   width: 100%;
   display: block;
   margin: 11px 0 5px;
@@ -134,13 +123,38 @@ input[type='checkbox'] {
 }
 output {
   font-size: 13px;
-  font-weight: 750;
+  font-weight: 600;
   color: #5461da;
+}
+.pen-kinds {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.pen-kinds button {
+  font-size: 12px;
+  min-height: 31px;
+  white-space: nowrap;
+  letter-spacing: -0.035em;
+  border: 1px solid #e2e5ed;
+}
+.pen-kinds button.active {
+  border-color: #a6afff;
+  font-weight: 600;
+}
+.pen-last {
+  font-size: 12px;
+  color: var(--gray);
+}
+.stack .row select {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
 }
 .segment {
   display: flex;
   gap: 3px;
-  border-radius: 11px;
+  border-radius: 7px;
   padding: 3px;
   background: #f3f5f9;
 }
@@ -162,7 +176,7 @@ output {
   overflow: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--line);
-  border-radius: 11px;
+  border-radius: 7px;
 }
 .ref-layer,
 .ref-destination {
@@ -192,7 +206,7 @@ output {
 .ref-destination {
   background: var(--pale);
   color: var(--blue);
-  border-radius: 10px;
+  border-radius: 7px;
   font-weight: 650;
 }
 .ref-destination span {
@@ -206,7 +220,7 @@ output {
   display: flex;
   align-items: center;
   padding: 3px;
-  border-radius: 10px;
+  border-radius: 7px;
   gap: 2px;
 }
 .layerRow.current {

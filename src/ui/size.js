@@ -48,7 +48,9 @@ export function bindSize(modal, preview) {
   let ratio = w.valueAsNumber / h.valueAsNumber
   function refresh() {
     const size = readSize(modal)
-    for (const button of modal.querySelectorAll('.gallery button, [data-action="applySize"]'))
+    for (const button of modal.querySelectorAll(
+      '.gallery [data-action^="new:"], [data-action="applySize"]',
+    ))
       button.disabled = !size
     swap.disabled = !size
     lock.disabled = !size && !lock.checked

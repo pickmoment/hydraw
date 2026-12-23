@@ -1,0 +1,74 @@
+import { blobPath } from '../geometry/blob.js'
+import { layerEditable } from '../scene/hierarchy.js'
+
+// Show the next stamp, not a temporary edit to the layer. Only its position
+// changes during hover, so tracing a drop or rounded square happens once.
+export function createBlobPreview({ state, art, activeLayer, drawing, coords, suspended }) {
+  const svg = document.querySelector('#blob-preview')
+  const paths = svg.querySelectorAll('path')
+  const positions = svg.querySelector('#blob-positions')
+  let pointer, key
+
+  function hide() {
+    if (!svg.hasAttribute('hidden')) svg.setAttribute('hidden', '')
+  }
+
+  function update() {
+    if (!pointer || state.tool !== 'blob' || suspended()) {
+      return hide()
+    }
+    const p = coords(pointer)
+    const { width, height } = state.doc
+    if (p.x < 0 || p.y < 0 || p.x > width || p.y > height) return hide()
+    const balls = drawing.blobBalls(p)
+    if (svg.hasAttribute('hidden')) {
+      const layer = activeLayer()
+      if (!layerEditable(layer)) return
+      const target = drawing.blobTarget(layer)
+      const { blend, roundness } = target ?? state
+      const { shape, r } = balls[0]
+      const next = [shape, r, blend, roundness].join(':')
+      if (key !== next) {
+        const d = blobPath([{ shape, r, x: 0, y: 0 }], blend, roundness)
+        for (const path of paths) path.setAttribute('d', d)
+        key = next
+      }
+      svg.setAttribute('viewBox', `0 0 ${width} ${height}`)
+      svg.setAttribute('fill', state.sub ? '#ed4964' : state.color)
+      svg.classList.toggle('subtract', state.sub)
+      svg.removeAttribute('hidden')
+    }
+    if (positions.childElementCount !== balls.length) {
+      positions.replaceChildren(
+        ...balls.map(() => {
+          const use = document.createElementNS(svg.namespaceURI, 'use')
+          use.setAttribute('href', '#blob-stamp')
+          return use
+        }),
+      )
+    }
+    balls.forEach(({ x, y, angle = 0 }, i) => {
+      positions.children[i].setAttribute('transform', `translate(${x} ${y}) rotate(${angle})`)
+    })
+  }
+
+  function clear() {
+    pointer = null
+    hide()
+  }
+  function hover(e) {
+    if (e.pointerType === 'touch' || e.buttons) return clear()
+    pointer = { clientX: e.clientX, clientY: e.clientY }
+    update()
+  }
+  art.addEventListener('pointerenter', hover)
+  art.addEventListener('pointermove', hover)
+  art.addEventListener('pointerleave', clear)
+  art.addEventListener('pointerdown', clear)
+  window.addEventListener('blur', clear)
+  return () => {
+    // The stationary pointer may have changed tool, layer or viewport.
+    hide()
+    update()
+  }
+}

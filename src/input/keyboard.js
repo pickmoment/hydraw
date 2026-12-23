@@ -1,17 +1,63 @@
-export function bindKeyboard({ state: s, isDragging, setSpace, overlay, action, close, tool, fit }) {
+export function bindKeyboard({
+  state: s,
+  text,
+  isDragging,
+  setSpace,
+  overlay,
+  action,
+  resetTool,
+  tool,
+}) {
   document.addEventListener('keydown', (e) => {
-    if (
-      document.querySelector('#modal').open ||
-      e.target.matches('input,select,textarea') ||
-      isDragging()
-    )
+    if (document.querySelector('#modal').open || isDragging() || e.isComposing || e.keyCode === 229)
       return
+    if (text.active) {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        text.cancel()
+      } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault()
+        text.finish()
+      } else if (e.code === 'KeyS' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault()
+        action('save')
+      }
+      return
+    }
+    if (e.target.matches('input,select,textarea')) return
+    if (s.curve && !s.picking && ['Enter', 'Escape', 'Backspace', 'Delete'].includes(e.key)) {
+      e.preventDefault()
+      action(e.key === 'Enter' ? 'curveFinish' : e.key === 'Escape' ? 'curveCancel' : 'undo')
+      return
+    }
     const k = /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key.toLowerCase()
     if (e.ctrlKey || e.metaKey) {
-      const act = { z: e.shiftKey ? 'redo' : 'undo', y: 'redo', d: 'duplicate', s: 'save', o: 'load' }[k]
+      const act = {
+        z: e.shiftKey ? 'redo' : 'undo',
+        y: 'redo',
+        d: 'duplicate',
+        s: 'save',
+        o: 'load',
+        a: 'selectAll',
+        g: e.shiftKey ? 'ungroup' : 'group',
+      }[k]
       if (act) {
         e.preventDefault()
         action(act)
+      }
+      return
+    }
+    if (s.tool === 'transform' && s.ids.size && k.startsWith('arrow')) {
+      const step = e.shiftKey ? 10 : 1
+      const delta = {
+        arrowleft: [-step, 0],
+        arrowright: [step, 0],
+        arrowup: [0, -step],
+        arrowdown: [0, step],
+      }[k]
+      if (delta) {
+        e.preventDefault()
+        action('nudge:' + delta.join(','))
       }
       return
     }
@@ -21,20 +67,19 @@ export function bindKeyboard({ state: s, isDragging, setSpace, overlay, action, 
       overlay()
     }
     if (k === 'escape') {
-      s.selected = null
-      s.mode = 'move'
-      s.picking = false
-      close()
-      overlay()
+      if (s.picking === 'node' || s.picking === 'area') action('cancelPick')
+      else resetTool()
     }
-    if (k === '0') fit()
+    if (s.picking === 'node' && (k === 'delete' || k === 'backspace' || k.startsWith('arrow'))) return
+    if (k === '0') action('fit')
+    if (k === '2' || e.code === 'Digit2') action('fitSelection')
     if (k === 'i') action('pick')
     if (k === 'delete' || k === 'backspace') action('delete')
     const t = Object.keys(s.keys).find((t) => s.keys[t] === k.toUpperCase())
     if (t) tool(t)
   })
   window.addEventListener('keyup', (e) => {
-    if (e.key === ' ') {
+    if (e.key === ' ' && !text.active) {
       setSpace(false)
       overlay()
     }

@@ -1,6 +1,10 @@
 import paper from 'paper'
 import { id, values, layer } from '../scene/model.js'
+import { evaluate } from '../scene/object.js'
+import { cutMask } from '../scene/cut-mask.js'
 import { escape } from '../shared/escape.js'
+import { pencilTile } from '../scene/pencil.js'
+import { lineStyle } from '../geometry/pen.js'
 
 export function exportSVG(doc) {
   const size = `width="${doc.width}" height="${doc.height}"`
@@ -15,12 +19,51 @@ export function exportSVG(doc) {
       }
       let g = ''
       for (const i of l.items) {
-        const el = `<path d="${escape(i.d)}" fill="${escape(i.erase ? '#000' : i.fill || 'none')}" stroke="${escape(i.stroke || 'none')}" stroke-width="${+i.width || 0}" fill-rule="${i.rule === 'evenodd' ? 'evenodd' : 'nonzero'}"${i.m ? ' transform="matrix(' + i.m.map(Number).join(' ') + ')"' : ''}/>`
-        if (!i.erase) g += el
-        else {
-          defs += `<mask id="erase${++n}" maskUnits="userSpaceOnUse" x="0" y="0" ${size}><rect ${size} fill="white"/>${el}</mask>`
-          g = `<g mask="url(#erase${n})">${g}</g>`
+        const { geometry, paints, transform: m, opacity, texture } = evaluate(i)
+        const transform = m ? ' transform="matrix(' + m.map(Number).join(' ') + ')"' : ''
+        let body = ''
+        for (const p of paints) {
+          const color = escape(p.color)
+          let style = p.stroke
+            ? `fill="none" stroke="${color}" stroke-width="${+p.width}"`
+            : `fill="${color}" fill-rule="${p.rule}"`
+          let d = p.d
+          if (
+            i.spine &&
+            ['round', 'highlight', 'marker'].includes(i.tip) &&
+            !i.patches?.length &&
+            /[lLhHvVcCsSqQ]/.test(i.spine)
+          ) {
+            const { cap, join, dash } = lineStyle(i)
+            d = i.spine
+            style =
+              `fill="none" stroke="${color}" stroke-width="${i.size}" stroke-linecap="${cap}" stroke-linejoin="${join}"` +
+              (dash ? ` stroke-dasharray="${dash.join(' ')}"` : '')
+          } else if (texture) {
+            const key = 'grain' + ++n
+            defs +=
+              `<pattern id="${key}" width="32" height="32" patternUnits="userSpaceOnUse">` +
+              pencilTile(texture)
+                .map(({ d, alpha }) => `<path d="${d}" fill="${color}" opacity="${alpha}"/>`)
+                .join('') +
+              '</pattern>'
+            style = `fill="url(#${key})" fill-rule="${p.rule}"`
+          }
+          let mark = `<path d="${escape(d)}" ${style}/>`
+          if (p.clip) {
+            const key = 'paint' + ++n
+            defs += `<clipPath id="${key}"><path d="${escape(p.clip.d)}" clip-rule="${p.clip.rule}"/></clipPath>`
+            mark = `<g clip-path="url(#${key})">${mark}</g>`
+          }
+          body += mark
         }
+        if (transform) body = `<g${transform}>${body}</g>`
+        if (opacity < 1) body = `<g opacity="${opacity}">${body}</g>`
+        if (geometry.cuts.length) {
+          defs += cutMask(geometry, doc, 'erase' + ++n, transform)
+          body = `<g mask="url(#erase${n})">${body}</g>`
+        }
+        g += body
       }
       if (l.clip) {
         defs += `<mask id="clip${j}" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="0" ${size}><use href="#${below}"/></mask>`

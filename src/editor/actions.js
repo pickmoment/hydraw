@@ -1,5 +1,6 @@
 import { templates } from '../artwork/index.js'
-import { project, resizeProject, id, matrix, values, ink } from '../scene/index.js'
+import { project, resizeProject, ink } from '../scene/index.js'
+import { selectable, editSelection } from '../scene/selection.js'
 import { readSize } from '../ui/size.js'
 
 export function createActions({
@@ -12,11 +13,11 @@ export function createActions({
   close,
   panels,
   tool,
+  resetTool,
   color,
   step,
   commit,
   update,
-  selected,
   notify,
   rename,
   gallery,
@@ -26,7 +27,35 @@ export function createActions({
 }) {
   return async function action(key) {
     const [a, v] = key.split(':')
+    if (state.curve) {
+      if (a === 'curveCancel') return input.curve.cancel()
+      if (a === 'curveFinish') return input.curve.finish()
+      if (a === 'undo' || a === 'curveUndo') return input.curve.undo()
+      if (
+        !['hand', 'color', 'fit', 'plus', 'minus', 'cancelPick', 'inspector'].includes(a) &&
+        !['panel:tool', 'panel:color', 'tool:pen'].includes(key)
+      )
+        input.curve.finish()
+    }
+    if (
+      input.text.active &&
+      !['color', 'pick', 'fit', 'plus', 'minus'].includes(a) &&
+      !['panel:color', 'panel:tool', 'tool:text'].includes(key)
+    ) {
+      if (!(await input.text.finish())) return
+    }
     switch (a) {
+      case 'hand':
+        state.hand = !state.hand
+        state.picking = false
+        close()
+        input.overlay()
+        break
+      case 'inspector':
+        document.body.classList.toggle('collapsed')
+        close()
+        input.fit()
+        break
       case 'panel':
         open(state.panel === v ? '' : v)
         break
@@ -37,8 +66,19 @@ export function createActions({
         color(v)
         if (state.panel === 'color') panels()
         break
+      case 'cancelPick':
+        state.picking = false
+        notify('')
+        input.overlay()
+        panels()
+        break
       case 'fit':
+        state.picking = false
         input.fit()
+        panels()
+        break
+      case 'fitSelection':
+        input.fitSelection()
         break
       case 'plus':
       case 'minus':
@@ -79,12 +119,19 @@ export function createActions({
         state.doc = project(a === 'new' ? templates[Number(v) - 1] : null, size)
         state.pin = null
         state.color = ink
-        state.sym = 'none'
-        tool(a === 'mission' ? 'blob' : 'pen')
+        state.sym = false
+        state.symOrigin = null
+        state.symAngle = 0
+        state.rays = 2
+        if (a === 'mission') {
+          state.shape = 'circle'
+          state.sub = false
+          tool('blob')
+        } else resetTool()
         input.fit()
         commit()
         update()
-        if (a === 'mission') notify('큰 원 하나와 작은 귀 두 개를 붙여 보세요.')
+        if (a === 'mission') notify('같은 색으로 원 두 개를 겹쳐 그려 보세요.')
         break
       }
       case 'rename':
@@ -97,6 +144,7 @@ export function createActions({
         close()
         break
       case 'load':
+        if (v === 'gallery') modal.close()
         close()
         files.load()
         break
@@ -129,31 +177,28 @@ export function createActions({
       case 'keys':
         shortcuts()
         break
-      case 'duplicate':
-      case 'delete': {
-        const i = selected(),
-          l = state.doc.layers.find((l) => l.items.includes(i))
-        if (!i || l.locked) return
-        if (a === 'delete') {
-          l.items.splice(l.items.indexOf(i), 1)
-          state.selected = null
-        } else {
-          const copy = {
-            ...structuredClone(i),
-            id: id(),
-            m: values(new DOMMatrix().translate(28, 28).multiply(matrix(i))),
-          }
-          l.items.push(copy)
-          state.selected = copy.id
-        }
+      case 'selectAll':
+        if (state.tool !== 'transform') tool('transform')
+        state.ids = new Set(selectable(state).map((i) => i.id))
         state.mode = 'move'
-        commit()
+        input.overlay()
         panels()
         break
-      }
+      case 'group':
+      case 'ungroup':
+      case 'nudge':
+      case 'duplicate':
+      case 'delete':
+        if (editSelection(state, a, v)) {
+          commit()
+          panels()
+        }
+        break
       case 'pick':
+        state.hand = false
         close()
-        state.picking = true
+        state.picking = 'color'
+        input.overlay()
         notify('캔버스에서 색을 골라 주세요.')
         break
     }

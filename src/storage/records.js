@@ -1,0 +1,109 @@
+// Version 1 stores flat scene items. The path is the portable outline, even
+// when an editable source is also present. Runtime caches live off-record.
+const documentFields = ['docId', 'name', 'width', 'height', 'bg']
+const styleFields = [
+  'preset',
+  'grain',
+  'depth',
+  'angle',
+  'shade',
+  'softness',
+  'offset',
+  'highlight',
+  'cel',
+]
+const layerFields = ['id', 'name', 'role', 'opacity', 'visible', 'locked', 'blend', 'clip']
+const itemFields = [
+  'id',
+  'd',
+  'fill',
+  'stroke',
+  'width',
+  'rule',
+  'size',
+  'smoothing',
+  'tip',
+  'spine',
+  'penMode',
+  'opacity',
+  'dash',
+  'cap',
+  'join',
+  'sensitivity',
+  'minimum',
+  'taperStart',
+  'taperEnd',
+  'nibAngle',
+  'aspect',
+  'grain',
+  'roughness',
+  'texture',
+  'blend',
+  'roundness',
+  'blobOutline',
+  'erase',
+]
+const itemLists = ['contourFills', 'cuts', 'm', 'groups']
+const pointFields = ['x', 'y', 'p', 'tiltX', 'tiltY', 't']
+const ballFields = ['x', 'y', 'r', 'ry', 'angle', 'shape', 'subtract']
+const textFields = [
+  'value',
+  'fontId',
+  'size',
+  'weight',
+  'spacing',
+  'lineHeight',
+  'align',
+  'boxWidth',
+  'width',
+  'height',
+]
+const patchFields = ['d', 'fill', 'stroke']
+
+function fields(record, keys) {
+  const result = {}
+  for (const key of keys) if (record[key] !== undefined) result[key] = record[key]
+  return result
+}
+
+export function itemRecord(item) {
+  const record = fields(item, itemFields)
+  for (const key of itemLists) {
+    const value = item[key]
+    if (value !== undefined) record[key] = value?.slice() ?? value
+  }
+  if (item.points) record.points = item.points.map((point) => fields(point, pointFields))
+  if (item.balls) record.balls = item.balls.map((ball) => fields(ball, ballFields))
+  if (item.text) record.text = { ...fields(item.text, textFields), ends: item.text.ends.slice() }
+  if (item.patches) record.patches = item.patches.map((patch) => fields(patch, patchFields))
+  return record
+}
+
+const equal = (a, b) => a === b
+const sameFields = (a, b, keys) => a === b || (!!a && !!b && keys.every((key) => equal(a[key], b[key])))
+const sameList = (a, b, compare = equal) =>
+  a === b || (!!a && !!b && a.length === b.length && a.every((value, i) => compare(value, b[i])))
+
+// Compare the stored fields in place so pen samples are copied only when edited.
+export function sameItem(a, b) {
+  return (
+    sameFields(a, b, itemFields) &&
+    itemLists.every((key) => sameList(a[key], b[key])) &&
+    sameList(a.points, b.points, (x, y) => sameFields(x, y, pointFields)) &&
+    sameList(a.balls, b.balls, (x, y) => sameFields(x, y, ballFields)) &&
+    sameList(a.patches, b.patches, (x, y) => sameFields(x, y, patchFields)) &&
+    sameFields(a.text, b.text, textFields) &&
+    sameList(a.text?.ends, b.text?.ends)
+  )
+}
+
+export function frameRecord(doc, reference) {
+  const frame = fields(doc, documentFields)
+  if (doc.palette) frame.palette = doc.palette.slice()
+  if (doc.style) frame.style = fields(doc.style, styleFields)
+  frame.layers = doc.layers.map((layer) => ({
+    ...fields(layer, layerFields),
+    items: layer.items.map(reference),
+  }))
+  return frame
+}

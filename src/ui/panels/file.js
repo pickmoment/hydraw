@@ -12,7 +12,7 @@ export function filePanel({ state: { doc } }, { action, rule }) {
     action('save', 'Save', '프로젝트 저장') +
     rule +
     action('panel:sound', sound.volume ? 'Volume2' : 'VolumeX', '소리 설정') +
-    action('help', 'CircleHelp', '미션과 단축키') +
+    action('help', 'CircleHelp', '도움말 및 단축키') +
     '</div>'
   )
 }

@@ -1,5 +1,6 @@
 import paper from 'paper'
-import { strokePath, blobPath } from '../geometry/index.js'
+import { resizeLiveBlob } from './source.js'
+export { refresh } from './source.js'
 import { defaultSize, placement, sameSize, validSize } from '../shared/dimensions.js'
 
 export const ink = '#29303B',
@@ -61,17 +62,7 @@ export function resizeProject(doc, size, mode = 'fit') {
   const transform = new DOMMatrix().translate(x, y).scale(scale)
   for (const layer of doc.layers) {
     for (const i of layer.items) {
-      // Untransformed blobs must remain available for adding and cutting balls.
-      if (i.balls && !i.m) {
-        i.balls = i.balls.map((b) => ({
-          ...b,
-          x: x + b.x * scale,
-          y: y + b.y * scale,
-          r: b.r * scale,
-          ...(b.ry == null ? {} : { ry: b.ry * scale }),
-        }))
-        refresh(i)
-      } else i.m = values(transform.multiply(matrix(i)))
+      if (!resizeLiveBlob(i, { x, y, scale })) i.m = values(transform.multiply(matrix(i)))
     }
   }
   doc.width = size.width
@@ -81,7 +72,3 @@ export function resizeProject(doc, size, mode = 'fit') {
 export const matrix = (i) => new DOMMatrix(i?.m || [1, 0, 0, 1, 0, 0])
 export const values = (m) => [m.a, m.b, m.c, m.d, m.e, m.f]
 export const local = (i, p) => matrix(i).inverse().transformPoint(p)
-export function refresh(i) {
-  if (i.balls) i.d = blobPath(i.balls, i.blend, i.roundness)
-  else if (i.points) i.d = strokePath(i.points, i.size, i.smoothing, i.tip)
-}

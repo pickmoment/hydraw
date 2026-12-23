@@ -7,13 +7,14 @@ const previewSize = 600
 const exportSize = 960
 
 function timeLabel(milliseconds) {
-  const seconds = Math.round(milliseconds / 1000)
-  return `0:${String(seconds).padStart(2, '0')}`
+  const seconds = (milliseconds / 1000).toFixed(1)
+  return `0:${seconds.padStart(4, '0')}`
 }
 
 export function showMovie(history, dialog) {
   if (dialog.open) return
-  const movie = timeline(history)
+  const source = timeline(history)
+  let movie = source
   dialog.innerHTML = `
     <div class="heading">
       <h2 id="movie-title">타임랩스</h2>
@@ -21,12 +22,17 @@ export function showMovie(history, dialog) {
     </div>
     <canvas id="movie" aria-label="그림이 완성되는 과정" style="display:block;background:#f3f5fa"></canvas>
     <input id="movie-seek" type="range" min="0" max="1000" value="0" aria-label="재생 위치">
-    <div class="line" style="margin-top:13px;flex-wrap:wrap">
+    <div class="line movie-controls">
       <div class="row">
         <button id="movie-play" type="button" class="soft"></button>
         <output id="movie-time" for="movie-seek" aria-live="off" style="font-variant-numeric:tabular-nums"></output>
       </div>
-      <button id="movie-export" type="button" class="primary">${icon('Download', 17)} WebM 저장</button>
+      <label class="row">속도
+        <select id="movie-speed" aria-label="재생 속도">
+          ${[0.25, 0.5, 0.75, 1, 1.5, 2, 4].map((rate) => `<option value="${rate}" ${rate === 1 ? 'selected' : ''}>${rate}×</option>`).join('')}
+        </select>
+      </label>
+      <button id="movie-export" type="button" class="primary" title="선택한 속도로 WebM 저장">${icon('Download', 17)} WebM 저장</button>
     </div>
     <p id="movie-status" class="small" role="status" style="min-height:20px;margin-top:8px"></p>
   `
@@ -34,6 +40,7 @@ export function showMovie(history, dialog) {
   const canvas = dialog.querySelector('#movie')
   const close = get('close')
   const seek = get('seek')
+  const speed = get('speed')
   const play = get('play')
   const clock = get('time')
   const download = get('export')
@@ -75,8 +82,10 @@ export function showMovie(history, dialog) {
 
   function tick(now) {
     if (!playing) return
-    position = Math.min(movie.duration, now - started)
-    if (now - lastFrame >= frameTime || position >= movie.duration) {
+    const next = Math.min(movie.duration, Math.max(0, now - started))
+    if (now - lastFrame >= frameTime || next >= movie.duration) {
+      // Position always denotes the displayed frame, including between preview ticks.
+      position = next
       draw()
       lastFrame = now
     }
@@ -97,6 +106,7 @@ export function showMovie(history, dialog) {
     if (recording) {
       recording.abort()
       recording = undefined
+      speed.disabled = false
       download.innerHTML = downloadText
       status.textContent = '영상 저장을 취소했어요.'
       return
@@ -107,6 +117,7 @@ export function showMovie(history, dialog) {
     const paint = painter(target, movie.final, exportSize)
     const session = new AbortController()
     recording = session
+    speed.disabled = true
     download.innerHTML = `${icon('X', 17)} 저장 취소`
 
     try {
@@ -127,12 +138,30 @@ export function showMovie(history, dialog) {
     } finally {
       if (recording === session) {
         recording = undefined
+        speed.disabled = false
         download.innerHTML = downloadText
       }
     }
   }
 
   close.addEventListener('click', () => dialog.close(), { signal })
+  speed.addEventListener(
+    'change',
+    () => {
+      const rate = Number(speed.value)
+      const fraction = position / movie.duration
+      // Preview and both WebM encoders read the same retimed sequence.
+      movie = {
+        final: source.final,
+        duration: source.duration / rate,
+        frameAt: (time) => source.frameAt(time * rate),
+      }
+      position = fraction * movie.duration
+      if (playing) started = performance.now() - position
+      draw()
+    },
+    { signal },
+  )
   seek.addEventListener(
     'input',
     () => {

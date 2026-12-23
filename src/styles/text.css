@@ -1,0 +1,106 @@
+.font-picker summary,
+.font-library {
+  border: 1px solid #dde2ec;
+  border-radius: 11px;
+  padding: 10px;
+}
+.font-picker summary {
+  cursor: pointer;
+  list-style: none;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.font-picker summary span,
+.font-name span,
+.text-sample {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.font-picker summary:hover,
+.font-picker[open] summary {
+  background: var(--pale);
+  color: var(--blue);
+}
+.font-library {
+  margin-top: 6px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  font-size: 13px;
+}
+.font-list {
+  max-height: min(27vh, 210px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.font-list .row {
+  gap: 2px;
+}
+.font-library .soft {
+  padding: 0 4px;
+  gap: 4px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.font-list button[aria-pressed] {
+  color: #8992a9;
+}
+.font-list button[aria-pressed='true'] svg {
+  fill: #ffcf63;
+  color: #d79426;
+}
+.font-name {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 6px;
+  flex: 1;
+  text-align: left;
+  padding: 0 6px 0 2px;
+  min-height: 42px;
+}
+.font-name span,
+.font-name small {
+  grid-column: 2;
+}
+.font-name small {
+  font-size: 11px;
+  line-height: 1.2;
+}
+.font-name i {
+  grid-row: 1 / 3;
+  width: 52px;
+  height: 32px;
+  text-align: center;
+  font-style: normal;
+  font-weight: 400;
+  font-size: 21px;
+  line-height: 32px;
+  flex: none;
+}
+.font-swatch {
+  background: url('../ui/font-samples.webp') no-repeat;
+  background-size: 52px auto;
+}
+.text-values label {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+.text-values label:last-child {
+  flex: 1.35;
+}
+.text-values select,
+.text-values input {
+  margin-top: 5px;
+  height: 38px;
+}
+.text-sample {
+  font-size: 19px;
+  flex: none;
+}

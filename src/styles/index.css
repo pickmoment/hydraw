@@ -3,5 +3,8 @@
 @import './workspace.css';
 @import './tools.css';
 @import './panels.css';
+@import './text.css';
+@import './text-editor.css';
 @import './dialogs.css';
+@import './inspector.css';
 @import './responsive.css';

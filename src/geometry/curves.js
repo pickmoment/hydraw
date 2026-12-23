@@ -1,7 +1,7 @@
 import paper from 'paper'
-import { clamp, length, pos, unit, xy } from './common.js'
+import { clamp, xy } from './common.js'
 
-export function appendSegments(nodes, closed) {
+export function appendSegments(nodes, closed, format = xy) {
   let d = ''
   for (let i = 1; i < nodes.length + Number(closed); ++i) {
     const a = nodes[i - 1],
@@ -11,25 +11,30 @@ export function appendSegments(nodes, closed) {
       bx = b.inX ?? b.x,
       by = b.inY ?? b.y
     if (ax === a.x && ay === a.y && bx === b.x && by === b.y) {
-      if (i < nodes.length) d += 'L' + pos(b)
+      if (i < nodes.length) d += 'L' + format(b.x, b.y)
     } else {
-      d += 'C' + xy(ax, ay) + ' ' + xy(bx, by) + ' ' + pos(b)
+      d += 'C' + format(ax, ay) + ' ' + format(bx, by) + ' ' + format(b.x, b.y)
     }
   }
   return d
 }
 
-export function nodesPath(contours) {
+export function nodesPath(contours, format = xy) {
   return contours
     .map(({ nodes, closed }) =>
-      nodes.length ? 'M' + pos(nodes[0]) + appendSegments(nodes, !!closed) + (closed ? 'Z' : '') : '',
+      nodes.length
+        ? 'M' +
+          format(nodes[0].x, nodes[0].y) +
+          appendSegments(nodes, !!closed, format) +
+          (closed ? 'Z' : '')
+        : '',
     )
     .join('')
 }
 
 // Fit a cubic between two chosen samples. Fix the endpoint tangents and
 // solve the two handle lengths by least squares, using arc-length weights.
-function fitSpan(points, i, j) {
+export function fitSpan(points, i, j) {
   const a = points[i],
     b = points[j],
     span = b.at - a.at
@@ -81,41 +86,14 @@ function fitSpan(points, i, j) {
   }
 }
 
-function fitContour(path) {
-  const size = Math.max(path.bounds.width, path.bounds.height)
-  const copy = path.clone({ insert: false })
-  copy.flatten(size / 2000)
-  const p = []
-  for (const { point } of copy.segments) {
-    if (!p.length || length(point, p.at(-1)) > 1e-6) p.push({ x: point.x, y: point.y })
-  }
-  if (path.closed && p.length > 1 && length(p[0], p.at(-1)) < 1e-6) p.pop()
-  if (p.length < 4) return null
-  p.forEach((point, i) => {
-    const prev = p.at(i - 1),
-      next = p[(i + 1) % p.length]
-    const a = unit(point, prev),
-      b = unit(point, next)
-    const corner = (!path.closed && (!i || i === p.length - 1)) || a.x * b.x + a.y * b.y > -0.83
-    point.in = corner ? a : unit(b, a)
-    point.out = corner ? b : unit(a, b)
-    point.at = i ? prev.at + length(point, prev) : 0
-  })
-  if (path.closed) p.push({ ...p[0], at: p.at(-1).at + length(p.at(-1), p[0]) })
-  const spans = [fitSpan(p, 0, p.length - 1)]
-  while (spans.length < (path.closed ? 8 : 7)) {
-    const worst = spans.reduce((a, b) => (a.error > b.error ? a : b))
-    if (worst.split < 0 || (spans.length >= 4 && worst.error < (size / 500) ** 2)) break
-    const { i, j, split } = worst
-    spans.splice(spans.indexOf(worst), 1, fitSpan(p, i, split), fitSpan(p, split, j))
-  }
+export function spanNodes(p, spans, closed) {
   const nodes = spans.map(({ i, outX, outY }, k) => {
     const { x, y } = p[i],
       prev = spans.at(k - 1)
-    const end = !path.closed && !k
+    const end = !closed && !k
     return { x, y, outX, outY, inX: end ? x : prev.inX, inY: end ? y : prev.inY }
   })
-  if (!path.closed) {
+  if (!closed) {
     const { x, y } = p.at(-1),
       { inX, inY } = spans.at(-1)
     nodes.push({ x, y, inX, inY, outX: x, outY: y })
@@ -123,29 +101,41 @@ function fitContour(path) {
   return nodes
 }
 
-export function editablePath(d, pro = false) {
+function contour(path) {
+  return {
+    closed: path.closed,
+    nodes: path.segments.map(({ point, handleIn, handleOut }) => ({
+      x: point.x,
+      y: point.y,
+      inX: point.x + handleIn.x,
+      inY: point.y + handleIn.y,
+      outX: point.x + handleOut.x,
+      outY: point.y + handleOut.y,
+    })),
+  }
+}
+
+export function editablePath(d) {
   if (!d) return []
   if (!paper.project) paper.setup([1200, 900])
   const compound = new paper.CompoundPath({ pathData: d, insert: false })
-  return compound.children.map((path) => {
-    if (!pro && path.segments.length > 8 && path.length) {
-      const nodes = fitContour(path)
-      if (nodes) return { closed: path.closed, nodes }
-    }
-    while (!pro && path.segments.length < 4 && path.curves.length) {
-      const longest = path.curves.reduce((a, b) => (a.length > b.length ? a : b))
-      if (!longest.divideAtTime(0.5)) break
-    }
-    return {
-      closed: path.closed,
-      nodes: path.segments.map(({ point, handleIn, handleOut }) => ({
-        x: point.x,
-        y: point.y,
-        inX: point.x + handleIn.x,
-        inY: point.y + handleIn.y,
-        outX: point.x + handleOut.x,
-        outY: point.y + handleOut.y,
-      })),
-    }
-  })
+  return compound.children.map(contour)
+}
+
+// Find the closest point in document space even under non-uniform scaling.
+// The parameter t also splits the original cubic in local coordinates.
+export function nearestSegment(item, p, tolerance) {
+  const path = new paper.CompoundPath({ pathData: item.d, insert: false })
+  if (item.m) path.transform(new paper.Matrix(item.m))
+  const loc = path.getNearestLocation([p.x, p.y])
+  if (!loc || loc.distance > tolerance) return
+  const curve = loc.curve
+  const distance = Math.min(loc.point.getDistance(curve.point1), loc.point.getDistance(curve.point2))
+  return { part: loc.path.index, index: curve.index, time: loc.time, distance }
+}
+
+export function splitSegment(d, { part, index, time }) {
+  const path = new paper.CompoundPath({ pathData: d, insert: false }).children[part]
+  const next = path?.curves[index]?.divideAtTime(time)
+  return next ? contour(path) : null
 }

@@ -50,12 +50,12 @@ export function fillRegion(maskCanvas, x, y, gap = 0) {
   return traceFill({ width, height, data: lines.data }, x, y, gap)?.d ?? null
 }
 
-export function traceFill({ width, height, data, labels }, x, y, gap = 0) {
+export function traceFill({ width, height, data, labels }, x, y, gap = 0, reuseWhole = false) {
   if (!(x >= 0 && y >= 0 && x < width && y < height)) return null
   const index = Math.floor(y) * width + Math.floor(x)
   if (data[index * 4 + 3] > 80) return null
   const label = labels?.[index]
-  // A blob may extend past the artboard. Close its visible portion at the
+  // A shape may extend past the artboard. Close its visible portion at the
   // edge while still rejecting unbounded fills on the surrounding paper.
   const pad = label ? 1 : 0
   const w = width + pad * 2,
@@ -88,7 +88,7 @@ export function traceFill({ width, height, data, labels }, x, y, gap = 0) {
   // A wide gap may cover the entire seed in details such as a drawn eye.
   if (!region) region = flood(walls, w, h, seed, queue)
   if (!region) return null
-  // A single editable blob can contain several disconnected islands. Only
+  // A single object can contain several disconnected islands. Only
   // recolor the original if every pixel of that object belongs to this region.
   if (undivided) {
     for (let i = 0; i < region.length; ++i) {
@@ -98,6 +98,9 @@ export function traceFill({ width, height, data, labels }, x, y, gap = 0) {
       }
     }
   }
+  if (undivided && reuseWhole) return { wholeLabel: label }
+  // Gap closing must never paint through an existing wall.
+  for (let i = 0; i < region.length; i++) if (walls[i]) region[i] = 0
   const d = trace(region, w, h, 0.3, 0.5 - pad, 0.5 - pad, 1)
     .map((p) => outline(p, 0.48, 0.7))
     .join('')

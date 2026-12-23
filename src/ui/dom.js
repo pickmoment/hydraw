@@ -2,9 +2,10 @@ import { icon } from './icons.js'
 export const $ = (s) => document.querySelector(s)
 export function notify(text) {
   const t = $('#toast')
+  clearTimeout(t.timer)
+  if (!text) return t.classList.remove('show')
   t.textContent = text
   t.classList.add('show')
-  clearTimeout(t.timer)
   t.timer = setTimeout(() => t.classList.remove('show'), 2400)
 }
 

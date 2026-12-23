@@ -1,0 +1,34 @@
+#text-editor,
+.text-frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  outline: 1.5px solid var(--blue);
+  outline-offset: 3px;
+  border-radius: 1px;
+}
+.text-frame {
+  pointer-events: none;
+  background: #5362ee10;
+}
+#text-editor {
+  transform-origin: top left;
+  resize: none;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+  font-family: 'Noto Sans KR Variable', sans-serif;
+  font-synthesis: none;
+  font-variant-ligatures: none;
+  word-break: break-all;
+  tab-size: 4;
+  user-select: text;
+  caret-color: var(--blue);
+  cursor: text;
+}
+#text-editor:read-only {
+  cursor: progress;
+  outline-style: dashed;
+}

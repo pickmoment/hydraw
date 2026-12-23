@@ -1,19 +1,20 @@
 :root {
   font:
-    14px 'Nunito Variable',
+    13px Arial,
     'Noto Sans KR Variable',
     sans-serif;
-  color: #252b3b;
-  --blue: #5362ee;
-  --pale: #eef0ff;
-  --gray: #697286;
-  --line: #e6e9ef;
-  --head: 68px;
-  --dock: 84px;
-  --gap: 22px;
-  --rail: 30px;
-  --float: 0 4px 14px #2634550a, 0 1px 3px #17224608;
-  letter-spacing: -0.025em;
+  color: #222631;
+  --blue: #5056e8;
+  --pale: #eceefe;
+  --gray: #676d7c;
+  --line: #e5e7ed;
+  --head: 58px;
+  --dock: 0px;
+  --gap: 16px;
+  --rail: 76px;
+  --inspector: 272px;
+  --float: 0 2px 5px #20254009, 0 4px 12px #20254006;
+  letter-spacing: -0.018em;
 }
 * {
   box-sizing: border-box;
@@ -42,10 +43,10 @@ button {
   justify-content: center;
   gap: 7px;
   cursor: pointer;
-  font-weight: 650;
+  font-weight: 500;
   flex-shrink: 0;
-  color: #3b4356;
-  border-radius: 10px;
+  color: #393e4c;
+  border-radius: 7px;
   transition:
     background 0.14s,
     color 0.14s,
@@ -82,9 +83,9 @@ button.primary {
   background: var(--blue);
   color: white;
   padding: 0 18px;
-  min-height: 40px;
-  border-radius: 12px;
-  box-shadow: 0 2px 4px #5362ee26;
+  min-height: 36px;
+  border-radius: 7px;
+  box-shadow: none;
 }
 button.primary:hover {
   background: #4350df;

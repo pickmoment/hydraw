@@ -1,5 +1,6 @@
 import { icon } from '../icons.js'
 import { layer, drawItem } from '../../scene/index.js'
+import { pruneGroups } from '../../scene/hierarchy.js'
 import { escape as esc } from '../../shared/escape.js'
 
 export function layersPanel(
@@ -67,6 +68,7 @@ export function layersPanel(
         () =>
           change(() => {
             doc.layers.splice(ix, 1)
+            pruneGroups(doc)
             s.pin = null
           }),
         doc.layers.length === 1,

@@ -6,6 +6,17 @@ const presetColors = [
   ['#FFFCF5', '#AFE475', '#4DC6A1', '#73C7F4', '#FFCE48', '#FF929D', '#29303B'],
   ['#F8F4FF', '#A7A8F5', '#C6E9FF', '#EFA3BD', '#FF8E57', '#FFBD73', '#35354F'],
 ]
+// A project can store CSS colors. Both color pickers edit their RGB components.
+export function pickerHex(color) {
+  if (/^#[0-9a-f]{6}$/i.test(color)) return color
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 1
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = color
+  ctx.fillRect(0, 0, 1, 1)
+  const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
+  return '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')
+}
 function hsl(hex) {
   const [r, g, b] = hex.match(/[0-9a-f]{2}/gi).map((v) => parseInt(v, 16) / 255)
   const max = Math.max(r, g, b),
@@ -41,7 +52,8 @@ export function colorPanel(
   { $, range, note, cmd, rule, reopen },
 ) {
   const doc = s.doc
-  const vals = hsl(s.color)
+  const hex = pickerHex(s.color)
+  const vals = hsl(hex)
   const set = (c) => {
     s.color = c
     colors()
@@ -51,9 +63,9 @@ export function colorPanel(
   }
   let body =
     '<div class="row"><input id="custom" aria-label="색상 선택" type="color" value="' +
-    esc(s.color) +
+    hex +
     '"><input id="hex" aria-label="HEX" maxlength="7" value="' +
-    esc(s.color) +
+    hex +
     '">' +
     btn('pick', 'Pipette', '스포이트') +
     '</div>'

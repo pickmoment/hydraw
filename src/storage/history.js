@@ -1,4 +1,6 @@
-// Store changed geometry once. Frames keep only layer settings and references.
+import { frameRecord, itemRecord, sameItem } from './records.js'
+
+// Store each changed item once. Frames keep document and layer settings and references.
 const clone = structuredClone
 export class History {
   constructor(doc, stored) {
@@ -12,34 +14,26 @@ export class History {
   rebuild() {
     this.last.clear()
     for (const l of this.frames[this.index]?.layers || [])
-      for (const r of l.items) {
-        const i = this.items.get(r)
-        this.last.set(i.id, { r, val: JSON.stringify(i) })
-      }
+      for (const r of l.items) this.last.set(this.items.get(r).id, r)
   }
   add(doc) {
-    const frame = {
-      ...doc,
-      layers: doc.layers.map((l) => ({
-        ...l,
-        items: l.items.map((i) => {
-          const prev = this.last.get(i.id),
-            val = JSON.stringify(i)
-          if (prev?.val === val) return prev.r
-          const r = crypto.randomUUID()
-          this.items.set(r, clone(i))
-          this.last.set(i.id, { r, val })
-          return r
-        }),
-      })),
-    }
+    const next = new Map(),
+      changed = new Map()
+    const frame = frameRecord(doc, (item) => {
+      const prev = this.last.get(item.id)
+      const r = prev && sameItem(item, this.items.get(prev)) ? prev : crypto.randomUUID()
+      if (r !== prev) changed.set(r, itemRecord(item))
+      next.set(item.id, r)
+      return r
+    })
     const current = this.frames[this.index]
     if (current && JSON.stringify(frame) === JSON.stringify(current)) return false
-    const cut = this.frames.splice(++this.index, Infinity, clone(frame))
+    const cut = this.frames.splice(++this.index, Infinity, frame)
+    for (const [r, item] of changed) this.items.set(r, item)
+    this.last = next
     if (cut.length) {
       const used = new Set(this.frames.flatMap((f) => f.layers.flatMap((l) => l.items)))
       for (const r of this.items.keys()) if (!used.has(r)) this.items.delete(r)
-      this.rebuild()
     }
     return true
   }

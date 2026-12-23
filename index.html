@@ -6,20 +6,54 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#f3f5f8" />
+    <meta name="theme-color" content="#ffffff" />
     <title>Hydraw · 드로잉 스튜디오</title>
     <link rel="icon" href="/src/ui/mark.svg" />
   </head>
   <body>
     <header id="top"></header>
     <main id="stage">
-      <div id="paper"><canvas id="art" aria-label="그림 캔버스"></canvas><svg id="overlay"></svg></div>
-      <div id="colors" class="float"></div>
-      <nav id="side" class="float"></nav>
+      <div id="paper">
+        <canvas id="art" aria-label="그림 캔버스"></canvas>
+        <svg id="overlay"></svg>
+        <svg id="blob-preview" aria-hidden="true" hidden>
+          <defs>
+            <g id="blob-stamp">
+              <path fill="none" stroke="white" stroke-width="3" vector-effect="non-scaling-stroke" />
+              <path fill-opacity=".3" stroke-width="1.4" vector-effect="non-scaling-stroke" />
+            </g>
+          </defs>
+          <g id="blob-positions"></g>
+        </svg>
+      </div>
+      <div id="rail">
+        <nav id="dock" aria-label="그리기 도구"></nav>
+        <nav id="side" aria-label="그림 설정"></nav>
+        <div id="utility"></div>
+      </div>
       <div id="zoom" class="float"></div>
-      <div id="utility"></div>
-      <nav id="dock" class="float"></nav>
-      <aside id="panel" class="float" hidden></aside>
+      <nav id="curve-actions" class="float" aria-label="베지어 그리기" hidden>
+        <button data-action="curveCancel">취소</button>
+        <button data-action="curveUndo">마지막 점 삭제</button>
+        <button data-action="curveFinish" class="primary">곡선 완료</button>
+      </nav>
+      <nav id="selection" class="float" aria-label="선택 작업" hidden>
+        <span></span>
+        <button data-action="group" title="그룹화 (Ctrl+G)">그룹화</button>
+        <button data-action="ungroup" title="그룹 해제 (Ctrl+Shift+G)">그룹 해제</button>
+        <button data-action="duplicate">복제</button>
+        <button data-action="delete" class="danger">삭제</button>
+      </nav>
+      <aside id="inspector" aria-label="속성">
+        <section id="quick"></section>
+        <section id="palette">
+          <div id="picker"></div>
+          <div id="colors"></div>
+        </section>
+        <section id="layerList"></section>
+        <section id="panel" hidden></section>
+      </aside>
+      <button id="node-delete" data-action="delete" class="float danger" hidden>노드 삭제</button>
       <div id="toast" role="status"></div>
       <div id="cursor"></div>
     </main>

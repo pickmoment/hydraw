@@ -1,19 +1,7 @@
-import { drawItem, render } from '../scene/index.js'
+import { render } from '../scene/index.js'
+import { drawView } from '../scene/canvas.js'
 
-function unchanged(a, b) {
-  if (a === b) return true
-  return (
-    b &&
-    a.id === b.id &&
-    a.d === b.d &&
-    a.erase === b.erase &&
-    a.fill === b.fill &&
-    a.stroke === b.stroke &&
-    a.width === b.width &&
-    a.rule === b.rule &&
-    (a.m === b.m || (a.m && b.m && a.m.every((value, index) => value === b.m[index])))
-  )
-}
+import { evaluate } from '../scene/object.js'
 
 function evenPixels(px) {
   return Math.max(2, Math.round(px / 2) * 2)
@@ -78,11 +66,12 @@ export function painter(canvas, final, longestEdge) {
         current = { backing, ctx: layerCtx, items: [] }
         surfaces.set(layer.id, current)
       }
-      const append = current.items.every((item, index) => unchanged(item, layer.items[index]))
+      const views = layer.items.map(evaluate)
+      const append = current.items.every((view, index) => view === views[index])
       const start = append ? current.items.length : 0
       if (!append) current.ctx.clearRect(0, 0, sourceWidth, sourceHeight)
-      for (let i = start; i < layer.items.length; i++) drawItem(current.ctx, layer.items[i])
-      current.items = layer.items
+      for (let i = start; i < views.length; i++) drawView(current.ctx, views[i])
+      current.items = views
       ctx.save()
       ctx.globalAlpha = layer.opacity
       ctx.globalCompositeOperation = layer.blend === 'normal' ? 'source-over' : layer.blend

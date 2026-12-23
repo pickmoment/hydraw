@@ -54,10 +54,10 @@ export function fillSettings({ state, activeLayer, commit }, controls) {
     </div>`
   }
   const description = {
-    all: '보이는 레이어의 선과 블롭 윤곽을 경계로 사용해요. 블롭을 선으로 나누면 누른 쪽만 채워져요.',
-    current: '색을 넣을 레이어의 선과 블롭 윤곽만 사용해요.',
-    ink: `‘${esc(sources[0]?.name)}’의 선과 블롭 윤곽만 사용해요.`,
-    custom: `선택한 레이어 ${sources.length}개의 선과 블롭 윤곽을 경계로 사용해요.`,
+    all: '보이는 경계 안에서 누른 부분만 칠해요. 전체 색을 바꾸려면 선택 도구를 사용하세요.',
+    current: '현재 레이어에 보이는 경계 안에서만 칠해요.',
+    ink: `‘${esc(sources[0]?.name)}’의 선과 도형 경계를 따라 새 면을 만들어요.`,
+    custom: `선택한 레이어 ${sources.length}개의 선과 도형 경계를 따라 새 면을 만들어요.`,
   }
   body += `<div class="ref-destination">${icon('Layers', 16)}채색 대상<span>${esc(destination.name)}</span></div>`
   const blocked = destination.locked || !destination.visible

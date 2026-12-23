@@ -171,22 +171,21 @@ test('gap tolerance seals odd and even openings without spilling', () => {
   }
 })
 
-test('editing supports mixed open and closed paths, curves and compact controls', () => {
+test('editing exposes original anchors of mixed open and closed paths without resampling', () => {
   const d =
     blobPath([
       { x: 0, y: 0, r: 100 },
       { x: 210, y: 0, r: 100 },
     ]) + 'M400 0q20 50 100 0'
   const before = parse(d),
-    full = editablePath(d, true),
-    simple = editablePath(d)
+    full = editablePath(d)
   assert.deepEqual(
     full.map((c) => c.closed),
     [true, false],
   )
   assert.ok(full[0].nodes.length > 8)
-  assert.ok(simple.every((c) => c.nodes.length >= 4 && c.nodes.length <= 8))
+  assert.equal(full[0].nodes.length, before.children[0].segments.length)
+  assert.equal(full[1].nodes.length, 2)
   close(parse(nodesPath(full)).area, before.area, 1)
-  close(parse(nodesPath(simple)).area, before.area, Math.abs(before.area) * 0.05)
   assert.equal(paper.project.activeLayer.children.length, 0)
 })

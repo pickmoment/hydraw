@@ -1,31 +1,54 @@
-import paper from 'paper'
 import { local } from './model.js'
-import { bitmap, path, colored } from './canvas.js'
+import { bitmap, path } from './canvas.js'
+import { evaluate } from './object.js'
+import { geometry } from './geometry.js'
+import { layerEditable, layerVisible } from './hierarchy.js'
 
-// Path queries use coordinates directly and never read the backing pixels.
+export const bounds = (item) => geometry(item).bounds
+
+// Hit testing walks the same local paints as the renderer, topmost first.
+// The exact paint index allows fill to reuse the hit without guessing its channel.
 let scratch
-export function hit(doc, p, only, includeLocked = false, margin = 4) {
-  scratch ??= bitmap(1, { width: 1, height: 1 }).getContext('2d')
+function pick(i, q, margin, textBox) {
+  const view = evaluate(i)
+  const { x, y } = q
+  const inside = (shape) => scratch.isPointInPath(path(shape.d), x, y, shape.rule)
+  if (view.geometry.cuts.some((d) => scratch.isPointInPath(path(d), x, y, 'evenodd'))) return
+  for (let n = view.paints.length - 1; n >= 0; n--) {
+    const paint = view.paints[n]
+    if (paint.clip && !inside(paint.clip)) continue
+    if (paint.stroke) {
+      scratch.lineWidth = paint.width + 2 * margin
+      if (!scratch.isPointInStroke(path(paint.d), x, y)) continue
+    } else if (!inside(paint)) continue
+    return { view, paint, n, q }
+  }
+  if (
+    textBox &&
+    i.text &&
+    !view.geometry.cuts.length &&
+    x >= 0 &&
+    y >= 0 &&
+    x <= i.text.width &&
+    y <= i.text.height
+  )
+    return { view, q }
+}
+
+export function hit(doc, p, only, includeLocked = false, margin = 4, textBox = false) {
+  if (!scratch) {
+    scratch = bitmap(1, { width: 1, height: 1 }).getContext('2d')
+    scratch.lineJoin = scratch.lineCap = 'round'
+  }
   for (let index = doc.layers.length - 1; index >= 0; index--) {
     const l = doc.layers[index]
-    if (!l.visible || (!includeLocked && l.locked) || l.opacity === 0 || (only && only !== l.id))
-      continue
+    if (only && only !== l.id) continue
+    if (!(includeLocked ? layerVisible(l) : layerEditable(l))) continue
     if (l.clip && (!index || !hit(doc, p, doc.layers[index - 1].id, true, 0))) continue
-    for (const i of [...l.items].reverse()) {
-      const q = local(i, p),
-        shape = path(i.d)
-      if (i.erase && scratch.isPointInPath(shape, q.x, q.y)) break
-      scratch.lineWidth = (i.width || 0) + 2 * margin
-      if (
-        (colored(i.fill) && scratch.isPointInPath(shape, q.x, q.y, i.rule || 'nonzero')) ||
-        (colored(i.stroke) && scratch.isPointInStroke(shape, q.x, q.y))
-      )
-        return { l, i }
+    for (let k = l.items.length - 1; k >= 0; k--) {
+      const i = l.items[k]
+      const target = pick(i, local(i, p), margin, textBox)
+      if (target) return { l, i, ...target }
     }
   }
-}
-export function bounds(i) {
-  const p = new paper.CompoundPath({ pathData: i.d, insert: false })
-  const { x, y, width, height } = p.bounds
-  return { x, y, w: Math.max(width, 1), h: Math.max(height, 1) }
 }

@@ -15,7 +15,16 @@ export function createPainter(state, art) {
         Math.sqrt(4500000 / (width * height)),
         Math.max(1, Math.ceil(state.view.s * devicePixelRatio * 2) / 2),
       )
-      render(state.doc, art, { s, keep: true, fast: latestFast })
+      const doc = state.editingTextId
+        ? {
+            ...state.doc,
+            layers: state.doc.layers.map((l) => ({
+              ...l,
+              items: l.items.filter((i) => i.id !== state.editingTextId),
+            })),
+          }
+        : state.doc
+      render(doc, art, { s, keep: true, fast: latestFast, eraser: state.eraserPreview })
       clearTimeout(slow)
       if (latestFast) slow = setTimeout(() => paint(), 180)
     })

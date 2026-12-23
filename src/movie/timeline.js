@@ -1,4 +1,6 @@
 import { strokePath } from '../geometry/index.js'
+import { penLine, penOutline } from '../geometry/pen.js'
+import paper from 'paper'
 
 function reveal(doc, count) {
   return {
@@ -16,7 +18,9 @@ function findNewStroke(before, after) {
   const existing = new Set(before.layers.flatMap((layer) => layer.items.map((item) => item.id)))
   for (const [layerIndex, layer] of after.layers.entries()) {
     if (!layer.visible || !layer.opacity) continue
-    const index = layer.items.findIndex((item) => item.points?.length > 1 && !existing.has(item.id))
+    const index = layer.items.findIndex(
+      (item) => (item.points?.length > 1 || item.spine) && !existing.has(item.id),
+    )
     if (index >= 0) return { layerIndex, index, item: layer.items[index] }
   }
   return null
@@ -24,14 +28,14 @@ function findNewStroke(before, after) {
 
 function drawStrokeTo(doc, stroke, fraction) {
   const { layerIndex, index, item } = stroke
-  const position = fraction * (item.points.length - 1)
+  const position = fraction * ((item.points?.length ?? 1) - 1)
   const integer = Math.floor(position)
-  const part = item.points.slice(0, integer + 1)
-  const next = item.points[integer + 1]
+  const part = item.points?.slice(0, integer + 1)
+  const next = item.points?.[integer + 1]
   if (next && position > integer) {
     const start = part.at(-1)
     const end = { ...start }
-    for (const key of ['x', 'y', 'p', 'tiltX', 'tiltY']) {
+    for (const key of ['x', 'y', 'p', 'tiltX', 'tiltY', 't']) {
       if (Number.isFinite(next[key]) && Number.isFinite(start[key])) {
         end[key] += (next[key] - start[key]) * (position - integer)
       }
@@ -40,10 +44,18 @@ function drawStrokeTo(doc, stroke, fraction) {
   }
   const layers = doc.layers.slice()
   const items = layers[layerIndex].items.slice()
-  items[index] = {
-    ...item,
-    d: strokePath(part, item.size, item.smoothing, item.tip),
-  }
+  const interim = { ...item, points: part }
+  if (item.spine) {
+    if (item.penMode === 'free' || item.penMode === 'line') interim.spine = penLine(part, item.smoothing)
+    else {
+      const path = new paper.Path({ pathData: item.spine, insert: false })
+      if (path.closed) path.splitAt(0)
+      path.splitAt(path.length * Math.max(0.0001, fraction))
+      interim.spine = path.pathData
+    }
+    interim.d = penOutline(interim)
+  } else interim.d = strokePath(part, item.size, item.smoothing, item.tip)
+  items[index] = interim
   layers[layerIndex] = { ...layers[layerIndex], items }
   return { ...doc, layers }
 }
