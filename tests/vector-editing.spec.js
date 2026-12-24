@@ -74,8 +74,11 @@ test('gradient controls, canvas, project reopen and SVG re-import retain both co
   const buffer = await readFile(await svg.path())
   expect(buffer.toString()).toContain('<radialGradient')
   await blankDrawing(page)
+  const imported = page.locator('#quick-layers').getByText('가져온 SVG', { exact: true })
+  await expect(imported).toHaveCount(0)
   await page.locator('#file').setInputFiles({ name: 'gradient.svg', mimeType: 'image/svg+xml', buffer })
-  await expect(page.locator('#toast')).toContainText('가져왔어요')
-  expect((await save(page)).at(-1)).toMatchObject({ fill: item.fill, gradient: item.gradient })
+  // The toast may still describe the first import. Wait for this document's layer.
+  await expect(imported).toBeVisible()
   await expect.poll(pixels).toEqual([-1, 1, -1])
+  expect((await save(page)).at(-1)).toMatchObject({ fill: item.fill, gradient: item.gradient })
 })

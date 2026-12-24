@@ -158,7 +158,7 @@ export function createToolbar({ state, session, tools, activeLayer }) {
     const expanded = document.body.classList.contains('canvas-view')
     fullscreen.setAttribute('aria-pressed', String(expanded))
     fullscreen.title = expanded ? '상단바 다시 표시' : '전체 보기 · 상단바 숨기기'
-    fullscreen.innerHTML = icon(expanded ? 'Minimize' : 'Maximize', 17)
+    fullscreen.innerHTML = icon(expanded ? 'Minimize2' : 'Maximize2', 17)
   }
   $('#zoom').innerHTML =
     '<button class="doc-size" data-action="resize:header" title="그림 크기 변경"></button><div class="sep"></div><button id="tool-summary" data-action="panel:tool"></button><div class="grow"></div><div id="footer-side"></div><div class="sep"></div>' +
@@ -170,6 +170,6 @@ export function createToolbar({ state, session, tools, activeLayer }) {
     '<div class="sep"></div>' +
     btn('fit', 'Scan', '화면에 맞춤 (0)', 'fit', 17) +
     btn('fitSelection', 'ScanSearch', '선택 영역 맞춤 (2)', '', 17) +
-    btn('canvasView', 'Maximize', '전체 보기', '', 17)
+    btn('canvasView', 'Maximize2', '전체 보기', '', 17)
   return { top, colors, dock, rails, status, rememberColor, summary }
 }

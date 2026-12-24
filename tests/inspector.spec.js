@@ -197,6 +197,8 @@ test('pressing the active tool opens details without changing the drawing area',
     await page.setViewportSize({ width, height })
     await page.keyboard.press('p')
     const art = page.locator('#art')
+    // The CSS breakpoint can change before the resize handler refits the artwork.
+    await expect(art).toBeInViewport({ ratio: 1 })
     const before = await art.boundingBox()
     const dock = page.locator('#workspace-controls')
     const settings = page.locator('#dock .tool.active')
@@ -270,6 +272,7 @@ test('compact portrait and landscape keep settings reachable without covering to
   ]) {
     await page.setViewportSize({ width, height })
     const dock = page.locator('#dock')
+    await expect(page.locator('#paper')).toBeInViewport({ ratio: 1 })
     const colors = await page.locator('#colors').boundingBox()
     const paper = await page.locator('#paper').boundingBox()
     const toolbar = await dock.boundingBox()
