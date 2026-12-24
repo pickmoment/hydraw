@@ -1,11 +1,19 @@
 import paper from 'paper'
 import { id, values, layer } from '../scene/model.js'
 import { evaluate } from '../scene/object.js'
+import { pickerHex } from '../scene/gradient.js'
 import { cutMask } from '../scene/cut-mask.js'
 import { escape } from '../shared/escape.js'
 import { grainPattern } from '../scene/pencil.js'
 import { lineStyle } from '../geometry/pen.js'
 import { getPenStyle, variableWidth } from '../geometry/pen-style.js'
+
+function svgGradient(key, start, { type, end, line }) {
+  const [x, y, a, b] = line
+  const coordinates =
+    type === 'radial' ? `cx="${x}" cy="${y}" r="${a}"` : `x1="${x}" y1="${y}" x2="${a}" y2="${b}"`
+  return `<${type}Gradient id="${key}" gradientUnits="userSpaceOnUse" ${coordinates}><stop offset="0" stop-color="${start}"/><stop offset="1" stop-color="${escape(end)}"/></${type}Gradient>`
+}
 
 export function exportSVG(doc) {
   const size = `width="${doc.width}" height="${doc.height}"`
@@ -23,14 +31,20 @@ export function exportSVG(doc) {
         const { geometry, paints, transform: m, opacity, texture } = evaluate(i)
         const pen = i.spine ? getPenStyle(i) : null
         const transform = m ? ' transform="matrix(' + m.map(Number).join(' ') + ')"' : ''
-        let body = ''
-        for (const p of paints) {
+        let body = i.raster
+          ? `<image width="${i.rasterWidth}" height="${i.rasterHeight}" href="${escape(i.raster)}"/>`
+          : ''
+        for (const p of i.raster ? [] : paints) {
           const color = escape(p.color)
           let style = p.stroke
             ? `fill="none" stroke="${color}" stroke-width="${+p.width}"`
             : `fill="${color}" fill-rule="${p.rule}"`
           let d = p.d
-          if (
+          if (p.gradient) {
+            const key = 'gradient' + ++n
+            defs += svgGradient(key, color, p.gradient)
+            style = `fill="url(#${key})" fill-rule="${p.rule}"`
+          } else if (
             pen?.aspect === 1 &&
             !variableWidth(pen) &&
             !texture &&
@@ -73,6 +87,30 @@ export function exportSVG(doc) {
     .join('')
   return `<svg xmlns="http://www.w3.org/2000/svg" ${size} viewBox="0 0 ${doc.width} ${doc.height}" stroke-linecap="round" stroke-linejoin="round"><defs>${defs}</defs><rect ${size} fill="${escape(doc.bg)}"/>${groups}</svg>`
 }
+// Read only local two-stop references. Hydraw fits the gradient to each
+// shape, so a linear gradient retains its direction through later edits.
+function readGradient(root, fill) {
+  const ref = /^url\(["']?#([^)"']+)["']?\)$/.exec(fill)
+  if (!ref) return
+  const gradient = root.ownerDocument.getElementById(ref[1])
+  if (!['linearGradient', 'radialGradient'].includes(gradient?.localName)) return
+  const stops = [...gradient.children].filter((node) => node.localName === 'stop')
+  if (stops.length !== 2) return
+  const colors = stops.map((node) => node.style.stopColor || node.getAttribute('stop-color') || 'black')
+  if (!colors.every((color) => CSS.supports('color', color))) return
+  const type = gradient.localName === 'radialGradient' ? 'radial' : 'linear'
+  const coordinate = (key, fallback = 0) => {
+    const value = gradient.getAttribute(key)
+    if (!value) return fallback
+    return parseFloat(value) / (value.endsWith('%') ? 100 : 1)
+  }
+  const dx = coordinate('x2', 1) - coordinate('x1')
+  const dy = coordinate('y2') - coordinate('y1')
+  const angle = type === 'radial' ? 0 : ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360
+  if (!Number.isFinite(angle)) return
+  return { fill: pickerHex(colors[0]), gradient: { type, angle, end: pickerHex(colors[1]) } }
+}
+
 // Parse geometry in an isolated SVG document. No external resources are mounted.
 export function readSVG(text, doc) {
   const root = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement
@@ -125,6 +163,7 @@ export function readSVG(text, doc) {
       id: id(),
       d,
       fill: paint(attrs.fill),
+      ...readGradient(root, attrs.fill),
       stroke: paint(attrs.stroke),
       width: parseFloat(attrs['stroke-width']) || 1,
       rule: attrs['fill-rule'] === 'evenodd' ? 'evenodd' : 'nonzero',

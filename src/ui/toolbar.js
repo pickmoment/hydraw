@@ -2,36 +2,80 @@ import { icon, toolArt } from './icons.js'
 import { $, btn } from './dom.js'
 import { escape as esc } from '../shared/escape.js'
 import { sound } from '../audio/sound.js'
+import { penPresets } from '../geometry/pen-style.js'
+import { pickerHex } from '../scene/gradient.js'
 import mark from './mark.svg?inline'
 
 export function createToolbar({ state, session, tools, activeLayer }) {
   const on = (p) => (state.panel === p ? 'active' : '')
+  const saveAlert = document.createElement('div')
+  saveAlert.id = 'save-alert'
+  saveAlert.className = 'float'
+  saveAlert.setAttribute('role', 'status')
+  saveAlert.hidden = true
+  saveAlert.innerHTML = `<button data-action="saveRecovery" aria-label="자동 저장 복구">${icon('CloudOff', 17)}<span></span></button>`
+  $('#stage').append(saveAlert)
   function top() {
     $('#top').innerHTML =
       `<button class="logo" data-action="gallery" aria-label="새 그림 · 밑그림" title="새 그림 · 밑그림"><img alt="" src="${mark}">Hydraw</button>
- <button class="new-art" data-action="gallery:header">${icon('FilePlus2', 16)}새 그림</button>
- <button class="drawing-library" data-action="drawingList" aria-label="그림 목록" title="그림 목록">${icon('Images', 17)}<span class="label">그림 목록</span></button><div class="sep"></div>
- <button class="title ${on('file')}" data-action="panel:file" title="그림 메뉴"><span>${esc(state.doc.name)}</span>${icon('ChevronDown', 15)}</button>
- <button class="doc-size" data-action="resize:header" title="그림 크기 변경">${state.doc.width} × ${state.doc.height} px</button><span id="status"></span>
- <div class="grow"></div><div class="history">${btn('undo', 'Undo2', '실행 취소 (Ctrl+Z)', '', 18)}${btn('redo', 'Redo2', '다시 실행 (Ctrl+Shift+Z)', '', 18)}</div>
  <div class="sep"></div>
+ <button class="title ${on('file')}" data-action="panel:file" title="그림 메뉴"><span>${esc(state.doc.name)}</span>${icon('ChevronDown', 15)}</button>
+ <span id="status"></span>
+ <div class="grow"></div>
+ ${btn('gallery:header', 'FilePlus2', '새 그림', 'new-art', 18)}
+ ${btn('drawingList', 'Images', '그림 목록', 'drawing-library', 18)}
+ <div class="sep"></div><div class="history">${btn('undo', 'Undo2', '실행 취소 (Ctrl+Z)', '', 18)}${btn('redo', 'Redo2', '다시 실행 (Ctrl+Shift+Z)', '', 18)}</div>
+ <div class="sep"></div>
+ ${btn('focusMode', 'Focus', '집중 모드 (Tab)', 'focus-toggle', 18)}
  <button class="play" data-action="movie" title="타임랩스 재생" aria-label="과정 보기">${icon('Play', 16)}<span class="label">과정 보기</span></button>
  <button class="primary" data-action="panel:export" title="내보내기" aria-label="내보내기">${icon('Download', 17)}<span class="label">내보내기</span></button>`
+    $('.doc-size').textContent =
+      `${state.doc.width.toLocaleString('en-US')} × ${state.doc.height.toLocaleString('en-US')} px`
     status()
   }
   function status() {
-    const { saved, drawings } = session
-    $('#status').innerHTML = icon(saved, 17)
-    $('#status').title =
-      saved === 'CloudCheck'
-        ? '이 브라우저에 자동 저장됨'
+    const { saved, drawings, recovery } = session
+    const failed = saved === 'CloudOff'
+    const warning = failed || !!recovery
+    const label = failed
+      ? '자동 저장 실패'
+      : warning
+        ? '자동 저장 복구'
         : saved === 'Loader'
           ? '저장 중'
-          : '자동 저장 실패'
+          : '이 브라우저에 자동 저장됨'
+    const headerStatus = $('#status')
+    headerStatus.innerHTML = warning
+      ? btn('saveRecovery', 'CloudOff', label, '', 17)
+      : icon(saved, 16) + '<span>' + (saved === 'Loader' ? '저장 중' : '저장됨') + '</span>'
+    headerStatus.title = label
+    saveAlert.hidden = !warning
+    const alertLabel = saveAlert.querySelector('span')
+    if (alertLabel.textContent !== label) alertLabel.textContent = label
     $('[data-action=undo]').disabled = !drawings.canStep(-1)
     $('[data-action=redo]').disabled = !drawings.canStep(1)
   }
+  const recents = []
+  function rememberColor(c) {
+    const hex = pickerHex(c).toUpperCase()
+    const index = recents.indexOf(hex)
+    if (index >= 0) recents.splice(index, 1)
+    recents.unshift(hex)
+    recents.length = Math.min(recents.length, 6)
+  }
   function colors() {
+    const hex = pickerHex(state.color).toUpperCase()
+    $('.color-heading button').textContent = hex
+    const recent = recents.filter((c) => c !== hex)
+    $('#recent-colors').innerHTML = recent.length
+      ? '<small>최근</small>' +
+        recent
+          .map(
+            (c) =>
+              `<button class="swatch" style="--c:${c}" data-action="color:${c}" title="최근 색상 ${c}" aria-label="최근 색상 ${c}"></button>`,
+          )
+          .join('')
+      : ''
     const all = [...state.doc.palette].reverse()
     const current = state.color.toLowerCase()
     const custom = !all.some((c) => c.toLowerCase() === current)
@@ -50,7 +94,23 @@ export function createToolbar({ state, session, tools, activeLayer }) {
     palette.querySelector('.swatches').scrollLeft = scroll
     if (custom) palette.querySelector('.rainbow').style.setProperty('--c', state.color)
   }
+  function summary() {
+    const t = state.tool
+    const size = { pen: state.pen.size, eraser: state.eraser, blob: state.blob, text: state.text.size }[
+      t
+    ]
+    const label = t === 'pen' ? penPresets[state.pen.tip]?.label : tools[t]
+    const value = `${label ?? tools[t]}${size ? '  ' + Math.round(size) + ' px' : ''}`
+    for (const button of document.querySelectorAll('#quick-tool, #tool-summary')) {
+      if (!button.childElementCount)
+        button.innerHTML = icon('SlidersHorizontal', 15) + '<span></span>' + icon('ChevronDown', 13)
+      if (button.children[1].textContent !== value) button.children[1].textContent = value
+      button.title = tools[t] + ' 설정'
+      button.setAttribute('aria-expanded', String(state.panel === 'tool'))
+    }
+  }
   function dock() {
+    summary()
     const t = state.tool
     const bar = $('#dock')
     const focused = bar.contains(document.activeElement) ? document.activeElement.dataset.action : ''
@@ -58,7 +118,10 @@ export function createToolbar({ state, session, tools, activeLayer }) {
       .map((k) => {
         const active = k === t
         const settings = active ? ` aria-controls="panel" aria-expanded="${state.panel === 'tool'}"` : ''
-        return `<button class="tool ${active ? 'active' : ''}" aria-pressed="${active}"${settings} data-action="tool:${k}" title="${tools[k]} (${state.keys[k]}) · 한 번 더 눌러 설정">${toolArt(k)}<span>${tools[k]}</span></button>`
+        const hint = active
+          ? `<i class="tool-settings-hint" aria-hidden="true">${icon('ChevronDown', 11)}</i>`
+          : ''
+        return `<button class="tool ${active ? 'active' : ''}" aria-pressed="${active}"${settings} data-action="tool:${k}" title="${tools[k]} (${state.keys[k]}) · 한 번 더 눌러 설정">${toolArt(k)}<span>${tools[k]}</span>${hint}</button>`
       })
       .join('')
     if (focused) bar.querySelector(`[data-action="${focused}"]`)?.focus({ preventScroll: true })
@@ -98,6 +161,7 @@ export function createToolbar({ state, session, tools, activeLayer }) {
     fullscreen.innerHTML = icon(expanded ? 'Minimize' : 'Maximize', 17)
   }
   $('#zoom').innerHTML =
+    '<button class="doc-size" data-action="resize:header" title="그림 크기 변경"></button><div class="sep"></div><button id="tool-summary" data-action="panel:tool"></button><div class="grow"></div><div id="footer-side"></div><div class="sep"></div>' +
     btn('hand', 'Hand', '화면 이동 (Space)', 'hand', 17) +
     '<div class="sep"></div>' +
     btn('minus', 'Minus', '축소', '', 16) +
@@ -107,5 +171,5 @@ export function createToolbar({ state, session, tools, activeLayer }) {
     btn('fit', 'Scan', '화면에 맞춤 (0)', 'fit', 17) +
     btn('fitSelection', 'ScanSearch', '선택 영역 맞춤 (2)', '', 17) +
     btn('canvasView', 'Maximize', '전체 보기', '', 17)
-  return { top, colors, dock, rails, status }
+  return { top, colors, dock, rails, status, rememberColor, summary }
 }

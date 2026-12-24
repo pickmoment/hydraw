@@ -5,6 +5,7 @@ import { deletionLimit, isNodeMode, nodeEdit } from '../scene/node-edit.js'
 import { mid, dist } from './coordinates.js'
 import { ballAxes, ballPath } from './balls.js'
 import { curveGuide } from './bezier.js'
+import { transformOverlay } from './smart-guides.js'
 import { frame, selectedItems, oneGroup, corners as itemCorners } from '../scene/selection.js'
 export function createGuides({ state: s, guide, art, selected }) {
   const view = s.view
@@ -92,6 +93,8 @@ export function createGuides({ state: s, guide, art, selected }) {
         html += line(top, rot)
         corners.forEach((p, k) => handle(p, 'scale', { base: corners[(k + 2) % 4] }))
         handle(rot, 'rotate', { base: c }, 5, '#5362ee')
+        if (s.smartGuides !== false && s.transformGuide)
+          html += transformOverlay(corners, s.transformGuide, px, s.doc)
       } else if (s.mode === 'balls') {
         if (s.ball && i.balls.includes(s.ball)) {
           const color = s.ball.subtract ? '#c52e4a' : '#4149e2'

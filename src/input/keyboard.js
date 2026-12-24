@@ -25,6 +25,18 @@ export function bindKeyboard({
       return
     }
     if (e.target.matches('input,select,textarea')) return
+    if (
+      e.key === 'Tab' &&
+      !e.shiftKey &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      (e.target.id === 'art' || document.body.classList.contains('focus-mode'))
+    ) {
+      e.preventDefault()
+      if (!e.repeat) action('focusMode')
+      return
+    }
     if (s.curve && !s.picking && ['Enter', 'Escape', 'Backspace', 'Delete'].includes(e.key)) {
       e.preventDefault()
       action(e.key === 'Enter' ? 'curveFinish' : e.key === 'Escape' ? 'curveCancel' : 'undo')
@@ -35,6 +47,8 @@ export function bindKeyboard({
       const act = {
         z: e.shiftKey ? 'redo' : 'undo',
         y: 'redo',
+        c: s.tool === 'transform' && s.ids.size ? 'copy' : null,
+        v: s.clipboard ? 'paste' : null,
         d: 'duplicate',
         s: 'save',
         o: 'load',
@@ -74,9 +88,15 @@ export function bindKeyboard({
     if (k === '0') action('fit')
     if (k === '2' || e.code === 'Digit2') action('fitSelection')
     if (k === 'i') action('pick')
-    if (k === 'delete' || k === 'backspace') action('delete')
+    if (s.tool === 'transform' && (k === 'delete' || k === 'backspace')) {
+      e.preventDefault()
+      action('delete')
+    }
     const t = Object.keys(s.keys).find((t) => s.keys[t] === k.toUpperCase())
-    if (t) tool(t)
+    if (t) {
+      tool(t)
+      document.querySelector('#art').focus({ preventScroll: true })
+    }
   })
   window.addEventListener('keyup', (e) => {
     if (e.key === ' ' && !text.active) {

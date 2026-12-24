@@ -189,8 +189,7 @@ test('a marker combines shared nib, pressure, grain and dash settings through ed
     grain: 1,
   })
   expect(stroke.d.match(/M/g).length).toBeGreaterThan(1)
-  await toolOptions(page)
-  await page.locator('.pen-properties summary').click()
+  await expect(page.locator('.pen-properties')).toHaveJSProperty('open', true)
   await slider(page, '질감').press('Home')
   await slider(page, '질감').blur()
   expect(await save(page)).toEqual([stroke])

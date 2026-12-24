@@ -2,11 +2,21 @@ import { values, local, refresh } from '../scene/index.js'
 import { clamp, dist } from './coordinates.js'
 import { applyNodes, shiftNodes } from '../scene/node-edit.js'
 import { ballAxes } from './balls.js'
+import { guideTargets } from './smart-guides.js'
 
 export function transform(s, drag, p, e) {
   const { t, i, handle: h } = drag
   function apply(transform) {
     for (const [item, original] of drag.originals) item.m = values(transform.multiply(original))
+    if (s.smartGuides !== false && (t === 'move' || t === 'scale')) {
+      drag.targets ??= guideTargets(s.doc, drag.originals)
+      s.transformGuide = {
+        targets: drag.targets,
+        pointer: p,
+        roomRight: s.view?.right == null ? undefined : s.view.right - e.clientX,
+        screenY: e.clientY,
+      }
+    }
   }
   const dx = p.x - drag.p.x,
     dy = p.y - drag.p.y

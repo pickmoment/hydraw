@@ -2,7 +2,7 @@ import { icon } from '../icons.js'
 import { createControls } from './controls.js'
 import { filePanel, exportPanel, soundPanel } from './file.js'
 import { toolPanel, symmetryPanel } from './tools.js'
-import { layersPanel, drawLayerPreviews } from './layers.js'
+import { layersPanel, bindLayersPanel } from './layers.js'
 import { stylePanel, drawStylePreviews } from './style.js'
 import { colorPanel, bindColorInputs } from './color.js'
 import { bindTextPanel } from './text.js'
@@ -13,7 +13,7 @@ const panels = {
   sound: { title: '소리', render: soundPanel },
   tool: { title: '도구 설정', render: toolPanel, mount: bindTextPanel },
   sym: { title: '대칭', render: symmetryPanel, position: 'right' },
-  layers: { title: '레이어', render: layersPanel, mount: drawLayerPreviews, position: 'right' },
+  layers: { title: '레이어', render: layersPanel, mount: bindLayersPanel, position: 'right' },
   style: { title: '스타일', render: stylePanel, mount: drawStylePreviews, position: 'right' },
   color: { title: '색상', render: colorPanel, mount: bindColorInputs, position: 'left' },
 }
@@ -25,15 +25,7 @@ export function positionToolPanel(panel) {
   if (!tool) return
   const workspace = stage.getBoundingClientRect()
   const button = tool.getBoundingClientRect()
-  panel.style.setProperty('--tool-anchor-right', `${button.right - workspace.left}px`)
   panel.style.setProperty('--tool-anchor-center', `${button.left + button.width / 2 - workspace.left}px`)
-  const css = getComputedStyle(panel)
-  const topGap = parseFloat(css.getPropertyValue('--panel-top-gap'))
-  const bottomGap = parseFloat(css.getPropertyValue('--panel-bottom-gap'))
-  if (Number.isFinite(topGap) && Number.isFinite(bottomGap)) {
-    const top = Math.min(button.top - workspace.top, stage.clientHeight - bottomGap - panel.offsetHeight)
-    panel.style.setProperty('--tool-anchor-top', `${Math.max(topGap, top)}px`)
-  }
 }
 
 export function showPanels(context) {
@@ -46,11 +38,32 @@ export function showPanels(context) {
     key === 'tool' && (state.tool === 'text' || (state.tool === 'transform' && context.selected()?.text))
   const heading = isText ? '텍스트' : key === 'tool' ? tools[state.tool] : title
   const closeButton = controls.cmd(icon('X', 18), close, '', '닫기')
+  const settingsKey = key === 'tool' ? `${state.tool}:${isText}` : ''
+  const collapsed =
+    !panel.hidden &&
+    panel.dataset.settings === settingsKey &&
+    panel.classList.contains('settings-collapsed')
+  const toggle =
+    key === 'tool'
+      ? `<button class="settings-toggle" type="button" aria-controls="panel-body">${icon('ChevronDown', 17)}</button>`
+      : ''
   panel.hidden = false
+  panel.dataset.settings = settingsKey
   panel.dataset.pos = isText ? 'text' : (position ?? key)
   panel.classList.toggle('text-ready', isText && state.tool === 'text' && !context.input.text.active)
   panel.classList.toggle('popover', ['file', 'export', 'sound'].includes(key))
-  panel.innerHTML = `<div class="heading"><h2>${heading}</h2>${closeButton}</div><div class="stack">${body}</div>`
+  panel.innerHTML = `<div class="heading"><h2>${heading}</h2><div class="row panel-heading-actions">${toggle}${closeButton}</div></div><div class="stack" id="panel-body">${body}</div>`
+  function collapse(value) {
+    panel.classList.toggle('settings-collapsed', value)
+    const button = panel.querySelector('.settings-toggle')
+    if (!button) return
+    const label = value ? '도구 설정 펼치기' : '도구 설정 접기'
+    button.setAttribute('aria-expanded', String(!value))
+    button.setAttribute('aria-label', label)
+    button.title = label
+    button.onclick = () => collapse(!value)
+  }
+  collapse(collapsed)
   controls.bind()
   mount?.(context, controls)
   if (key === 'tool') positionToolPanel(panel)

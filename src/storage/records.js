@@ -33,8 +33,12 @@ const itemFields = [
   'blend',
   'roundness',
   'blobOutline',
+  'raster',
+  'rasterWidth',
+  'rasterHeight',
   'erase',
 ]
+const gradientFields = ['type', 'angle', 'end']
 const itemLists = ['contourFills', 'cuts', 'm', 'groups']
 const pointFields = ['x', 'y', 'p', 'tiltX', 'tiltY', 't']
 const ballFields = ['x', 'y', 'r', 'ry', 'angle', 'shape', 'subtract']
@@ -66,6 +70,7 @@ export function itemRecord(item) {
   }
   if (item.points) record.points = item.points.map((point) => fields(point, pointFields))
   if (item.penStyle) record.penStyle = fields(item.penStyle, penStyleFields)
+  if (item.gradient) record.gradient = fields(item.gradient, gradientFields)
   if (item.balls) record.balls = item.balls.map((ball) => fields(ball, ballFields))
   if (item.text) record.text = { ...fields(item.text, textFields), ends: item.text.ends.slice() }
   if (item.patches) record.patches = item.patches.map((patch) => fields(patch, patchFields))
@@ -82,6 +87,7 @@ export function sameItem(a, b) {
   return (
     sameFields(a, b, itemFields) &&
     sameFields(a.penStyle, b.penStyle, penStyleFields) &&
+    sameFields(a.gradient, b.gradient, gradientFields) &&
     itemLists.every((key) => sameList(a[key], b[key])) &&
     sameList(a.points, b.points, (x, y) => sameFields(x, y, pointFields)) &&
     sameList(a.balls, b.balls, (x, y) => sameFields(x, y, ballFields)) &&

@@ -1,18 +1,25 @@
 import { icon } from '../icons.js'
+import { escape as esc } from '../../shared/escape.js'
 
 // Each render gets fresh handler lists matching the newly generated data-* indices.
 export function createControls(panel, reopen) {
   const $ = (q) => panel.querySelector(q)
   const commands = [],
     inputs = []
-  function cmd(label, fn, cls = '', title = '', disabled = false) {
+  function cmd(label, fn, cls = '', title = '', disabled = false, pressed) {
     const index = commands.push(fn) - 1
-    return `<button class="${cls}" data-cmd="${index}" ${title ? 'title="' + title + '" aria-label="' + title + '"' : ''} ${disabled ? 'disabled' : ''}>${label}</button>`
+    const toggle = pressed === undefined ? '' : `aria-pressed="${pressed}"`
+    return `<button class="${cls}" data-cmd="${index}" ${toggle} ${title ? 'title="' + title + '" aria-label="' + title + '"' : ''} ${disabled ? 'disabled' : ''}>${label}</button>`
   }
   function range(name, value, fn, min = 0, max = 100, unit = '%', end = () => {}) {
-    value = Math.round(value)
-    const index = inputs.push({ fn, end, unit }) - 1
-    return `<label><span class="line"><h3>${name}</h3><output>${value}${unit}</output></span><input aria-label="${name}" data-range="${index}" type="range" value="${value}" min="${min}" max="${max}" style="--p:${((value - min) / (max - min)) * 100}%"></label>`
+    value = Math.max(min, Math.min(max, Math.round(value)))
+    const index = inputs.push({ fn, end, value }) - 1
+    const limits = `value="${value}" min="${min}" max="${max}"`
+    return `<div class="range-control">
+      <h3>${name}</h3>
+      <input type="range" aria-label="${name}" data-range="${index}" ${limits} style="--p:${((value - min) / (max - min)) * 100}%">
+      <label class="range-value"><input type="number" aria-label="${name} 값" data-number="${index}" ${limits}><span>${unit.trim()}</span></label>
+    </div>`
   }
   const segment = (options, value, fn) =>
     '<div class="segment">' +
@@ -41,29 +48,65 @@ export function createControls(panel, reopen) {
       .map(([k, v]) => `<option value="${k}" ${value === k ? 'selected' : ''}>${v}</option>`)
       .join('')}</select>`
   }
-  const checkbox = (checked, fn, disabled = false) => {
+  const checkbox = (checked, fn, disabled = false, label = '') => {
     const index = inputs.push({ fn }) - 1
-    return `<input type="checkbox" data-check="${index}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}>`
+    return `<input type="checkbox" data-check="${index}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}${label ? ` aria-label="${esc(label)}"` : ''}>`
   }
   const advanced = (key, html) =>
     `<details class="advanced-settings ${key}"${$('.' + key)?.open ? ' open' : ''}><summary>세부 설정</summary><div class="stack">${html}</div></details>`
 
   function bind() {
+    function preview(slider, control) {
+      slider.style.setProperty(
+        '--p',
+        (100 * (slider.value - slider.min)) / (slider.max - slider.min) + '%',
+      )
+      control.fn(slider.valueAsNumber)
+    }
+    function updateNumber(field, control) {
+      const slider = field.closest('.range-control').querySelector('[data-range]')
+      const prior = slider.value
+      // Let the native slider apply the same bounds and step to typed values.
+      slider.value = field.value || control.value
+      if (slider.value !== prior) preview(slider, control)
+      return slider.valueAsNumber
+    }
     panel.onclick = (e) => {
       const b = e.target.closest('[data-cmd]')
       if (b && !b.disabled) commands[b.dataset.cmd]()
     }
+    for (const field of panel.querySelectorAll('[data-number]')) field.onfocus = () => field.select()
     panel.oninput = (e) => {
-      const el = e.target,
-        r = inputs[el.dataset.range]
-      if (!r) return
-      el.previousElementSibling.querySelector('output').textContent = el.value + r.unit
-      el.style.setProperty('--p', (100 * (el.value - el.min)) / (el.max - el.min) + '%')
-      r.fn(+el.value)
+      const el = e.target
+      if (el.hasAttribute('data-number')) {
+        if (el.value && el.validity.valid) updateNumber(el, inputs[el.dataset.number])
+      } else if (el.hasAttribute('data-range')) {
+        el.closest('.range-control').querySelector('[data-number]').value = el.value
+        preview(el, inputs[el.dataset.range])
+      }
+    }
+    panel.onkeydown = (e) => {
+      const el = e.target
+      if (!el.hasAttribute('data-number') || !['Enter', 'Escape'].includes(e.key)) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (e.key === 'Escape') {
+        const control = inputs[el.dataset.number]
+        el.value = control.value
+        updateNumber(el, control)
+      }
+      el.blur()
     }
     panel.onchange = (e) => {
       const el = e.target
-      inputs[el.dataset.range]?.end()
+      const control = inputs[el.dataset.range ?? el.dataset.number]
+      if (control) {
+        if (el.hasAttribute('data-number')) el.value = updateNumber(el, control)
+        if (control.value !== el.valueAsNumber) {
+          control.value = el.valueAsNumber
+          control.end()
+        }
+      }
       inputs[el.dataset.select]?.fn(el.value)
       inputs[el.dataset.check]?.fn(el.checked)
     }

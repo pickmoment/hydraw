@@ -1,11 +1,11 @@
 header {
   height: var(--head);
-  background: #fff;
+  background: var(--surface);
   border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 18px 0 22px;
+  padding: 0 16px;
   position: relative;
   z-index: 6;
 }
@@ -18,10 +18,10 @@ header {
 .logo {
   gap: 7px;
   font:
-    750 22px Arial,
+    800 20px 'Nunito Variable',
     sans-serif;
   letter-spacing: -1px;
-  color: #171b29;
+  color: var(--ink);
 }
 .logo img {
   width: 28px;
@@ -29,14 +29,7 @@ header {
 }
 .new-art,
 .drawing-library {
-  padding: 0 9px;
-  font-size: 12px;
-  min-height: 31px;
-  gap: 6px;
-  border: 1px solid var(--line);
-}
-.new-art {
-  margin-left: 10px;
+  color: var(--gray);
 }
 .sep {
   width: 1px;
@@ -51,7 +44,7 @@ header .title {
   font-size: 14px;
   font-weight: 650;
   padding: 0 6px;
-  color: #222634;
+  color: var(--ink);
   gap: 10px;
 }
 .title span {
@@ -60,7 +53,7 @@ header .title {
   text-overflow: ellipsis;
   max-width: 22vw;
 }
-header .doc-size {
+.doc-size {
   font-size: 12px;
   color: var(--gray);
   padding: 0 5px;
@@ -69,11 +62,34 @@ header .doc-size {
 }
 .title svg,
 #status {
-  color: #8c92a1;
+  color: var(--gray);
 }
 #status {
   display: flex;
-  margin-left: 2px;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+#status button,
+#save-alert button {
+  color: #9c421c;
+  background: #fff5ec;
+}
+#save-alert {
+  display: none;
+  top: 10px;
+  right: 10px;
+  border-radius: 8px;
+  border-color: #eebf9b;
+  z-index: 4;
+}
+#save-alert button {
+  gap: 5px;
+  padding-inline: 7px;
+  font-size: 11px;
+}
+.canvas-view #save-alert {
+  display: block;
 }
 .grow {
   flex: 1;
@@ -87,7 +103,7 @@ header .doc-size {
   padding: 0 12px;
   gap: 8px;
   font-weight: 600;
-  margin-left: -5px;
+  margin-left: 0;
 }
 #top .primary {
   padding: 0 15px;

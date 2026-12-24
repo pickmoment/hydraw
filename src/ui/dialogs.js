@@ -5,8 +5,14 @@ import { escape as esc } from '../shared/escape.js'
 import { $, btn, notify } from './dom.js'
 import { icon } from './icons.js'
 
+const drawingNames = new Intl.Collator('ko-KR', { numeric: true })
+const modifiedDate = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
+const byModifiedDate = (a, b) => (b.modified || 0) - (a.modified || 0)
+
 export function createDialogs({ state, modal, drawings, tools, defaultKeys, commit, update, dock }) {
   let previews
+  let searchText = ''
+  let sortBy = 'added'
 
   function dialog(title, body) {
     previews?.disconnect()
@@ -14,56 +20,187 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
     modal.innerHTML = `<div class="heading"><h2>${title}</h2>${btn('dismiss', 'X', '닫기')}</div>${body}`
     modal.showModal()
   }
+  function watchPreviews(container) {
+    previews?.disconnect()
+    previews = new IntersectionObserver(
+      (entries, observer) => {
+        for (const { target, isIntersecting } of entries) {
+          if (!isIntersecting || !target.isConnected || !modal.open) continue
+          observer.unobserve(target)
+          const doc = drawings.get(decodeURIComponent(target.dataset.drawing))
+          if (doc) render(doc, target, { s: Math.min(192 / doc.width, 144 / doc.height), fast: true })
+        }
+      },
+      { root: modal },
+    )
+    container.querySelectorAll('canvas[data-drawing]').forEach((canvas) => previews.observe(canvas))
+  }
+  const drawingPreview = (key) =>
+    `<span class="drawing-preview"><canvas data-drawing="${key}" aria-hidden="true"></canvas></span>`
+
   function drawingList() {
     dialog(
       '그림 목록',
-      `<div class="stack"><div class="row drawing-actions">
-        <button class="primary" data-action="gallery">${icon('FilePlus2', 16)}새 그림</button>
-        <button class="soft" data-action="load:gallery">${icon('FolderOpen', 16)}파일 열기</button>
+      `<div class="drawing-library-content stack"><div class="drawing-library-actions">
+        <div class="row drawing-actions">
+          <button class="primary" data-action="gallery">${icon('FilePlus2', 16)}새 그림</button>
+          <button class="soft" data-action="load:gallery">${icon('FolderOpen', 16)}파일 열기</button>
+        </div>
+        <div class="row drawing-actions">
+          <button data-action="libraryBackup">${icon('Download', 16)}목록 백업</button>
+          <button data-action="libraryRestore">${icon('Upload', 16)}백업 복원</button>
+        </div>
       </div>
-      <ul class="drawing-list">${drawings
+      <div class="drawing-filters">
+        <input type="search" aria-label="그림 이름 검색" placeholder="그림 이름 검색" value="${esc(searchText)}">
+        <select aria-label="그림 정렬">
+          <option value="added">최근 추가순</option>
+          <option value="modified">최근 수정순</option>
+          <option value="name">이름순</option>
+        </select>
+      </div>
+      <p class="small drawing-empty" role="status" hidden></p>
+      <ul class="drawing-list"></ul></div>`,
+    )
+    const list = modal.querySelector('.drawing-list')
+    const empty = modal.querySelector('.drawing-empty')
+    const search = modal.querySelector('input[type="search"]')
+    const sorting = modal.querySelector('select')
+    const renderList = () => {
+      const query = searchText.trim().normalize().toLocaleLowerCase('ko-KR')
+      const matches = drawings
         .list()
-        .map(({ id, name, width, height }) => {
+        .filter(({ name }) => name.normalize().toLocaleLowerCase('ko-KR').includes(query))
+      if (sortBy === 'name') matches.sort((a, b) => drawingNames.compare(a.name, b.name))
+      if (sortBy === 'modified') matches.sort(byModifiedDate)
+      empty.hidden = matches.length > 0
+      empty.textContent = query ? '검색 결과가 없어요.' : '저장된 그림이 없어요.'
+      list.innerHTML = matches
+        .map(({ id, name, width, height, modified }) => {
           const key = encodeURIComponent(id)
           const active = id === drawings.id()
           const label = esc(name)
+          const date = new Date(modified)
+          const time =
+            modified > 0 && Number.isFinite(date.getTime())
+              ? `<time title="마지막 수정" datetime="${date.toISOString()}">${modifiedDate.format(date)}</time>`
+              : '수정 날짜 없음'
           return `<li>
             <button class="drawing-open" data-action="drawingOpen:${key}" title="${label}" ${active ? 'aria-current="true"' : ''}>
-              <span class="drawing-preview"><canvas data-drawing="${key}" aria-hidden="true"></canvas></span>
-              <span class="drawing-info"><strong>${label}</strong><small>${width} × ${height} px</small></span>
-              ${active ? '<small class="drawing-current">현재 그림</small>' : ''}
+              ${drawingPreview(key)}
+              <span class="drawing-info">
+                <strong>${label}</strong>
+                <small>${width} × ${height} px${active ? ' <span class="drawing-current">현재 그림</span>' : ''}</small>
+                <small class="drawing-modified">${time}</small>
+              </span>
             </button>
-            ${btn('drawingRename:' + key, 'Pencil', '이름 변경 · ' + label, '', 16)}
-            ${btn('drawingDelete:' + key, 'Trash2', '삭제 · ' + label, 'danger', 16)}
+            <div class="drawing-row-actions">
+              ${btn('drawingDuplicate:' + key, 'Copy', '복제 · ' + label, '', 16)}
+              ${btn('drawingRename:' + key, 'Pencil', '이름 변경 · ' + label, '', 16)}
+              ${btn('drawingDelete:' + key, 'Trash2', '삭제 · ' + label, 'danger', 16)}
+            </div>
           </li>`
         })
-        .join('')}</ul></div>`,
+        .join('')
+      watchPreviews(list)
+    }
+    sorting.value = sortBy
+    search.oninput = () => {
+      searchText = search.value
+      renderList()
+    }
+    sorting.onchange = () => {
+      sortBy = sorting.value
+      renderList()
+    }
+    renderList()
+  }
+  function saveRecovery(session) {
+    const warning = () => session.recovery || '그림을 이 브라우저에 자동 저장하지 못했어요.'
+    dialog(
+      '자동 저장 복구',
+      `<div class="stack">
+        <p class="recovery-message" role="status">${esc(warning())}</p>
+        <div class="row drawing-actions">
+          <button class="primary" type="button" id="retrySave">다시 저장</button>
+          <button class="soft" data-action="save">현재 그림 저장</button>
+          <button class="soft" data-action="libraryBackup">목록 백업</button>
+          ${session.hasRecoveryBackup ? '<button class="soft" type="button" id="downloadRecovery">복구 데이터 받기</button>' : ''}
+        </div>
+      </div>`,
     )
-    previews = new IntersectionObserver((entries, observer) => {
-      for (const { target, isIntersecting } of entries) {
-        if (!isIntersecting || !target.isConnected || !modal.open) continue
-        observer.unobserve(target)
-        const doc = drawings.get(decodeURIComponent(target.dataset.drawing))
-        if (doc) render(doc, target, { s: Math.min(110 / doc.width, 80 / doc.height), fast: true })
+    const message = modal.querySelector('.recovery-message')
+    const retry = modal.querySelector('#retrySave')
+    retry.onclick = async () => {
+      retry.disabled = true
+      message.textContent = '저장 중…'
+      const saved = await session.persist()
+      if (!message.isConnected) return
+      message.textContent = saved && !session.recovery ? '그림을 이 브라우저에 저장했어요.' : warning()
+      retry.disabled = false
+    }
+    const download = modal.querySelector('#downloadRecovery')
+    if (download)
+      download.onclick = async () => {
+        download.disabled = true
+        try {
+          const data = await session.recoveryBackup()
+          if (!data) throw Error()
+          const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }))
+          const link = document.createElement('a')
+          link.href = url
+          link.download = 'Hydraw-복구.json'
+          link.click()
+          setTimeout(() => URL.revokeObjectURL(url), 30000)
+        } catch {
+          message.textContent = '복구 데이터를 내려받지 못했어요.'
+        } finally {
+          download.disabled = false
+        }
       }
-    })
-    modal.querySelectorAll('.drawing-preview canvas').forEach((canvas) => previews.observe(canvas))
   }
   function gallery() {
+    const recent = drawings.list().sort(byModifiedDate).slice(0, 3)
     dialog(
       '새 그림 시작하기',
-      `<div class="stack">${sizeFields()}<div class="gallery">${[null, ...templates].map((t, i) => `<button data-action="new:${i}"><span class="size-preview"><canvas></canvas></span>${esc(t?.name || '빈 캔버스')}</button>`).join('')}
-      <button data-action="load:gallery"><span class="size-preview">${icon('FolderOpen', 32)}</span>파일 열기</button></div>
-      <div class="line"><p class="small">기존 그림은 그림 목록에서 다시 열 수 있어요.</p><button class="soft" data-action="save">현재 그림 저장</button></div></div>`,
+      `<div class="gallery-layout">
+        <div class="gallery-main">
+          <div class="gallery-size stack">${sizeFields()}</div>
+          <section aria-labelledby="gallery-templates">
+            <h3 id="gallery-templates">시작할 캔버스</h3>
+            <div class="gallery">${[null, ...templates].map((t, i) => `<button class="${t ? '' : 'gallery-blank'}" data-action="new:${i}"><span class="size-preview"><canvas aria-hidden="true"></canvas>${t ? '' : icon('Plus', 20)}</span><span class="gallery-label">${esc(t?.name || '빈 캔버스')}</span></button>`).join('')}
+              <button class="gallery-open-file" data-action="load:gallery"><span class="size-preview">${icon('FolderOpen', 28)}</span><span class="gallery-label">파일 열기</span></button>
+            </div>
+          </section>
+        </div>
+        <aside class="gallery-recent" aria-labelledby="gallery-recent-title">
+          <div class="line"><h3 id="gallery-recent-title">최근 그림</h3><button class="gallery-view-all" data-action="drawingList">모두 보기${icon('ChevronRight', 14)}</button></div>
+          <ul class="recent-drawings">${recent
+            .map(({ id, name, width, height }) => {
+              const key = encodeURIComponent(id)
+              const label = esc(name)
+              const active = id === drawings.id()
+              return `<li><button data-action="drawingOpen:${key}" title="${label}" ${active ? 'aria-current="true"' : ''}>
+              ${drawingPreview(key)}
+              <span class="drawing-info"><strong>${label}</strong><small>${active ? '현재 그림' : `${width} × ${height} px`}</small></span>
+              ${icon('ChevronRight', 15)}
+            </button></li>`
+            })
+            .join('')}</ul>
+          <button class="soft gallery-save" data-action="save">${icon('Save', 16)}현재 그림 저장</button>
+        </aside>
+      </div>`,
     )
+    const canvases = modal.querySelectorAll('.gallery canvas')
     bindSize(modal, (size) => {
-      modal.querySelectorAll('canvas').forEach((c, i) => {
+      canvases.forEach((c, i) => {
         render(project(templates[i - 1], size), c, {
-          s: Math.min(512 / size.width, 320 / size.height),
+          s: Math.min(384 / size.width, 240 / size.height),
           fast: true,
         })
       })
     })
+    watchPreviews(modal.querySelector('.recent-drawings'))
   }
   function resize() {
     dialog(
@@ -133,8 +270,10 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
    ['텍스트 확정 · 취소', 'Ctrl Enter · Esc'],
    ['여러 개 선택', '드래그 · Shift + 클릭'],
    ['전체 선택', 'Ctrl A'],
+   ['도형 복사 · 붙여넣기', 'Ctrl C · Ctrl V'],
    ['그룹화 · 그룹 해제', 'Ctrl G · Ctrl Shift G'],
    ['도구 설정', '선택한 도구 다시 클릭'],
+   ['집중 모드', '캔버스에서 Tab'],
    ['이동 · 확대와 축소', 'Space + 드래그 · 휠'],
    ['그림 전체 · 선택 영역 맞춤', '0 · 2'],
    ['실행 취소 · 다시 실행', 'Ctrl Z · Ctrl Shift Z'],
@@ -203,6 +342,7 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
     dialog,
     gallery,
     drawingList,
+    saveRecovery,
     drawingName,
     confirmDrawingDelete,
     resize,

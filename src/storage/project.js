@@ -67,6 +67,31 @@ function validItem(i) {
     string(i.d) &&
     optionalPaint(i.fill) &&
     optionalPaint(i.stroke) &&
+    optional(
+      i.gradient,
+      (g) =>
+        record(g) &&
+        !i.contourFills &&
+        !i.erase &&
+        /^#[0-9a-f]{6}$/i.test(i.fill) &&
+        ['linear', 'radial'].includes(g.type) &&
+        Number.isFinite(g.angle) &&
+        g.angle >= 0 &&
+        g.angle <= 360 &&
+        string(g.end) &&
+        /^#[0-9a-f]{6}$/i.test(g.end),
+    ) &&
+    (i.raster === undefined
+      ? i.rasterWidth === undefined && i.rasterHeight === undefined
+      : !i.gradient &&
+        !i.text &&
+        !i.balls &&
+        !i.points &&
+        !i.spine &&
+        !i.erase &&
+        string(i.raster) &&
+        /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(i.raster) &&
+        validSize({ width: i.rasterWidth, height: i.rasterHeight })) &&
     finiteFields(i, ['width', 'size', 'smoothing', 'blend', 'roundness']) &&
     optional(i.tip, string) &&
     optional(i.rule, (rule) => rule === 'evenodd' || rule === 'nonzero') &&
@@ -139,8 +164,15 @@ export function openProject(data) {
   )
     throw Error('지원하지 않는 프로젝트예요.')
 
+  const items = validateItems(data.items)
+  const frames = Array.from(data.frames, (f) => validateFrame(f, items))
+  if ([...items.values()].some((i) => i.erase)) migrateErasers(frames, items)
+  return new History(null, { frames, items, index: data.index })
+}
+
+export function validateItems(entries) {
   const items = new Map()
-  for (const entry of data.items) {
+  for (const entry of entries) {
     if (
       !Array.isArray(entry) ||
       entry.length !== 2 ||
@@ -151,53 +183,52 @@ export function openProject(data) {
       throw Error('도형 정보를 확인해 주세요.')
     items.set(entry[0], itemRecord(entry[1]))
   }
-  const frames = Array.from(data.frames, (f) => {
-    if (!record(f)) throw Error('프로젝트 정보를 확인해 주세요.')
-    // Early v1 projects used the same fixed canvas for every frame.
-    const doc = f.width === undefined && f.height === undefined ? { ...f, ...defaultSize } : f
-    if (
-      !validSize(doc) ||
-      !Array.isArray(f.layers) ||
-      !f.layers.length ||
-      !optional(f.docId, key) ||
-      !string(f.name) ||
-      !record(f.style) ||
-      !optional(f.style.preset, string) ||
-      !optional(f.style.cel, bool) ||
-      !finiteFields(f.style, ['grain', 'depth', 'angle', 'shade', 'softness', 'offset', 'highlight']) ||
-      !paints(f.bg) ||
-      !list(f.palette, paints)
-    )
-      throw Error('프로젝트 정보를 확인해 주세요.')
-    const layers = new Set(),
-      ids = new Set()
-    for (const l of f.layers) {
-      if (
-        !record(l) ||
-        !layerId(l.id) ||
-        layers.has(l.id) ||
-        !string(l.name) ||
-        !optional(l.role, string) ||
-        !optional(l.blend, string) ||
-        !optional(l.opacity, Number.isFinite) ||
-        !optional(l.visible, bool) ||
-        !optional(l.clip, bool) ||
-        !optional(l.locked, bool) ||
-        !Array.isArray(l.items)
-      )
-        throw Error('레이어 정보를 확인해 주세요.')
-      layers.add(l.id)
-      for (const r of l.items) {
-        const item = items.get(r)
-        if (!item || ids.has(item.id)) throw Error('레이어 정보를 확인해 주세요.')
-        ids.add(item.id)
-      }
-    }
-    return frameRecord(doc, (r) => r)
-  })
+  return items
+}
 
-  if ([...items.values()].some((i) => i.erase)) migrateErasers(frames, items)
-  return new History(null, { frames, items, index: data.index })
+export function validateFrame(f, items) {
+  if (!record(f)) throw Error('프로젝트 정보를 확인해 주세요.')
+  // Early v1 projects used the same fixed canvas for every frame.
+  const doc = f.width === undefined && f.height === undefined ? { ...f, ...defaultSize } : f
+  if (
+    !validSize(doc) ||
+    !Array.isArray(f.layers) ||
+    !f.layers.length ||
+    !optional(f.docId, key) ||
+    !string(f.name) ||
+    !record(f.style) ||
+    !optional(f.style.preset, string) ||
+    !optional(f.style.cel, bool) ||
+    !finiteFields(f.style, ['grain', 'depth', 'angle', 'shade', 'softness', 'offset', 'highlight']) ||
+    !paints(f.bg) ||
+    !list(f.palette, paints)
+  )
+    throw Error('프로젝트 정보를 확인해 주세요.')
+  const layers = new Set(),
+    ids = new Set()
+  for (const l of f.layers) {
+    if (
+      !record(l) ||
+      !layerId(l.id) ||
+      layers.has(l.id) ||
+      !string(l.name) ||
+      !optional(l.role, string) ||
+      !optional(l.blend, string) ||
+      !optional(l.opacity, Number.isFinite) ||
+      !optional(l.visible, bool) ||
+      !optional(l.clip, bool) ||
+      !optional(l.locked, bool) ||
+      !Array.isArray(l.items)
+    )
+      throw Error('레이어 정보를 확인해 주세요.')
+    layers.add(l.id)
+    for (const r of l.items) {
+      const item = items.get(r)
+      if (!item || ids.has(item.id)) throw Error('레이어 정보를 확인해 주세요.')
+      ids.add(item.id)
+    }
+  }
+  return frameRecord(doc, (r) => r)
 }
 
 // Old projects stored an eraser as an item affecting only earlier siblings.

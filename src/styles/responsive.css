@@ -1,6 +1,6 @@
 @media (max-width: 1140px) {
   :root {
-    --rail: 58px;
+    --rail: 66px;
   }
   header {
     padding: 0 14px;
@@ -14,6 +14,7 @@
   :root {
     --head: 52px;
     --rail: 0px;
+    --sidebar: 0px;
     --dock: 54px;
     --gap: 8px;
     --control-bottom: calc(var(--dock) + max(var(--gap), env(safe-area-inset-bottom)) + 7px);
@@ -26,6 +27,7 @@
     font-size: 0;
     gap: 0;
   }
+  .focus-toggle,
   .new-art {
     display: none;
   }
@@ -66,9 +68,9 @@
   #zoom {
     position: absolute;
     z-index: 3;
-    border: 1px solid #dfe2e9;
+    border: 1px solid var(--line);
     border-radius: 11px;
-    background: white;
+    background: var(--surface);
     flex-direction: row;
     width: auto;
     box-shadow: var(--float);
@@ -136,8 +138,9 @@
     gap: 4px;
   }
   #colors button {
-    width: clamp(18px, 5.7vw, 24px);
-    height: clamp(18px, 5.7vw, 24px);
+    width: 40px;
+    height: 40px;
+    flex: none;
   }
   #panel,
   #panel.popover {
@@ -161,6 +164,37 @@
       calc(var(--tool-anchor-center, 50%) - var(--compact-panel-width) / 2),
       calc(100% - var(--compact-panel-width) - 10px)
     );
+    right: auto;
+    bottom: calc(var(--control-bottom) + 57px);
+    max-height: min(45%, calc(100% - var(--control-bottom) - 105px));
+  }
+  #panel:is([data-pos='tool'], [data-pos='text']):has(details[open]) {
+    max-height: min(64%, calc(100% - var(--control-bottom) - 105px));
+  }
+  #panel .settings-toggle {
+    display: inline-flex;
+  }
+  #panel:is([data-pos='tool'], [data-pos='text']) > .heading {
+    position: sticky;
+    top: -8px;
+    z-index: 1;
+    background: var(--surface);
+  }
+  #panel.settings-collapsed {
+    padding-block: 4px;
+  }
+  #panel.settings-collapsed .heading {
+    margin-bottom: 0;
+  }
+  #panel.settings-collapsed #panel-body {
+    display: none;
+  }
+  #panel.settings-collapsed .settings-toggle svg {
+    transform: rotate(180deg);
+  }
+  #stage #save-alert {
+    display: block;
+    left: 10px;
     right: auto;
   }
   #panel.popover {
@@ -191,7 +225,7 @@
   }
   #toast,
   #selection.lower {
-    bottom: calc(var(--control-bottom) + 52px);
+    bottom: calc(var(--control-bottom) + 57px);
   }
   #selection {
     top: 60px;
@@ -238,11 +272,7 @@
     max-width: calc(100% - 250px);
   }
   #colors {
-    gap: 7px;
-  }
-  #colors button {
-    width: 21px;
-    height: 21px;
+    gap: 4px;
   }
   #zoom {
     top: 6px;
@@ -258,11 +288,11 @@
     height: 17px;
   }
   #panel:not(.popover) {
-    top: 52px;
+    top: 65px;
     left: 8px;
     right: auto;
     bottom: auto;
-    max-height: calc(100% - var(--dock) - 68px);
+    max-height: calc(100% - var(--dock) - 81px);
   }
   #panel:is([data-pos='tool'], [data-pos='text']) {
     top: auto;
@@ -273,7 +303,15 @@
     );
     right: auto;
     bottom: var(--control-bottom);
-    max-height: calc(100% - var(--control-bottom) - 52px);
+    max-height: min(55%, calc(100% - var(--control-bottom) - 63px));
+  }
+  #panel:is([data-pos='tool'], [data-pos='text']):has(details[open]) {
+    max-height: calc(100% - var(--control-bottom) - 63px);
+  }
+  #stage #save-alert {
+    top: 54px;
+    left: auto;
+    right: 8px;
   }
   #toast,
   #selection.lower {
@@ -291,9 +329,5 @@
   }
   #colors {
     gap: 5px;
-  }
-  #colors button {
-    width: 18px;
-    height: 18px;
   }
 }

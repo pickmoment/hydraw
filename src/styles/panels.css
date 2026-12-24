@@ -1,9 +1,9 @@
 #panel,
 dialog {
-  color: #272b37;
+  color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #fff;
+  background: var(--surface);
   box-shadow:
     0 14px 40px #1820341a,
     0 2px 6px #26345508;
@@ -13,7 +13,7 @@ dialog {
   overscroll-behavior: contain;
   touch-action: pan-y;
   scrollbar-width: thin;
-  scrollbar-color: #d6d9e2 transparent;
+  scrollbar-color: var(--line) transparent;
 }
 #panel {
   z-index: 5;
@@ -64,6 +64,12 @@ h3 {
 .heading button {
   color: var(--gray);
 }
+.panel-heading-actions {
+  gap: 2px;
+}
+.settings-toggle {
+  display: none;
+}
 .stack {
   display: flex;
   flex-direction: column;
@@ -83,13 +89,13 @@ small {
   font-size: 13px;
 }
 .action svg {
-  color: #667089;
+  color: var(--gray);
 }
 input:not([type='range'], [type='checkbox']),
 select {
-  border: 1px solid #dde2ec;
-  background: white;
-  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 7px;
   padding: 8px 10px;
   width: 100%;
   min-width: 0;
@@ -98,7 +104,7 @@ select {
 input[type='range'] {
   appearance: none;
   height: 4px;
-  background: linear-gradient(to right, var(--blue) var(--p), #e9ebf4 var(--p));
+  background: linear-gradient(to right, var(--blue) var(--p), var(--line) var(--p));
   border-radius: 7px;
   width: 100%;
   display: block;
@@ -123,7 +129,7 @@ input[type='checkbox'] {
 output {
   font-size: 13px;
   font-weight: 600;
-  color: #5461da;
+  color: var(--blue);
 }
 .pen-kinds {
   display: grid;
@@ -135,7 +141,7 @@ output {
   min-height: 31px;
   white-space: nowrap;
   letter-spacing: -0.035em;
-  border: 1px solid #e2e5ed;
+  border: 1px solid var(--line);
 }
 .pen-kinds button.active {
   border-color: #a6afff;
@@ -147,13 +153,18 @@ output {
 }
 .advanced-settings > summary {
   cursor: pointer;
-  color: #4b5365;
+  color: var(--ink);
   font-size: 12px;
   font-weight: 600;
   padding: 4px 0;
 }
 .advanced-settings > .stack {
   margin-top: 10px;
+}
+.brush-library .grow {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  flex-shrink: 1;
 }
 .stack .row select {
   flex: 1;
@@ -165,7 +176,7 @@ output {
   gap: 3px;
   border-radius: 7px;
   padding: 3px;
-  background: #f3f5f9;
+  background: var(--soft);
 }
 .segment button {
   flex: 1;
@@ -173,7 +184,7 @@ output {
   min-height: 31px;
 }
 .segment button.active {
-  background: white;
+  background: var(--surface);
   box-shadow: 0 2px 4px #2634550f;
 }
 .ref-scope {
@@ -199,7 +210,7 @@ output {
   cursor: pointer;
 }
 .ref-layer:hover {
-  background: #f5f6fb;
+  background: var(--soft);
 }
 .ref-layer.excluded {
   color: var(--gray);
@@ -226,6 +237,7 @@ output {
   color: #a55026;
 }
 .layerRow {
+  position: relative;
   display: flex;
   align-items: center;
   padding: 3px;
@@ -235,12 +247,15 @@ output {
 .layerRow.current {
   background: var(--pale);
 }
+.layerRow.layer-checked {
+  box-shadow: inset 0 0 0 1px #a6afff;
+}
 .layerRow button {
   font-size: 13px;
   min-width: 30px;
 }
 .layerRow button:first-child {
-  color: #707b91;
+  color: var(--gray);
 }
 .layerRow button.grow {
   justify-content: flex-start;
@@ -258,6 +273,56 @@ output {
   border-radius: 5px;
   background: white;
   border: 1px solid var(--line);
+}
+.layerRow .layer-grip {
+  min-width: 23px;
+  cursor: grab;
+  touch-action: none;
+}
+.layer-dragging {
+  opacity: 0.55;
+}
+.layer-drop-above::before,
+.layer-drop-below::after {
+  content: '';
+  position: absolute;
+  right: 1px;
+  left: 1px;
+  height: 2px;
+  background: var(--blue);
+  pointer-events: none;
+}
+.layer-drop-above::before {
+  top: 0;
+}
+.layer-drop-below::after {
+  bottom: 0;
+}
+.layer-check {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 26px;
+  height: 34px;
+  cursor: pointer;
+}
+.layer-check input {
+  margin: 0;
+  cursor: pointer;
+}
+.layer-bulk {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 2px 4px 2px 8px;
+  border-radius: 7px;
+  background: var(--pale);
+  color: var(--blue);
+  font-size: 12px;
+}
+.layer-bulk .row {
+  gap: 2px;
 }
 .chips {
   display: flex;

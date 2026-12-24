@@ -11,6 +11,7 @@ import { createActions } from './editor/actions.js'
 import { createFiles } from './io/files.js'
 import { setupInput } from './input/index.js'
 import { positionToolPanel, showPanels } from './ui/panels/index.js'
+import { createStudio } from './ui/panels/studio.js'
 import { createToolbar } from './ui/toolbar.js'
 import { createDialogs } from './ui/dialogs.js'
 import { $, btn, notify } from './ui/dom.js'
@@ -29,7 +30,7 @@ const modal = $('#modal'),
   panel = $('#panel'),
   art = $('#art')
 const paint = createPainter(state, art)
-const { top, colors, dock, rails, status } = createToolbar({
+const { top, colors, dock, rails, status, summary, rememberColor } = createToolbar({
   state,
   session,
   tools,
@@ -42,6 +43,7 @@ const {
   drawingList,
   drawingName,
   confirmDrawingDelete,
+  saveRecovery,
   resize,
   help,
   shortcuts,
@@ -69,6 +71,7 @@ const files = createFiles({
 })
 const input = setupInput({
   state,
+  restoreGesture: () => drawings.history.get(),
   art,
   activeLayer,
   selected,
@@ -83,7 +86,32 @@ const input = setupInput({
   color,
   action: (key) => action(key),
 })
+const context = {
+  state,
+  panel,
+  btn,
+  tools,
+  activeLayer,
+  selected,
+  notify,
+  paint,
+  commit,
+  rails,
+  colors,
+  dock,
+  input,
+  open,
+  close,
+  rename,
+  update,
+  color,
+  summary,
+}
+const studio = createStudio(context, panels)
+$('#inspector').addEventListener('input', summary)
+$('#inspector').addEventListener('focusout', summary)
 const action = createActions({
+  focusMode: studio.focusMode,
   state,
   session,
   modal,
@@ -105,17 +133,22 @@ const action = createActions({
   drawingList,
   drawingName,
   confirmDrawingDelete,
+  saveRecovery,
   resize,
   help,
   shortcuts,
 })
 
 function commit() {
-  if (drawings.add(state.doc)) session.persist()
+  if (drawings.add(state.doc)) {
+    session.persist()
+    studio.invalidate()
+  }
   paint()
   input.overlay()
 }
 function update() {
+  studio.invalidate()
   top()
   rails()
   paint()
@@ -130,6 +163,7 @@ function close() {
   panel.replaceChildren()
   for (const b of document.querySelectorAll('[data-action^="panel:"]')) b.classList.remove('active')
   rails()
+  studio.render()
 }
 function open(p) {
   if (p && state.picking) {
@@ -160,8 +194,9 @@ function tool(t, explicit = false) {
     open(state.panel === 'tool' ? '' : 'tool')
     return
   }
-  if (t === 'blob' && state.color === ink) state.color = state.doc.palette[1]
-  if (t === 'pen' && state.tool === 'blob') state.color = state.doc.palette.at(-1)
+  if (t === 'blob' && state.color === ink)
+    state.color = state.doc.palette[1] ?? state.doc.palette[0] ?? ink
+  if (t === 'pen' && state.tool === 'blob') state.color = state.doc.palette.at(-1) ?? ink
   state.tool = t
   state.mode = 'move'
   state.picking = false
@@ -171,6 +206,7 @@ function tool(t, explicit = false) {
   input.overlay()
 }
 function color(c) {
+  rememberColor(c)
   state.color = c
   if (state.curve) input.overlay()
   else if (state.tool === 'pen') input.updateDrawingCursor()
@@ -228,37 +264,23 @@ function canvasView() {
 }
 
 function panels() {
+  studio.render()
   if (!state.panel) {
     panel.hidden = true
     return
   }
   const y = panel.scrollTop
-  showPanels({
-    state,
-    panel,
-    btn,
-    tools,
-    activeLayer,
-    selected,
-    notify,
-    paint,
-    commit,
-    rails,
-    colors,
-    dock,
-    input,
-    open,
-    close,
-    rename,
-    update,
-    color,
-  })
+  showPanels({ ...context, preference: studio.preference })
   panel.scrollTop = y
 }
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-action]')
-  if (b && !b.disabled) action(b.dataset.action)
+  if (b && !b.disabled) {
+    action(b.dataset.action)
+    if (e.detail && b.dataset.action.startsWith('tool:') && !input.text.active)
+      art.focus({ preventScroll: true })
+  }
 })
 window.addEventListener('resize', () => positionToolPanel(panel))
 new ResizeObserver(() => positionToolPanel(panel)).observe(panel)

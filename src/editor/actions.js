@@ -1,7 +1,8 @@
 import { templates } from '../artwork/index.js'
 import { project, resizeProject } from '../scene/index.js'
-import { selectable, editSelection } from '../scene/selection.js'
+import { selectable, editSelection, copySelection, pasteSelection } from '../scene/selection.js'
 import { readSize } from '../ui/size.js'
+import { pendingImages } from '../scene/raster.js'
 
 export function createActions({
   state,
@@ -18,6 +19,7 @@ export function createActions({
   displayDoc,
   renameDrawing,
   canvasView,
+  focusMode,
   commit,
   update,
   notify,
@@ -25,6 +27,7 @@ export function createActions({
   drawingList,
   drawingName,
   confirmDrawingDelete,
+  saveRecovery,
   resize,
   help,
   shortcuts,
@@ -37,19 +40,62 @@ export function createActions({
       if (a === 'curveFinish') return input.curve.finish()
       if (a === 'undo' || a === 'curveUndo') return input.curve.undo()
       if (
-        !['hand', 'color', 'fit', 'plus', 'minus', 'cancelPick', 'canvasView'].includes(a) &&
+        ![
+          'hand',
+          'color',
+          'fit',
+          'plus',
+          'minus',
+          'cancelPick',
+          'canvasView',
+          'focusMode',
+          'properties',
+        ].includes(a) &&
         !['panel:color', 'tool:pen'].includes(key)
       )
         input.curve.finish()
     }
     if (
       input.text.active &&
-      !['color', 'pick', 'fit', 'plus', 'minus', 'canvasView'].includes(a) &&
+      ![
+        'color',
+        'pick',
+        'fit',
+        'plus',
+        'minus',
+        'canvasView',
+        'focusMode',
+        'properties',
+        'editColor',
+      ].includes(a) &&
       !['panel:color', 'tool:text'].includes(key)
     ) {
       if (!(await input.text.finish())) return
     }
     switch (a) {
+      case 'focusMode':
+        focusMode()
+        break
+      case 'layerList':
+        open('layers')
+        break
+      case 'properties':
+        if (state.panel === 'tool') close()
+        else open(state.tool === 'text' ? 'tool' : '')
+        break
+      case 'editColor':
+        open('color')
+        break
+      case 'pinLayer': {
+        const layer = state.doc.layers.at(-1 - Number(v))
+        if (!layer) return
+        state.pin = state.pin === layer.id ? null : layer.id
+        state.selected = null
+        state.mode = 'move'
+        close()
+        input.overlay()
+        break
+      }
       case 'hand':
         state.hand = !state.hand
         state.picking = false
@@ -101,6 +147,22 @@ export function createActions({
       case 'drawingList':
         close()
         drawingList()
+        break
+      case 'drawingDuplicate': {
+        const doc = drawings.duplicate(decodeURIComponent(v))
+        if (doc) displayDoc(doc)
+        drawingList()
+        break
+      }
+      case 'libraryBackup':
+        files.backup()
+        break
+      case 'libraryRestore':
+        files.load('backup')
+        break
+      case 'saveRecovery':
+        close()
+        saveRecovery(session)
         break
       case 'drawingOpen': {
         const doc = drawings.open(decodeURIComponent(v))
@@ -164,6 +226,7 @@ export function createActions({
         const doc = drawings.create(project(a === 'new' ? templates[Number(v) - 1] : null, size))
         if (a === 'mission') {
           state.shape = 'circle'
+          state.primitive = ''
           state.sub = false
         }
         displayDoc(doc, a === 'mission' ? 'blob' : undefined)
@@ -178,7 +241,7 @@ export function createActions({
       case 'load':
         if (v === 'gallery') modal.close()
         close()
-        files.load()
+        files.load(v)
         break
       case 'svg':
         close()
@@ -196,7 +259,9 @@ export function createActions({
         close()
         try {
           const { showMovie } = await import('../movie/index.js')
-          showMovie(drawings.history, modal)
+          const history = drawings.history
+          await Promise.all(pendingImages(history.items.values()))
+          if (history === drawings.history) showMovie(history, modal)
         } catch {
           notify('타임랩스를 열지 못했어요.')
         }
@@ -216,6 +281,21 @@ export function createActions({
         input.overlay()
         panels()
         break
+      case 'copy':
+        if (copySelection(state)) {
+          panels()
+          notify('선택한 도형을 복사했어요.')
+        }
+        break
+      case 'paste':
+        if (!state.clipboard) return notify('먼저 복사할 도형을 선택하세요.')
+        if (!pasteSelection(state)) return notify('보이고 잠금 해제된 레이어를 선택하세요.')
+        if (state.tool !== 'transform') tool('transform')
+        commit()
+        panels()
+        break
+      case 'align':
+      case 'distribute':
       case 'group':
       case 'ungroup':
       case 'nudge':

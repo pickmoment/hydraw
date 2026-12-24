@@ -1,4 +1,5 @@
 import { blobPath } from '../geometry/blob.js'
+import { primitivePath } from '../geometry/primitive.js'
 import { layerEditable } from '../scene/hierarchy.js'
 
 // Show the next stamp, not a temporary edit to the layer. Only its position
@@ -27,16 +28,19 @@ export function createBlobPreview({ state, art, activeLayer, drawing, coords, su
       const target = drawing.blobTarget(layer)
       const { blend, roundness } = target ?? state
       const { shape, r } = balls[0]
-      const next = [shape, r, blend, roundness].join(':')
+      const next = [shape, r, blend, roundness, state.primitive, state.sides].join(':')
       if (key !== next) {
-        const d = blobPath([{ shape, r, x: 0, y: 0 }], blend, roundness)
+        const d = state.primitive
+          ? primitivePath(state.primitive, { x: 0, y: 0 }, r, r, state.sides)
+          : blobPath([{ shape, r, x: 0, y: 0 }], blend, roundness)
         for (const path of paths) path.setAttribute('d', d)
         key = next
         bounds = null
       }
       svg.setAttribute('viewBox', `0 0 ${width} ${height}`)
-      svg.setAttribute('fill', state.sub ? '#ed4964' : state.color)
-      svg.classList.toggle('subtract', state.sub)
+      const subtract = !state.primitive && state.sub
+      svg.setAttribute('fill', subtract ? '#ed4964' : state.color)
+      svg.classList.toggle('subtract', subtract)
       svg.removeAttribute('hidden')
     }
     if (positions.childElementCount !== balls.length) {

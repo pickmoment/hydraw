@@ -2,14 +2,23 @@ import { clamp, point } from './coordinates.js'
 export function createViewport({ stage, paper, view, getDoc, paint, overlay }) {
   const dock = stage.querySelector('#dock')
   const controls = stage.querySelector('#workspace-controls')
+  const inspector = stage.querySelector('#inspector')
   const zoomBar = stage.querySelector('#zoom')
-  const screen = (p) => ({ x: (p.x - view.x) / view.s, y: (p.y - stage.offsetTop - view.y) / view.s })
+  function screen(p) {
+    const { left, top } = stage.getBoundingClientRect()
+    return { x: (p.x - left - view.x) / view.s, y: (p.y - top - view.y) / view.s }
+  }
   const coords = (e) => screen(point(e))
   let minScale = 0.08,
-    maxScale = 6
+    maxScale = 6,
+    fitted = true,
+    lastCenter
   const zoomScale = (scale) => clamp(scale, minScale, maxScale)
+  const center = ({ x, y, w, h }) => ({ x: x + w / 2, y: y + h / 2 })
 
-  function layout() {
+  function draw(area = workspace()) {
+    lastCenter = center(area)
+    view.right = area.x + area.w
     const { width, height } = getDoc()
     Object.assign(paper.style, {
       width: width * view.s + 'px',
@@ -21,13 +30,19 @@ export function createViewport({ stage, paper, view, getDoc, paint, overlay }) {
     paint()
     overlay()
   }
+  function layout() {
+    fitted = false
+    draw()
+  }
   function workspace() {
-    const x = parseFloat(getComputedStyle(stage).getPropertyValue('--rail'))
+    const x = stage.querySelector('#rail').offsetWidth
+    const right = inspector.offsetWidth
     const workspace = stage.getBoundingClientRect()
-    let top = 14,
-      bottom = 14
-    for (const bar of x ? [controls, zoomBar] : [dock, controls, zoomBar]) {
+    let top = x ? 22 : 12,
+      bottom = x ? 22 + zoomBar.offsetHeight : 12
+    for (const bar of x ? [] : [dock, controls, zoomBar]) {
       const r = bar.getBoundingClientRect()
+      if (!r.height) continue
       if (r.top + r.height / 2 < workspace.top + workspace.height / 2)
         top = Math.max(top, r.bottom - workspace.top + 8)
       else bottom = Math.max(bottom, workspace.bottom - r.top + 8)
@@ -35,20 +50,20 @@ export function createViewport({ stage, paper, view, getDoc, paint, overlay }) {
     return {
       x,
       y: top,
-      w: stage.clientWidth - x,
-      h: stage.clientHeight - top - bottom,
-      margin: x ? 18 : 8,
+      w: Math.max(1, stage.clientWidth - x - right),
+      h: Math.max(1, stage.clientHeight - top - bottom),
+      margin: x ? 24 : 12,
     }
   }
-  function fit() {
-    const area = workspace()
+  function fit(area = workspace()) {
     const { width, height } = getDoc()
-    view.s = Math.min(Math.max(1, area.w - area.margin * 2) / width, Math.max(1, area.h) / height)
+    view.s = Math.min(Math.max(1, area.w - area.margin * 2) / width, area.h / height)
     minScale = Math.min(0.08, view.s / 6)
     maxScale = Math.max(6, view.s * 6)
     view.x = area.x + (area.w - width * view.s) / 2
     view.y = area.y + (area.h - height * view.s) / 2
-    layout()
+    fitted = true
+    draw(area)
   }
   // Fit document-space points inside the unobstructed workspace. A single
   // point (or a horizontal/vertical line) is valid and uses the zoom cap.
@@ -74,17 +89,25 @@ export function createViewport({ stage, paper, view, getDoc, paint, overlay }) {
     layout()
   }
   function zoom(mult, p) {
+    const { left, top } = stage.getBoundingClientRect()
     if (!p) {
-      const area = workspace()
-      p = { x: area.x + area.w / 2, y: stage.offsetTop + area.y + area.h / 2 }
+      const midpoint = center(workspace())
+      p = { x: left + midpoint.x, y: top + midpoint.y }
     }
     const q = screen(p)
     view.s = zoomScale(view.s * mult)
-    view.x = p.x - q.x * view.s
-    view.y = p.y - stage.offsetTop - q.y * view.s
+    view.x = p.x - left - q.x * view.s
+    view.y = p.y - top - q.y * view.s
     layout()
   }
-  window.addEventListener('resize', fit)
+  function reflow() {
+    const area = workspace()
+    if (fitted || !lastCenter) return fit(area)
+    const next = center(area)
+    view.x += next.x - lastCenter.x
+    view.y += next.y - lastCenter.y
+    draw(area)
+  }
 
-  return { layout, coords, fit, fitPoints, zoom, zoomScale }
+  return { layout, coords, fit, fitPoints, zoom, zoomScale, reflow }
 }

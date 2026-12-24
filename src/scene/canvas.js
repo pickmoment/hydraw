@@ -1,4 +1,5 @@
 import { evaluate } from './object.js'
+import { rasterImage } from './raster.js'
 import { pencilTile } from './pencil.js'
 export { colored } from './object.js'
 
@@ -56,6 +57,15 @@ function pencil(ctx, color, grain) {
   return textures.get(key)
 }
 
+function gradientFill(ctx, { color, gradient: { type, line, end } }) {
+  const [x, y, r] = line
+  const fill =
+    type === 'radial' ? ctx.createRadialGradient(x, y, 0, x, y, r) : ctx.createLinearGradient(...line)
+  fill.addColorStop(0, color)
+  fill.addColorStop(1, end)
+  return fill
+}
+
 // A region and the main canvas use the same clipping, stroke caps and joins.
 export function drawView(ctx, view, paints = view.paints) {
   if (!view.geometry.d) return
@@ -63,6 +73,13 @@ export function drawView(ctx, view, paints = view.paints) {
   ctx.globalAlpha *= view.opacity ?? 1
   if (view.transform) ctx.transform(...view.transform)
   clipCuts(ctx, view.geometry)
+  if (view.imageItem) {
+    const item = view.imageItem
+    const entry = rasterImage(item)
+    if (entry.ready) ctx.drawImage(entry.image, 0, 0, item.rasterWidth, item.rasterHeight)
+    ctx.restore()
+    return
+  }
   ctx.lineJoin = ctx.lineCap = 'round'
   for (const p of paints) {
     if (p.clip) {
@@ -74,7 +91,11 @@ export function drawView(ctx, view, paints = view.paints) {
       ctx.lineWidth = p.width
       ctx.stroke(path(p.d))
     } else {
-      ctx.fillStyle = view.texture ? pencil(ctx, p.color, view.texture) : p.color
+      ctx.fillStyle = p.gradient
+        ? gradientFill(ctx, p)
+        : view.texture
+          ? pencil(ctx, p.color, view.texture)
+          : p.color
       ctx.fill(path(p.d), p.rule)
     }
     if (p.clip) ctx.restore()

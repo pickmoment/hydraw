@@ -56,7 +56,7 @@ export function previewNodeReduction(state) {
   const cutIndex = editingCut ? state.cutIndex : undefined
   if (editingCut && (items.length !== 1 || cutIndex === undefined)) return { before, after, edits }
   for (const item of items) {
-    if (item.text && !editingCut) continue
+    if ((item.text || item.raster) && !editingCut) continue
     const source = editPath(item, cutIndex)
     const plan = source && nodeReduction(item, source, state.simplify)
     if (!plan) continue
@@ -74,7 +74,7 @@ export function reduceSelectedNodes(state) {
 }
 
 export function canBake(i) {
-  return colored(i.fill) && !(colored(i.stroke) && i.width > 0)
+  return !i.raster && colored(i.fill) && !(colored(i.stroke) && i.width > 0)
 }
 
 export function pathPieces(item, split) {
@@ -95,6 +95,7 @@ export function pathPieces(item, split) {
   const build = (group) => {
     const piece = { id: split ? id() : item.id, d: group.map((p) => p.d).join(''), fill: group[0].fill }
     if (item.m) piece.m = item.m.slice()
+    if (item.gradient) piece.gradient = { ...item.gradient }
     if (item.opacity != null) piece.opacity = item.opacity
     if (texture) piece.texture = texture
     if (item.groups) piece.groups = item.groups.slice()

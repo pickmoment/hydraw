@@ -1,3 +1,4 @@
+import { History } from '../src/storage/history.js'
 import { test, expect } from '@playwright/test'
 import sharp from 'sharp'
 import { readFile, stat } from 'node:fs/promises'
@@ -71,24 +72,23 @@ async function pixel(page, x, y) {
 }
 async function snapshot(page) {
   await page.waitForSelector('#status[title*=저장됨]')
-  return page.evaluate(async () => {
-    const req = indexedDB.open('hydraw-studio', 1)
-    return new Promise(
-      (resolve) =>
-        (req.onsuccess = () => {
-          const r = req.result.transaction('local').objectStore('local').get('session')
-          r.onsuccess = () => {
-            const v = r.result,
-              m = new Map(v.items),
-              f = v.frames[v.index]
-            resolve({
-              ...f,
-              layers: f.layers.map((l) => ({ ...l, items: l.items.map((k) => m.get(k)) })),
-            })
-          }
-        }),
-    )
+  const { records, index, renamed } = await page.evaluate(async () => {
+    const read = (req) =>
+      new Promise((resolve, reject) => {
+        req.onsuccess = () => resolve(req.result)
+        req.onerror = () => reject(req.error)
+      })
+    const db = await read(indexedDB.open('hydraw-studio', 1))
+    const store = db.transaction('local').objectStore('local')
+    const { active } = await read(store.get('workspace'))
+    const { index, renamed } = await read(store.get(['drawing', active]))
+    const records = await read(store.getAll(IDBKeyRange.bound(['frame', active], ['frame', active, []])))
+    db.close()
+    return { records, index, renamed }
   })
+  const history = History.restore(records, index, (entries) => new Map(entries), structuredClone)
+  if (renamed !== undefined) history.rename(renamed)
+  return history.get()
 }
 test('pen, color fill, undo, redo, persistence and eraser', async ({ page }) => {
   await blank(page)

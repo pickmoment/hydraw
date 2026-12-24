@@ -1,8 +1,10 @@
 import { processArt } from '../effects/index.js'
 import { bitmap, drawView, drawItem, pixelSize } from './canvas.js'
 import { evaluate } from './object.js'
+import { pendingImages } from './raster.js'
 
 const tiles = new Map()
+const pending = new WeakMap()
 function paintLayer(doc, l, s, keep, preview) {
   const views = l.items.map(evaluate)
   const { width, height } = doc
@@ -44,6 +46,18 @@ export function render(
   }
   const ctx = target.getContext('2d')
   ctx.clearRect(0, 0, w, h)
+  // A superseded thumbnail or editor repaint must not draw an old document.
+  pending.delete(target)
+  const waiting = []
+  for (const layer of doc.layers)
+    if (layer.visible && layer.opacity) waiting.push(...pendingImages(layer.items))
+  if (waiting.length) {
+    pending.set(target, waiting)
+    Promise.all(waiting).then(() => {
+      if (pending.get(target) === waiting) render(doc, target, { s, fast, keep, transparent, eraser })
+    })
+    return target
+  }
   if (keep)
     for (const [key, tile] of tiles)
       if (

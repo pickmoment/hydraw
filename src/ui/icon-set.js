@@ -1,5 +1,8 @@
 // A fixed set keeps unused Lucide icons out of the browser bundle.
 export {
+  SlidersHorizontal,
+  Focus,
+  Settings2,
   ChevronDown,
   MousePointer2,
   PenTool,
@@ -25,6 +28,7 @@ export {
   Pause,
   Download,
   Layers,
+  GripVertical,
   FlipHorizontal2,
   Minus,
   Plus,

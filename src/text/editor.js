@@ -143,7 +143,10 @@ export function createTextEditor({
     // The canvas and application actions handle their own explicit commits.
     field.onblur = (e) => {
       if (draft?.field !== field || !document.hasFocus()) return
-      if (e.relatedTarget?.closest('#panel, [data-action]') || document.querySelector('#panel:hover'))
+      if (
+        e.relatedTarget?.closest('#inspector, [data-action]') ||
+        document.querySelector('#inspector:hover')
+      )
         return
       finish()
     }
@@ -203,6 +206,7 @@ export function createTextEditor({
       }
       const result = item || { id: id(), m: values(m) }
       if (item && (item.fill !== s.color || item.d !== geometry.d)) {
+        if (item.fill !== s.color) delete item.gradient
         if (
           item.fill !== s.color ||
           item.text.value !== geometry.text.value ||

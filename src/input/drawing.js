@@ -2,6 +2,7 @@ import { hit, refresh, id, values, resolveFillReference, fillAt } from '../scene
 import { sound } from '../audio/sound.js'
 import { layerEditable, sceneHierarchy } from '../scene/hierarchy.js'
 import { clamp, dist } from './coordinates.js'
+import { primitivePath } from '../geometry/primitive.js'
 
 export function createDrawing({ state: s, stage, activeLayer, commit, notify, coords }) {
   const view = s.view
@@ -84,7 +85,7 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
         b.balls &&
         !b.m &&
         byId.get(b.id)?.root.type !== 'group' &&
-        (s.sub || (!b.cuts && b.fill === s.color)),
+        (s.sub || (!b.cuts && !b.gradient && b.fill === s.color)),
     )
   }
 
@@ -111,6 +112,18 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
     const first = autoErase && hit(s.doc, p)?.l
     const l = first || activeLayer()
     if (!writable(l)) return
+    if (s.tool === 'blob' && s.primitive) {
+      const d = primitivePath(s.primitive, p, s.blob / 2, s.blob / 2, s.sides)
+      const items = matrices().map((m, j) => ({
+        id: id(),
+        fill: s.color,
+        d,
+        ...(j ? { m: values(m) } : {}),
+      }))
+      l.items.push(...items)
+      s.selected = items[0].id
+      return { ...base, before, t: 'blob', items }
+    }
     if (s.tool === 'blob') {
       let i = blobTarget(l)
       if (s.sub && !i) {
@@ -193,6 +206,20 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
       drag.last = p
     } else if (t === 'blob') {
       const r = dist(p, drag.p)
+      if (drag.items) {
+        const useDefault = r <= 4 / view.s
+        const radius = useDefault
+          ? s.blob / 2
+          : s.primitive === 'rect'
+            ? Math.max(Math.abs(p.x - drag.p.x), Math.abs(p.y - drag.p.y))
+            : r
+        const rect = s.primitive === 'rect' && !useDefault && !e.shiftKey
+        const rx = rect ? Math.max(0.5, Math.abs(p.x - drag.p.x)) : radius
+        const ry = rect ? Math.max(0.5, Math.abs(p.y - drag.p.y)) : radius
+        const d = primitivePath(s.primitive, drag.p, rx, ry, s.sides)
+        for (const item of drag.items) item.d = d
+        return
+      }
       if (r > 4 / view.s) for (const b of drag.balls) b.r = clamp(r, 3, 1000)
       refresh(i)
     }

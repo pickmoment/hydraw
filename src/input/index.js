@@ -19,6 +19,7 @@ import { insertNode, isNodeMode } from '../scene/node-edit.js'
 
 export function setupInput({
   state: s,
+  restoreGesture,
   art,
   activeLayer,
   selected,
@@ -62,7 +63,7 @@ export function setupInput({
     close,
     overlay,
   })
-  const { coords, fit, fitPoints, zoom, layout, zoomScale } = createViewport({
+  const { coords, fit, fitPoints, zoom, layout, zoomScale, reflow } = createViewport({
     stage,
     paper,
     view,
@@ -171,6 +172,7 @@ export function setupInput({
       })
       return
     }
+    if (!text.active) art.focus({ preventScroll: true })
     stage.setPointerCapture(e.pointerId)
     pointers.set(e.pointerId, point(e))
     if (pointers.size > 1) {
@@ -203,7 +205,9 @@ export function setupInput({
       if (settingOrigin) moveOrigin(p)
       return
     }
-    if (s.panel && s.panel !== 'layers' && !(s.panel === 'tool' && s.tool === 'transform')) close()
+    const keepSettings =
+      s.panel === 'tool' && (s.tool === 'transform' || $('#inspector').offsetWidth > 0)
+    if (s.panel && s.panel !== 'layers' && !keepSettings) close()
     const margin = e.target !== art && !guides.handles.some((h) => dist(p, h.p) < 12 / view.s)
     if (e.button === 1 || space || s.hand || margin) {
       // Defer a workspace click until release so panning and pinching keep the current tool.
@@ -228,7 +232,9 @@ export function setupInput({
       drag = curve.down(base)
       return
     }
-    const before = structuredClone(s.doc)
+    // The committed frame is immutable until release. Only a cancelled
+    // gesture needs a fresh copy, even for documents with long pen strokes.
+    const before = s.doc
     if (s.tool === 'transform') {
       const current = selected()
       const priority = (h) => Number(!!s.ball && current?.balls?.[h.j] === s.ball)
@@ -378,6 +384,7 @@ export function setupInput({
     if (s.tool === 'transform') overlay()
   }
   function cancel() {
+    s.transformGuide = null
     if (drag?.t === 'bezier' && s.curve) curve.undo()
     if (drag?.t === 'area') {
       s.marquee = null
@@ -390,9 +397,10 @@ export function setupInput({
       panels()
     }
     if (drag?.t === 'text') text.clearPreview()
-    if (drag?.before) {
-      s.doc = drag.before
+    if (drag?.before && drag.before === s.doc) {
+      s.doc = restoreGesture()
       s.ball = null
+      s.nodeEdit = null
       panels()
     }
     s.eraserPreview = null
@@ -405,6 +413,7 @@ export function setupInput({
     pointers.delete(e.pointerId)
     if (!pointers.size) pinch = null
     if (!drag) return
+    s.transformGuide = null
     sound.end()
     if (e.type === 'pointercancel') {
       cancel()
@@ -472,6 +481,7 @@ export function setupInput({
     ) {
       if (isNodeMode(s.mode)) return addNode(e, false)
       if (selected().text) return text.edit(selected())
+      if (selected().raster) return
       if (s.mode === 'balls') return
       s.ball = null
       s.mode = selected().balls ? 'balls' : 'nodes'
@@ -482,7 +492,7 @@ export function setupInput({
   stage.addEventListener(
     'wheel',
     (e) => {
-      if (e.target.closest('#panel, #rail, #workspace-controls')) return
+      if (e.target.closest('#inspector, #rail, #zoom')) return
       e.preventDefault()
       zoom(Math.exp(-e.deltaY * 0.0015), point(e))
     },
@@ -507,5 +517,14 @@ export function setupInput({
     pointers.clear()
     pinch = null
   })
-  return { fit, fitSelection, zoom, overlay, text, curve, updateDrawingCursor: drawingCursor.update }
+  return {
+    fit,
+    fitSelection,
+    zoom,
+    overlay,
+    text,
+    curve,
+    reflow,
+    updateDrawingCursor: drawingCursor.update,
+  }
 }

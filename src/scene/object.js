@@ -1,5 +1,6 @@
 import { geometry } from './geometry.js'
 import { sourceKind } from './source.js'
+import { gradientLine } from './gradient.js'
 
 export const colored = (v) => !!v && v !== 'none'
 
@@ -19,7 +20,11 @@ function appearance(i, shape) {
   const { d, rule } = shape
   const paints = []
   if (i.contourFills) paints.push(...contours(i))
-  else if (colored(i.fill)) paints.push({ d, rule, color: i.fill })
+  else if (colored(i.fill)) {
+    const paint = { d, rule, color: i.fill }
+    if (i.gradient) paint.gradient = { ...i.gradient, line: gradientLine(shape.inkBounds, i.gradient) }
+    paints.push(paint)
+  }
   const stroke = colored(i.stroke) && i.width > 0
   for (const [index, p] of (i.patches ?? []).entries()) {
     if (!p.stroke) paints.push({ d: p.d, rule: 'evenodd', color: p.fill, clip: { d, rule }, index })
@@ -49,6 +54,7 @@ export function evaluate(item) {
     old.view.opacity === opacity &&
     old.view.texture === texture &&
     old.fill === item.fill &&
+    old.gradient === item.gradient &&
     old.stroke === item.stroke &&
     old.width === item.width &&
     old.contourFills === item.contourFills &&
@@ -58,17 +64,20 @@ export function evaluate(item) {
     opacity,
     texture,
     geometry: shape,
+    ...(item.raster ? { imageItem: item } : {}),
     paints: reuse ? old.view.paints : appearance(item, shape),
     transform: item.m,
   }
-  const { fill, stroke, width, contourFills, patches } = item
-  cache.set(item, { view, fill, stroke, width, contourFills, patches })
+  const { fill, gradient, stroke, width, contourFills, patches } = item
+  cache.set(item, { view, fill, gradient, stroke, width, contourFills, patches })
   return view
 }
 
 export function recolor(item, color) {
+  if (item.raster) return
   if (colored(item.fill)) item.fill = color
   else item.stroke = color
+  delete item.gradient
   delete item.contourFills
   delete item.patches
 }
@@ -78,6 +87,8 @@ export function recolor(item, color) {
 export function editableContours(item) {
   const kind = sourceKind(item)
   return (
+    !item.gradient &&
+    !item.raster &&
     (kind === 'path' || kind === 'text') &&
     !colored(item.stroke) &&
     item.rule !== 'evenodd' &&

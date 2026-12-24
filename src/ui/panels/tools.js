@@ -12,6 +12,9 @@ import {
 import { sourceKind, isPen } from '../../scene/source.js'
 import { geometry } from '../../scene/geometry.js'
 import { penSettings } from './pen.js'
+import { primitiveSettings } from './primitives.js'
+import { selectionCount, selectedItems } from '../../scene/selection.js'
+import { canGradient } from './color.js'
 import { nodeEdit, deletionLimit, hasHandles, scaleNodes, setNodeType } from '../../scene/node-edit.js'
 
 export function symmetryPanel(
@@ -94,7 +97,10 @@ export function toolPanel(context, controls) {
     case 'eraser':
       return strokeSettings(context, controls)
     case 'blob':
-      return blobSettings(context, controls)
+      return (
+        (context.state.primitive ? '' : blobSettings(context, controls)) +
+        primitiveSettings(context, controls)
+      )
     case 'fill':
       return fillSettings(context, controls)
     case 'text':
@@ -117,14 +123,45 @@ export function toolPanel(context, controls) {
               'soft',
             )
           : ''
-      if (item?.text) return editCut + textTransform(context, controls)
-      const settings = transformSettings(context, controls)
+      const commands = s.mode === 'move' ? selectionCommands(context, controls) : ''
+      if (item?.text) return editCut + textTransform(context, controls) + commands
+      const settings = transformSettings(context, controls) + commands
       if ((item && s.mode === 'nodes') || s.ids.size > 1)
         return settings + reduceOptions(item, context, controls)
       return (
         editCut + settings + (item && s.mode === 'move' ? shapeActions(item, context, controls) : '')
       )
   }
+}
+
+function selectionCommands({ state: s, open }, { row, cmd }) {
+  const copy = '<button class="soft grow" data-action="copy" title="복사 (Ctrl+C)">복사</button>'
+  const paste = `<button class="soft grow" data-action="paste" title="붙여넣기 (Ctrl+V)" ${s.clipboard ? '' : 'disabled'}>붙여넣기</button>`
+  if (!s.ids.size) return s.clipboard ? paste : ''
+  const gradient = selectedItems(s).some(canGradient)
+    ? cmd('그라데이션', () => open('color'), 'soft grow')
+    : ''
+  return row(copy + paste + gradient)
+}
+
+function alignmentOptions(s) {
+  const count = selectionCount(s)
+  if (count < 2) return ''
+  const button = (action, label, disabled = false) =>
+    `<button data-action="${action}" ${disabled ? 'disabled' : ''}>${label}</button>`
+  return (
+    '<h3>선택 영역에 정렬</h3><div class="pen-kinds">' +
+    button('align:left', '왼쪽') +
+    button('align:center', '가로 중앙') +
+    button('align:right', '오른쪽') +
+    button('align:top', '위쪽') +
+    button('align:middle', '세로 중앙') +
+    button('align:bottom', '아래쪽') +
+    '</div><div class="segment">' +
+    button('distribute:x', '가로 간격 균등', count < 3) +
+    button('distribute:y', '세로 간격 균등', count < 3) +
+    '</div>'
+  )
 }
 
 function reduceOptions(item, { state, commit, notify }, { cmd, range, note, rule, reopen, $ }) {
@@ -422,6 +459,7 @@ function blobSettings({ state: s, selected, paint, commit, input }, { range, seg
   const i = selected()
   const last = i?.balls ? i : null
   const set = (k, v) => {
+    if (k === 'shape' || k === 'sub') s.primitive = ''
     s[k] = v
     if (last && (k === 'blend' || k === 'roundness')) {
       last[k] = v
@@ -451,6 +489,7 @@ function transformSettings(context, controls) {
   const i = selected()
   if (s.ids.size > 1)
     return (
+      alignmentOptions(s) +
       note(
         '선택한 ' +
           s.ids.size +
@@ -472,15 +511,17 @@ function transformSettings(context, controls) {
         '도형을 누르거나 빈 곳에서 드래그해 여러 개를 감싸세요. Shift를 누르고 클릭하면 선택을 추가하거나 해제할 수 있어요.',
       )
     )
-  let body = segment(
-    { move: '이동', ...(i?.balls ? { balls: '덩어리' } : {}), nodes: '노드 편집' },
-    s.mode,
-    (k) => {
-      s.ball = null
-      s.mode = k
-      input.overlay()
-    },
-  )
+  let body = i.raster
+    ? note('밑그림의 위치, 크기와 회전을 조절할 수 있어요.')
+    : segment(
+        { move: '이동', ...(i?.balls ? { balls: '덩어리' } : {}), nodes: '노드 편집' },
+        s.mode,
+        (k) => {
+          s.ball = null
+          s.mode = k
+          input.overlay()
+        },
+      )
   if (i) {
     if (s.mode === 'nodes') return body + nodeOptions(i, context, controls)
     if (s.mode === 'balls' && i.balls) body += ballOptions(i, context, controls)

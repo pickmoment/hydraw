@@ -85,11 +85,11 @@ export function createDrawingCursor({ state, stage, art, coords, blobPreview, is
     const dy = vertical * zoom + 5
     const labelX = Math.max(14, dx)
     const labelY = Math.max(14, dy)
-    const labelLeft = x + labelX + 138 > window.innerWidth
+    const labelLeft = x + labelX + 138 > state.view.right
     const labelAbove = y + labelY + 32 > window.innerHeight
     const iconAbove = y - dy - pointerSize > stage.offsetTop
     const roomLeft = x - dx - pointerSize > 0
-    const roomRight = x + dx + pointerSize < window.innerWidth
+    const roomRight = x + dx + pointerSize < state.view.right
     const iconLeft = roomLeft && (!roomRight || (!blob && iconAbove === labelAbove && !labelLeft))
     const sx = iconLeft ? -1 : 1
     const sy = iconAbove ? -1 : 1

@@ -34,7 +34,9 @@ function boundaryMask(doc, sources, subject, ctx) {
     const { view, paint, n } = subject
     const above = view.paints.slice(n + 1)
     // The label represents coverage, independently of the current color's alpha.
-    drawView(ctx, { ...view, opacity: 1, texture: 0 }, [{ ...paint, color: '#000' }])
+    drawView(ctx, { ...view, opacity: 1, texture: 0 }, [
+      { ...paint, gradient: undefined, color: '#000' },
+    ])
     // An outline belongs to the stroke channel. Keep it out of the fill
     // label even when its center line runs through the owner's interior.
     if (!paint.stroke) {
@@ -95,7 +97,10 @@ function paintSurface(subject, region, color) {
       delete i.contourFills
       i.fill = color
     } else i.contourFills = fills
-  } else i.fill = color
+  } else {
+    i.fill = color
+    delete i.gradient
+  }
 }
 
 export function fillAt(doc, sources, destination, mode, pin, points, color, gap) {
@@ -105,7 +110,11 @@ export function fillAt(doc, sources, destination, mode, pin, points, color, gap)
   for (const p of points) {
     ctx.clearRect(0, 0, doc.width, doc.height)
     const subject = surface(sources, p)
-    const direct = subject && (mode === 'all' || mode === 'current') && (!pin || pin === subject.l.id)
+    const direct =
+      subject &&
+      !subject.i.raster &&
+      (mode === 'all' || mode === 'current') &&
+      (!pin || pin === subject.l.id)
     const layer = direct ? subject.l : destination
     if (!layer || !layerEditable(layer, pin)) {
       locked = true
@@ -121,6 +130,7 @@ export function fillAt(doc, sources, destination, mode, pin, points, color, gap)
       const previous = hit(doc, p, destination.id, false, 0)?.i
       if (
         previous?.rule === 'evenodd' &&
+        !previous.gradient &&
         !previous.stroke &&
         !previous.m &&
         !previous.cuts &&

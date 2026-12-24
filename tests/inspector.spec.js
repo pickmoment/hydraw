@@ -15,19 +15,18 @@ test('shape brush label fits the toolbar and opens the matching options', async 
   await expect(page.locator('#panel h2')).toHaveText('도형 브러시')
 })
 
-test('the floating desktop toolbar leaves workspace below it available for panning', async ({
+test('the docked rail spans the workspace and the adjacent gutter supports panning', async ({
   page,
 }, info) => {
   await setup(page)
   const rail = await page.locator('#rail').boundingBox()
   const stage = await page.locator('#stage').boundingBox()
-  expect(rail.y).toBeGreaterThan(stage.y)
-  expect(rail.height).toBeLessThan(stage.height * 0.65)
-
-  const x = rail.x + rail.width / 2
-  const y = rail.y + rail.height + 36
+  expect(rail.y).toBe(stage.y)
+  expect(rail.height).toBe(stage.height)
+  const x = rail.x + rail.width + 10
+  const y = rail.y + rail.height / 2
   expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.id, { x, y })).toBe('stage')
-  await page.screenshot({ path: info.outputPath('floating-toolbar.png') })
+  await page.screenshot({ path: info.outputPath('docked-toolbar.png') })
 
   const paper = page.locator('#paper')
   const before = await paper.boundingBox()
@@ -117,7 +116,7 @@ test('color and pen controls update both the cursor and the next stroke', async 
 })
 
 test('hand pans without drawing and full view reclaims the header height', async ({ page }) => {
-  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.setViewportSize({ width: 1366, height: 720 })
   const { drag } = await setup(page)
   const hand = page.locator('[data-action=hand]')
   const paper = page.locator('#paper')
@@ -202,7 +201,7 @@ test('pressing the active tool opens details without changing the drawing area',
     const dock = page.locator('#workspace-controls')
     const settings = page.locator('#dock .tool.active')
     await expect(dock.getByRole('button', { name: '색상 만들기' })).toBeInViewport({ ratio: 1 })
-    await expect(dock.getByRole('button', { name: '레이어' })).toBeVisible()
+    await expect(page.locator('#side').getByRole('button', { name: '레이어' })).toBeVisible()
     await expect(dock.getByRole('button', { name: '도구 설정' })).toHaveCount(0)
     await expect(page.locator('#panel')).toBeHidden()
     await page.screenshot({ path: info.outputPath(width + '-canvas.png') })
@@ -214,8 +213,9 @@ test('pressing the active tool opens details without changing the drawing area',
     const button = await settings.boundingBox()
     const popup = await panel.boundingBox()
     if (width >= 900) {
-      expect(popup.x - (button.x + button.width)).toBeCloseTo(12)
-      expect(popup.y).toBeCloseTo(button.y)
+      expect(popup.x).toBeGreaterThan(before.x + before.width)
+      expect(popup.x + popup.width).toBeCloseTo(width)
+      expect(popup.y).toBeGreaterThan((await page.locator('#inspector-tabs').boundingBox()).y)
     } else {
       expect(popup.y + popup.height).toBeLessThan(button.y)
       expect(popup.x).toBeLessThan(button.x + button.width / 2)
@@ -225,7 +225,8 @@ test('pressing the active tool opens details without changing the drawing area',
     await panel.getByText('세부 설정', { exact: true }).click()
     await expect(panel.getByRole('slider', { name: '필압 감도' })).toBeVisible()
     const expanded = await panel.boundingBox()
-    expect(expanded.height).toBeGreaterThan(popup.height)
+    if (width >= 900) expect(expanded).toEqual(popup)
+    else expect(expanded.height).toBeGreaterThan(popup.height)
     expect(expanded.y + expanded.height).toBeLessThan(height)
     await page.screenshot({ path: info.outputPath(width + '-details.png') })
     expect(await art.boundingBox()).toEqual(before)
@@ -236,7 +237,7 @@ test('pressing the active tool opens details without changing the drawing area',
   }
 })
 
-test('expanded settings shift up to fit and return to the tool when collapsed', async ({ page }) => {
+test('expanded settings scroll within the dock above the palette', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 600 })
   await page.goto('/')
   await page.locator('[data-action="tool:pen"]').click()
@@ -246,14 +247,11 @@ test('expanded settings shift up to fit and return to the tool when collapsed', 
   const compact = await panel.boundingBox()
   const controls = await page.locator('#workspace-controls').boundingBox()
 
+  const initial = await panel.evaluate((el) => el.scrollHeight)
   await summary.click()
-  await expect
-    .poll(async () => {
-      const box = await panel.boundingBox()
-      return box.y < compact.y && box.y + box.height < controls.y
-    })
-    .toBe(true)
-  expect((await panel.boundingBox()).height).toBeGreaterThan(compact.height)
+  expect(await panel.boundingBox()).toEqual(compact)
+  expect(compact.y + compact.height).toBeLessThanOrEqual(controls.y)
+  expect(await panel.evaluate((el) => el.scrollHeight)).toBeGreaterThan(initial)
   await panel.getByRole('slider', { name: '거칠기' }).scrollIntoViewIfNeeded()
   await expect(panel.getByRole('slider', { name: '거칠기' })).toBeInViewport()
 

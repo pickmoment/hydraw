@@ -5,6 +5,7 @@ import { nodeEdit, shiftNodes, deleteNodes, isNodeMode } from './node-edit.js'
 import {
   groupAncestors,
   groupPath,
+  layerEditable,
   membersOf,
   pruneGroups,
   sceneHierarchy,
@@ -36,6 +37,9 @@ function selectedNodes(hierarchy, ids) {
 
 export const selectedItems = (s) =>
   s.ids.size ? selectedNodes(hierarchyOf(s), s.ids).map(({ item }) => item) : []
+
+const rootsOf = (nodes) => [...new Set(nodes.map((node) => node.root))]
+export const selectionCount = (s) => rootsOf(selectedNodes(hierarchyOf(s), s.ids)).length
 
 export const selectable = (s) =>
   hierarchyOf(s)
@@ -108,6 +112,97 @@ export function selectBox(s, a, b, base) {
   s.ids = new Set(hierarchy.objects.filter(({ root }) => inside.has(root)).map(({ item }) => item.id))
 }
 
+// Duplicate and paste both remap every nested group. Store only detached items,
+// never layer references, in the clipboard so it survives document switches.
+function cloneNodes(nodes) {
+  const remap = new Map()
+  return nodes.map((node) => {
+    const copy = { ...structuredClone(node.item), id: id() }
+    writeGroups(
+      copy,
+      groupAncestors(node).map((group) => {
+        if (!remap.has(group)) remap.set(group, id())
+        return remap.get(group)
+      }),
+    )
+    return copy
+  })
+}
+
+function translate(items, dx, dy) {
+  if (!dx && !dy) return
+  const move = new DOMMatrix().translate(dx, dy)
+  for (const item of items) item.m = values(move.multiply(matrix(item)))
+}
+
+export function copySelection(s) {
+  if (s.tool !== 'transform') return false
+  const nodes = selectedNodes(hierarchyOf(s), s.ids)
+  if (!nodes.length) return false
+  s.clipboard = { items: cloneNodes(nodes), source: s.doc.docId }
+  return true
+}
+
+export function pasteSelection(s) {
+  const clip = s.clipboard
+  if (!clip?.items.length) return false
+  const { layers, docId, width, height } = s.doc
+  const editable = layers.filter((layer) => layerEditable(layer, s.pin))
+  const destination = editable.find((layer) => layer.role === 'ink') ?? editable.at(-1)
+  if (!destination) return false
+  const nodes = sceneHierarchy({ layers: [{ ...destination, items: clip.items }] }).objects
+  const copies = cloneNodes(nodes)
+  const [start, , end] = frame(copies)
+  // Preserve coordinates on the first cross-document paste when they fit.
+  const step = clip.step != null && clip.target === docId ? clip.step + 1 : Number(clip.source === docId)
+  function offset(axis, length) {
+    const delta = step * 28
+    if (start[axis] + delta >= 0 && end[axis] + delta <= length) return delta
+    return (length - start[axis] - end[axis]) / 2
+  }
+  translate(copies, offset('x', width), offset('y', height))
+  for (const copy of copies) destination.items.push(copy)
+  clip.target = docId
+  clip.step = step
+  s.ids = new Set(copies.map((item) => item.id))
+  s.mode = 'move'
+  s.ball = s.nodeEdit = null
+  s.picking = s.hand = false
+  return true
+}
+
+function arrange(nodes, op, arg) {
+  const roots = rootsOf(nodes)
+  const distribute = op === 'distribute'
+  if (roots.length < (distribute ? 3 : 2)) return false
+  const options = distribute ? ['x', 'y'] : ['left', 'center', 'right', 'top', 'middle', 'bottom']
+  if (!options.includes(arg)) return false
+  const axis = distribute ? arg : options.indexOf(arg) < 3 ? 'x' : 'y'
+  const boxes = roots.map((root) => {
+    const items = membersOf(root).map((node) => node.item)
+    const [a, , b] = frame(items)
+    return { items, start: a[axis], end: b[axis] }
+  })
+  const move = (items, delta) => translate(items, axis === 'x' ? delta : 0, axis === 'y' ? delta : 0)
+  if (distribute) {
+    boxes.sort((a, b) => a.start - b.start || a.end - b.end)
+    const total = boxes.reduce((sum, b) => sum + b.end - b.start, 0)
+    const gap = (boxes.at(-1).end - boxes[0].start - total) / (boxes.length - 1)
+    let next = boxes[0].end + gap
+    for (const { items, start, end } of boxes.slice(1, -1)) {
+      move(items, next - start)
+      next += end - start + gap
+    }
+  } else {
+    const min = Math.min(...boxes.map((b) => b.start))
+    const max = Math.max(...boxes.map((b) => b.end))
+    const fraction = (options.indexOf(arg) % 3) / 2
+    for (const { items, start, end } of boxes)
+      move(items, (min - start) * (1 - fraction) + (max - end) * fraction)
+  }
+  return true
+}
+
 export function editSelection(s, op, arg) {
   if (!s.ids.size) return false
   const hierarchy = hierarchyOf(s)
@@ -116,7 +211,7 @@ export function editSelection(s, op, arg) {
   if (isNodeMode(s.mode) && (op === 'delete' || op === 'nudge')) {
     if (nodes.length !== 1) return false
     const item = nodes[0].item
-    if (s.mode === 'cuts' ? !item.cuts?.[s.cutIndex] : item.text) return false
+    if (s.mode === 'cuts' ? !item.cuts?.[s.cutIndex] : item.text || item.raster) return false
     const edit = nodeEdit(s, item)
     if (op === 'delete') return deleteNodes(edit)
     const [x, y] = arg.split(',').map(Number)
@@ -143,7 +238,9 @@ export function editSelection(s, op, arg) {
     }
     // Removing the last positive stamp also removes its now orphaned cuts.
   }
-  if (op === 'group') {
+  if (op === 'align' || op === 'distribute') {
+    if (!arrange(nodes, op, arg)) return false
+  } else if (op === 'group') {
     if (nodes.every(({ root }) => root === nodes[0].root)) return false
     const group = id()
     pruneGroups(s.doc, hierarchy)
@@ -160,22 +257,10 @@ export function editSelection(s, op, arg) {
           .map((group) => group.id),
       )
   } else if (op === 'duplicate') {
-    const remap = new Map()
-    const move = new DOMMatrix().translate(28, 28)
-    const copies = nodes.map((node) => {
-      const { item, layer } = node
-      const copy = { ...structuredClone(item), id: id(), m: values(move.multiply(matrix(item))) }
-      writeGroups(
-        copy,
-        groupAncestors(node).map((group) => {
-          if (!remap.has(group)) remap.set(group, id())
-          return remap.get(group)
-        }),
-      )
-      return { layer, copy }
-    })
-    for (const { layer, copy } of copies) layer.items.push(copy)
-    s.ids = new Set(copies.map(({ copy }) => copy.id))
+    const copies = cloneNodes(nodes)
+    translate(copies, 28, 28)
+    copies.forEach((copy, index) => nodes[index].layer.items.push(copy))
+    s.ids = new Set(copies.map((copy) => copy.id))
   } else if (op === 'delete') {
     const removed = new Set(nodes.map(({ item }) => item))
     pruneGroups(s.doc, hierarchy)
@@ -185,8 +270,11 @@ export function editSelection(s, op, arg) {
     s.ids.clear()
   } else if (op === 'nudge') {
     const [x, y] = arg.split(',').map(Number)
-    const move = new DOMMatrix().translate(x, y)
-    for (const { item } of nodes) item.m = values(move.multiply(matrix(item)))
+    translate(
+      nodes.map((node) => node.item),
+      x,
+      y,
+    )
   } else return false
   s.mode = 'move'
   return true

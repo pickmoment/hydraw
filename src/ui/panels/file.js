@@ -2,18 +2,32 @@ import { icon } from '../icons.js'
 import { sound } from '../../audio/sound.js'
 import { defaultSize, validSize, sameSize } from '../../shared/dimensions.js'
 
-export function filePanel({ state: { doc } }, { action, rule }) {
+export function filePanel({ state, preference }, { action, rule, segment, checkbox }) {
+  const { doc } = state
   return (
     '<div>' +
     action('gallery', 'FilePlus2', '새 그림 · 밑그림') +
     action('rename', 'FilePenLine', '이름 변경') +
     action('resize', 'Scaling', `그림 크기 · ${doc.width} × ${doc.height} px`) +
     action('load', 'FolderOpen', '불러오기 · Hydraw, SVG') +
+    action('load:image', 'Images', '사진 밑그림 추가') +
     action('save', 'Save', '프로젝트 저장') +
     rule +
     action('panel:sound', sound.volume ? 'Volume2' : 'VolumeX', '소리 설정') +
     action('help', 'CircleHelp', '도움말 및 단축키') +
-    '</div>'
+    action('focusMode', 'Focus', '집중 모드') +
+    '</div>' +
+    rule +
+    '<h3>작업 화면</h3>' +
+    segment({ system: '시스템', light: '라이트', dark: '다크' }, state.theme, (v) =>
+      preference('theme', v),
+    ) +
+    '<label class="line option">배경 점 격자' +
+    checkbox(state.dots, (v) => preference('dots', v)) +
+    '</label>' +
+    '<label class="line option">스마트 안내선' +
+    checkbox(state.smartGuides, (v) => preference('smartGuides', v)) +
+    '</label>'
   )
 }
 

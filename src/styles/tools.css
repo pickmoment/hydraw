@@ -1,14 +1,15 @@
 #rail {
   z-index: 3;
-  left: 8px;
-  top: 10px;
-  width: calc(var(--rail) - 4px);
-  border-radius: 11px;
+  inset: 0 auto 0 0;
+  width: var(--rail);
+  border: 0;
+  border-right: 1px solid var(--line);
+  box-shadow: none;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  padding: 4px 2px;
+  padding: 10px 6px;
 }
 #dock {
   display: flex;
@@ -18,12 +19,13 @@
   width: 100%;
 }
 #dock button {
+  position: relative;
   flex-direction: column;
   width: 100%;
-  height: clamp(41px, 5.6vh, 48px);
+  height: clamp(48px, 7vh, 58px);
   gap: 3px;
   border-radius: 9px;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: -0.03em;
   white-space: nowrap;
   font-weight: 550;
@@ -32,16 +34,36 @@
 #dock .active,
 #side .active {
   font-weight: 700;
-  color: #444bd8;
+  color: var(--blue);
   background: var(--pale);
 }
 #dock .tool.active svg {
   stroke-width: 2;
 }
+#dock .tool-settings-hint {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--blue);
+}
+#dock .tool-settings-hint svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+}
+#dock button[aria-expanded='true'] .tool-settings-hint svg {
+  transform: rotate(180deg);
+}
 #dock [data-action='tool:blob'] span {
   font-size: 0.9em;
 }
-#dock .tool[data-action='tool:transform'] svg {
+#dock .tool[data-action='tool:transform'] > svg {
   fill: currentColor;
   stroke-width: 1.2;
 }
@@ -49,11 +71,6 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  left: calc(var(--rail) + 12px);
-  bottom: 12px;
-  max-width: calc(100% - var(--rail) - 24px);
-  padding: 3px 5px;
-  border-radius: 10px;
   z-index: 3;
 }
 #side {
@@ -95,7 +112,8 @@
 }
 #utility {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: 1fr;
+  margin-top: auto;
   width: 100%;
   padding-top: 3px;
   border-top: 1px solid var(--line);
@@ -103,7 +121,7 @@
 #utility button {
   color: var(--gray);
   min-width: 0;
-  min-height: 28px;
+  min-height: 36px;
 }
 button.swatch,
 button.rainbow {
@@ -118,7 +136,7 @@ button.rainbow {
 }
 button.rainbow {
   border: 1px solid #d4d6df;
-  background: #fff;
+  background: var(--surface);
 }
 button.rainbow:hover {
   background: var(--pale);

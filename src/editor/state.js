@@ -61,6 +61,8 @@ export function createState(doc) {
     eraser: 48,
     blob: 140,
     shape: 'circle',
+    primitive: '',
+    sides: 5,
     blend: 0.55,
     roundness: 1,
     sub: false,

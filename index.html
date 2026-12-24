@@ -14,7 +14,7 @@
     <header id="top"></header>
     <main id="stage">
       <div id="paper">
-        <canvas id="art" aria-label="그림 캔버스"></canvas>
+        <canvas id="art" tabindex="-1" aria-label="그림 캔버스"></canvas>
         <svg id="overlay"></svg>
         <svg id="blob-preview" aria-hidden="true" hidden>
           <defs>
@@ -30,11 +30,38 @@
         <nav id="dock" aria-label="그리기 도구"></nav>
         <div id="utility"></div>
       </div>
-      <div id="workspace-controls" class="float">
-        <div id="colors" role="group" aria-label="빠른 색상"></div>
-        <nav id="side" aria-label="그림 설정"></nav>
-      </div>
+      <aside id="inspector" aria-label="속성 및 레이어">
+        <div
+          id="splitter"
+          tabindex="0"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="속성 패널 너비"
+        ></div>
+        <div id="inspector-tabs" class="segment">
+          <button data-action="properties">도구 속성</button>
+          <button data-action="layerList">레이어</button>
+        </div>
+        <div id="inspector-body">
+          <section id="properties" class="stack"></section>
+          <section id="panel" hidden></section>
+          <div id="workspace-controls" class="float">
+            <button id="quick-tool" data-action="panel:tool"></button>
+            <div class="line color-heading">
+              <h3>색상</h3>
+              <button data-action="editColor"></button>
+            </div>
+            <div id="colors" role="group" aria-label="빠른 색상"></div>
+            <div id="recent-colors" role="group" aria-label="최근 색상"></div>
+            <nav id="side" aria-label="그림 설정"></nav>
+          </div>
+          <section id="quick-layers"></section>
+        </div>
+      </aside>
       <div id="zoom" class="float"></div>
+      <button id="exit-focus" class="float" data-action="focusMode" title="집중 모드 종료 (Tab)">
+        집중 모드 종료
+      </button>
       <nav id="curve-actions" class="float" aria-label="베지어 그리기" hidden>
         <button data-action="curveCancel">취소</button>
         <button data-action="curveUndo">마지막 점 삭제</button>
@@ -47,7 +74,6 @@
         <button data-action="duplicate">복제</button>
         <button data-action="delete" class="danger">삭제</button>
       </nav>
-      <section id="panel" hidden></section>
       <button id="node-delete" data-action="delete" class="float danger" hidden>노드 삭제</button>
       <div id="toast" role="status"></div>
       <div id="cursor"></div>
@@ -70,7 +96,7 @@
       </div>
     </main>
     <dialog id="modal"></dialog>
-    <input hidden id="file" type="file" accept=".hydraw,.svg" />
+    <input hidden id="file" type="file" accept=".hydraw,.hydraw-backup,.svg,.png,.jpg,.jpeg,.webp" />
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

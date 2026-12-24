@@ -4,10 +4,12 @@
   height: calc(100dvh - var(--head));
   overflow: hidden;
   touch-action: none;
-  background:
-    radial-gradient(circle, #d4d7df 0.7px, transparent 0.95px) center/18px 18px,
-    #f2f3f6;
-  --center: calc((100% + var(--rail)) / 2);
+  background: var(--workspace);
+  --center: calc((100% + var(--rail) - var(--sidebar)) / 2);
+}
+.dots #stage {
+  background-image: radial-gradient(circle, var(--dot) 0.85px, transparent 1px);
+  background-size: 18px 18px;
 }
 #paper {
   position: absolute;
@@ -15,7 +17,7 @@
   touch-action: none;
   box-shadow:
     0 1px 3px #22294016,
-    0 6px 24px #2229400d,
+    0 10px 26px #2229401f,
     0 0 0 1px #2229400a;
 }
 #art,
@@ -43,6 +45,7 @@
 }
 #art {
   cursor: var(--art-cursor, crosshair);
+  outline: none;
   touch-action: none;
 }
 #art.pen-cursor-visible,
@@ -96,9 +99,9 @@
   gap: 6px;
   white-space: nowrap;
   padding: 4px 7px;
-  border: 1px solid #e1e4ec;
+  border: 1px solid var(--line);
   border-radius: 6px;
-  background: #fff;
+  background: var(--surface);
   box-shadow: var(--float);
   font-size: 12px;
 }
@@ -120,8 +123,8 @@
 }
 
 .float {
-  background: white;
-  border: 1px solid #dfe1e8;
+  background: var(--surface);
+  border: 1px solid var(--line);
   box-shadow: var(--float);
   position: absolute;
   z-index: 2;
@@ -185,7 +188,7 @@
   padding: 0 14px;
   font-size: 13px;
 }
-#panel:not([hidden]) + #node-delete {
+#stage:has(#panel:not([hidden])) #node-delete {
   display: none;
 }
 #selection {
@@ -209,26 +212,4 @@
 #selection [data-action='ungroup'] {
   background: var(--pale);
   color: var(--blue);
-}
-@media (min-width: 900px) and (min-height: 600px) {
-  #panel:not(.popover) {
-    --panel-top-gap: 14px;
-    --panel-bottom-gap: 62px;
-    position: absolute;
-    left: calc(var(--rail) + 12px);
-    top: auto;
-    bottom: var(--panel-bottom-gap);
-    width: 310px;
-    max-height: calc(100% - var(--panel-top-gap) - var(--panel-bottom-gap));
-    overflow: auto;
-  }
-  #panel:is([data-pos='tool'], [data-pos='text']) {
-    left: calc(var(--tool-anchor-right, var(--rail)) + 12px);
-    top: var(--tool-anchor-top, var(--panel-top-gap));
-    bottom: auto;
-  }
-  #paper[data-text-side='right'] ~ #panel[data-pos='text'] {
-    left: auto;
-    right: 12px;
-  }
 }

@@ -22,7 +22,13 @@ export function resolveFillReference(layers, destination, { mode, ids }) {
         return false
     }
   })
-  const sources = selected.filter((layer) => !exclusionReason(layer))
+  const sources = selected
+    .filter((layer) => !exclusionReason(layer))
+    .map((layer) =>
+      layer.items?.some((item) => item.raster)
+        ? { ...layer, items: layer.items.filter((item) => !item.raster) }
+        : layer,
+    )
   let warning = ''
   if (mode === 'custom' && !selected.length) warning = '참조할 레이어를 하나 이상 선택하세요.'
   else if (mode === 'ink' && !selected.length)
