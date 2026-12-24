@@ -26,7 +26,9 @@ export function createViewport({ stage, paper, view, getDoc, paint, overlay }) {
       top: view.y + 'px',
       left: view.x + 'px',
     })
-    document.querySelector('.pct').textContent = Math.round(view.s * 100) + '%'
+    const percent = document.querySelector('.pct')
+    percent.textContent = Math.round(view.s * 100) + '%'
+    percent.setAttribute('aria-label', '확대율 ' + percent.textContent + ' · 화면에 맞춤')
     paint()
     overlay()
   }

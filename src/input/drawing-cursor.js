@@ -66,7 +66,7 @@ export function createDrawingCursor({ state, stage, art, coords, isDrawing, susp
   }
 
   function update(checkTarget = true) {
-    if (!pointer || state.tool !== 'pen' || suspended()) {
+    if (!pointer || state.tool !== 'pen' || state.tracing || suspended()) {
       show(false)
       return
     }

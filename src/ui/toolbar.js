@@ -17,13 +17,13 @@ export function createToolbar({ state, session, tools, activeLayer }) {
   $('#stage').append(saveAlert)
   function top() {
     $('#top').innerHTML =
-      `<button class="logo" data-action="gallery" aria-label="새 그림 · 밑그림" title="새 그림 · 밑그림"><img alt="" src="${mark}">Hydraw</button>
+      `<button class="logo" data-action="gallery" aria-label="새 그림 시작하기" title="새 그림 시작하기"><img alt="" src="${mark}">Hydraw</button>
  <div class="sep"></div>
- <button class="title ${on('file')}" data-action="panel:file" title="그림 메뉴"><span>${esc(state.doc.name)}</span>${icon('ChevronDown', 15)}</button>
+ <button class="title" data-action="panel:file" title="그림 메뉴" aria-label="그림 메뉴 · ${esc(state.doc.name)}">${icon('Menu', 17)}<span>${esc(state.doc.name)}</span>${icon('ChevronDown', 14)}</button>
  <span id="status"></span>
  <div class="grow"></div>
- ${btn('gallery:header', 'FilePlus2', '새 그림', 'new-art', 18)}
- ${btn('drawingList', 'Images', '그림 목록', 'drawing-library', 18)}
+ <button class="new-art" data-action="gallery:header" title="새 그림" aria-label="새 그림" aria-haspopup="dialog">${icon('FilePlus2', 18)}<span class="label">새 그림</span></button>
+ <button class="drawing-library" data-action="drawingList" title="그림 목록" aria-label="그림 목록" aria-haspopup="dialog">${icon('Images', 18)}<span class="label">그림 목록</span></button>
  <div class="sep"></div><div class="history">${btn('undo', 'Undo2', '실행 취소 (Ctrl+Z)', '', 18)}${btn('redo', 'Redo2', '다시 실행 (Ctrl+Shift+Z)', '', 18)}</div>
  <div class="sep"></div>
  ${btn('focusMode', 'Focus', '집중 모드 (Tab)', 'focus-toggle', 18)}
@@ -31,7 +31,18 @@ export function createToolbar({ state, session, tools, activeLayer }) {
  <button class="primary" data-action="panel:export" title="내보내기" aria-label="내보내기">${icon('Download', 17)}<span class="label">내보내기</span></button>`
     $('.doc-size').textContent =
       `${state.doc.width.toLocaleString('en-US')} × ${state.doc.height.toLocaleString('en-US')} px`
+    popoverState()
     status()
+  }
+  function popoverState() {
+    for (const button of document.querySelectorAll(
+      '#top [data-action^="panel:"], #utility [data-action^="panel:"]',
+    )) {
+      const expanded = button.dataset.action === 'panel:' + state.panel
+      button.setAttribute('aria-controls', 'panel')
+      button.setAttribute('aria-expanded', expanded)
+      button.classList.toggle('active', expanded)
+    }
   }
   function status() {
     const { saved, drawings, recovery } = session
@@ -119,10 +130,15 @@ export function createToolbar({ state, session, tools, activeLayer }) {
       pen: state.pen.size,
       sketch: state.pen.size,
       touch: state.touchSize,
-      eraser: state.eraser,
+      eraser: state.eraseMode === 'stroke' ? state.eraser : null,
       text: state.text.size,
     }[t]
-    const label = t === 'pen' ? penPresets[state.pen.tip]?.label : tools[t]
+    const label =
+      t === 'pen'
+        ? penPresets[state.pen.tip]?.label
+        : t === 'eraser' && state.eraseMode === 'object'
+          ? '도형 지우기'
+          : tools[t]
     const value = state.sketching
       ? state.eraseDivider
         ? '밑그림 선 지우기'
@@ -133,6 +149,8 @@ export function createToolbar({ state, session, tools, activeLayer }) {
         button.innerHTML = icon('SlidersHorizontal', 15) + '<span></span>' + icon('ChevronDown', 13)
       if (button.children[1].textContent !== value) button.children[1].textContent = value
       button.title = tools[t] + ' 설정'
+      button.setAttribute('aria-label', value === tools[t] ? button.title : value + ' · ' + button.title)
+      button.setAttribute('aria-controls', 'panel')
       button.setAttribute('aria-expanded', String(state.panel === 'tool'))
     }
   }
@@ -148,7 +166,7 @@ export function createToolbar({ state, session, tools, activeLayer }) {
         const hint = active
           ? `<i class="tool-settings-hint" aria-hidden="true">${icon('ChevronDown', 11)}</i>`
           : ''
-        return `<button class="tool ${active ? 'active' : ''}" aria-pressed="${active}"${settings} data-action="tool:${k}" title="${tools[k]} (${state.keys[k]}) · 한 번 더 눌러 설정">${toolArt(k)}<span>${tools[k]}</span>${hint}</button>`
+        return `<button class="tool ${active ? 'active' : ''}" tabindex="${active ? 0 : -1}" aria-keyshortcuts="${state.keys[k]}" aria-pressed="${active}"${settings} data-action="tool:${k}" title="${tools[k]} (${state.keys[k]}) · 한 번 더 눌러 설정">${toolArt(k)}<span>${tools[k]}</span>${hint}</button>`
       })
       .join('')
     if (focused) bar.querySelector(`[data-action="${focused}"]`)?.focus({ preventScroll: true })
@@ -183,7 +201,8 @@ export function createToolbar({ state, session, tools, activeLayer }) {
       .join('')
     $('#utility').innerHTML =
       btn('panel:sound', sound.volume ? 'Volume2' : 'VolumeX', '소리 설정', on('sound'), 18) +
-      btn('help', 'CircleHelp', '도움말 및 단축키', '', 18)
+      btn('help', 'CircleHelp', '도움말 및 단축키 (?)', '', 18)
+    popoverState()
     if (focused) side.querySelector(`[data-action="${focused}"]`)?.focus({ preventScroll: true })
     $('#zoom [data-action=hand]').setAttribute('aria-pressed', String(!!state.hand))
     const fullscreen = $('[data-action=canvasView]')

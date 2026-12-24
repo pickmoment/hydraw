@@ -37,6 +37,10 @@
   header .title {
     font-size: 13px;
     gap: 4px;
+    padding: 0 6px;
+  }
+  header .title svg:last-child {
+    display: none;
   }
   .title span {
     max-width: 29vw;
@@ -198,6 +202,7 @@
     right: auto;
   }
   #panel.popover {
+    padding: var(--inset);
     top: 6px;
     bottom: auto;
     max-height: calc(100% - var(--dock) - var(--gap) - 20px);
@@ -244,7 +249,6 @@
     width: 29px;
     min-width: 29px;
   }
-  #zoom .hand,
   #zoom .sep {
     display: none;
   }
@@ -269,7 +273,8 @@
     left: 8px;
     bottom: auto;
     transform: none;
-    max-width: calc(100% - 250px);
+    /* Leave room for the zoom controls and a gap between the two bars. */
+    max-width: calc(100% - 280px);
   }
   #colors {
     gap: 4px;
@@ -319,10 +324,6 @@
   }
 }
 @media (max-width: 620px) and (max-height: 599px) and (orientation: landscape) {
-  #zoom .hand,
-  #zoom .sep {
-    display: none;
-  }
   #side button {
     width: 31px;
     min-width: 31px;

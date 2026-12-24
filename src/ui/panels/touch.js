@@ -17,9 +17,6 @@ export function touchSettings({ state }, { preview, range, note, drawPreviews })
     })
   }
   return (
-    '<div class="touch-preview" role="img" aria-label="유화 붓결 미리보기">' +
-    preview(sample, 500, 144) +
-    '</div>' +
     range(
       '크기',
       state.touchSize,
@@ -42,6 +39,9 @@ export function touchSettings({ state }, { preview, range, note, drawPreviews })
       100,
       '%',
     ) +
-    note('화풍을 적용한 면을 쓸어 보세요. 칠한 색은 유지하고 붓결만 드래그 방향으로 정돈합니다.')
+    '<div class="touch-preview" role="img" aria-label="유화 붓결 미리보기">' +
+    preview(sample, 500, 144) +
+    '</div>' +
+    note('화풍을 적용한 면을 쓸어 붓결을 바꿔요. 칠한 색은 그대로 유지됩니다.')
   )
 }

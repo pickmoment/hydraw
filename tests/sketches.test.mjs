@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import paper from 'paper'
-import { sketches, patternTemplates, findSketch } from '../src/artwork/sketches.js'
+import { sketches, motifs, patternTemplates, findSketch } from '../src/artwork/sketches.js'
 import { dividerEdges } from '../src/geometry/dividers.js'
 
 paper.setup([1200, 900])
@@ -34,7 +34,7 @@ function areaCount(paths, width, height) {
   return count
 }
 
-for (const sketch of [...sketches, ...[3, 4, 5, 7, 8, 9, 10].flatMap(patternTemplates)]) {
+for (const sketch of [...motifs, ...sketches, ...[3, 4, 5, 7, 8, 9, 10].flatMap(patternTemplates)]) {
   test(sketch.id + ' has one fillable area per example contour at two scales', () => {
     assert.deepEqual(findSketch(sketch.id), sketch)
     for (const { fill } of sketch.example) assert.ok(sketch.palette.includes(fill))

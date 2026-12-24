@@ -92,8 +92,9 @@ button.active:hover {
 }
 button:focus-visible,
 input:focus-visible,
-select:focus-visible {
-  outline: 3px solid #8893ff88;
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--blue);
   outline-offset: 2px;
 }
 [hidden] {

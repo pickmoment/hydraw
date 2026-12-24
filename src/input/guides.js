@@ -168,7 +168,7 @@ export function createGuides({ state: s, guide, art, selected }) {
               ? 'grab'
               : s.tool === 'transform'
                 ? 'default'
-                : s.tool === 'eraser' || s.tool === 'touch'
+                : (s.tool === 'eraser' && s.eraseMode === 'stroke') || s.tool === 'touch'
                   ? 'none'
                   : s.tool === 'text'
                     ? 'text'

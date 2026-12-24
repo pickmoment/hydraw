@@ -2,34 +2,38 @@ import { icon } from '../icons.js'
 import { sound } from '../../audio/sound.js'
 import { defaultSize, validSize, sameSize } from '../../shared/dimensions.js'
 
-export function filePanel({ state, preference }, { action, rule, segment, checkbox }) {
+export function filePanel({ state, preference }, { action, segment, checkbox }) {
   const { doc } = state
   return (
-    '<div>' +
-    action('gallery', 'FilePlus2', '새 그림 · 밑그림') +
-    action('gallery:insert', 'Images', '밑그림 선 템플릿 추가') +
-    action('rename', 'FilePenLine', '이름 변경') +
-    action('resize', 'Scaling', `그림 크기 · ${doc.width} × ${doc.height} px`) +
-    action('panel:board', 'PanelsTopLeft', '그림판 · 재질과 바탕색') +
-    action('load', 'FolderOpen', '불러오기 · Hydraw, SVG') +
-    action('load:image', 'Images', '사진 밑그림 추가') +
-    action('save', 'Save', '프로젝트 저장') +
-    rule +
-    action('panel:sound', sound.volume ? 'Volume2' : 'VolumeX', '소리 설정') +
-    action('help', 'CircleHelp', '도움말 및 단축키') +
-    action('focusMode', 'Focus', '집중 모드') +
+    '<div class="menu-group"><div class="menu-start">' +
+    action('gallery', 'FilePlus2', '새 그림') +
+    action('drawingList', 'Images', '그림 목록') +
     '</div>' +
-    rule +
-    '<h3>작업 화면</h3>' +
+    action('load', 'FolderOpen', '파일 열기 <small>Hydraw, SVG</small>', 'Ctrl O') +
+    action('save', 'Save', '프로젝트 저장 <small>Hydraw</small>', 'Ctrl S') +
+    action('panel:export', 'Download', '내보내기 <small>PNG, SVG, WebM</small>') +
+    '</div><div class="menu-group"><h3>현재 그림</h3>' +
+    action('rename', 'FilePenLine', '이름 변경') +
+    action('resize', 'Scaling', `그림 크기 <small>${doc.width} × ${doc.height} px</small>`) +
+    action('panel:board', 'PanelsTopLeft', '그림판 <small>재질과 바탕색</small>') +
+    action('gallery:insert', 'PencilRuler', '밑그림 선 템플릿 추가') +
+    action('load:image', 'Images', '사진 밑그림 추가') +
+    '</div><div class="menu-group"><h3>작업 화면</h3>' +
+    '<div role="group" aria-label="화면 테마">' +
     segment({ system: '시스템', light: '라이트', dark: '다크' }, state.theme, (v) =>
       preference('theme', v),
     ) +
+    '</div>' +
     '<label class="line option">배경 점 격자' +
     checkbox(state.dots, (v) => preference('dots', v)) +
     '</label>' +
     '<label class="line option">스마트 안내선' +
     checkbox(state.smartGuides, (v) => preference('smartGuides', v)) +
-    '</label>'
+    '</label>' +
+    action('focusMode', 'Focus', '집중 모드') +
+    action('panel:sound', sound.volume ? 'Volume2' : 'VolumeX', '소리 설정') +
+    action('help', 'CircleHelp', '도움말 및 단축키', '?') +
+    '</div>'
   )
 }
 

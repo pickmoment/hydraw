@@ -49,7 +49,7 @@ test('the docked rail spans the workspace and the adjacent gutter supports panni
 test('guide opens the template gallery and undo returns to the drawing', async ({ page }) => {
   await page.goto('/')
   await page.locator('#utility [data-action=help]').click()
-  await page.locator('#modal [data-action=gallery]').click()
+  await page.locator('#modal [data-action="gallery:templates"]').click()
   await page.locator('[data-action="sketch:tulip"]').click()
   await expect(page.locator('#dock .tool.active')).toHaveText(/채우기/)
   await page.locator('[data-action=undo]').click()
@@ -59,6 +59,7 @@ test('guide opens the template gallery and undo returns to the drawing', async (
 test('new drawing shortcut offers file opening independently of size', async ({ page }) => {
   await page.goto('/')
   await page.locator('.new-art').click()
+  await expect(page.locator('.sketch-gallery')).toHaveCount(0)
   await expect(page.locator('.gallery canvas')).toHaveCount(5)
   await page.locator('#canvasWidth').fill('0')
   const [chooser] = await Promise.all([

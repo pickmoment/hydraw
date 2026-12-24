@@ -153,7 +153,7 @@ export function createActions({
         break
       case 'gallery':
         close()
-        gallery(v === 'insert')
+        gallery(v)
         break
       case 'drawingList':
         close()

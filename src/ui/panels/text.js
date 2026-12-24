@@ -53,10 +53,10 @@ export function textSettings({ state: s, input }, { cmd, note, range, segment, s
     </details>
     <div class="row text-values"><label>크기 (px)<input type="number" aria-label="글자 크기" min="1" max="1024" value="${t.size}"></label>
       <label>굵기${sel('글자 굵기', weightOptions, String(t.weight), (v) => change('weight', Number(v)))}</label></div>
+    <div role="group" aria-label="문단 정렬">${segment({ left: '왼쪽', center: '가운데', right: '오른쪽' }, t.align, (v) => change('align', v))}</div>
     ${advanced(
       'text-properties',
-      segment({ left: '왼쪽', center: '가운데', right: '오른쪽' }, t.align, (v) => change('align', v)) +
-        range('자간', t.spacing, (v) => change('spacing', v), -10, 60, ' px') +
+      range('자간', t.spacing, (v) => change('spacing', v), -10, 60, ' px') +
         range('행간', t.lineHeight * 100, (v) => change('lineHeight', v / 100), 80, 260, '%') +
         (t.boxWidth
           ? range(
@@ -68,6 +68,7 @@ export function textSettings({ state: s, input }, { cmd, note, range, segment, s
               ' px',
             )
           : ''),
+      t.boxWidth ? '자간 · 행간 · 상자 너비' : '자간 · 행간',
     )}
     ${
       input.text.active

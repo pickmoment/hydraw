@@ -30,6 +30,13 @@ header {
 .new-art,
 .drawing-library {
   color: var(--gray);
+  padding: 0 9px;
+  white-space: nowrap;
+}
+@media (max-width: 1080px) {
+  :is(.new-art, .drawing-library) .label {
+    display: none;
+  }
 }
 .sep {
   width: 1px;
@@ -43,9 +50,21 @@ header .title {
   flex-shrink: 1;
   font-size: 14px;
   font-weight: 650;
-  padding: 0 6px;
+  padding: 0 9px;
+  background: var(--soft);
   color: var(--ink);
-  gap: 10px;
+  gap: 7px;
+}
+header .title[aria-expanded='true'] {
+  background: var(--pale);
+  color: var(--blue);
+}
+.title[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+#top .primary[aria-expanded='true'] {
+  background: #393bb0;
+  color: white;
 }
 .title span {
   overflow: hidden;

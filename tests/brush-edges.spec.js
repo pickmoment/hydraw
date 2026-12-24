@@ -7,6 +7,8 @@ const button = (page, name) =>
   page.locator('#properties').getByRole('button', { name, exact: true }).click()
 async function adjust(page, name, v) {
   const field = page.getByLabel(name + ' 값', { exact: true })
+  const edges = page.locator('.fill-edges:not([open])').filter({ has: field })
+  if (await edges.count()) await edges.locator('summary').click()
   await field.fill(String(v))
   await field.press('Enter')
 }

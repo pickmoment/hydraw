@@ -37,12 +37,15 @@ export function createControls(panel, reopen) {
             reopen()
           },
           k === value ? 'active' : '',
+          '',
+          false,
+          k === value,
         ),
       )
       .join('') +
     '</div>'
-  const action = (a, ico, name) =>
-    `<button class="action" data-action="${a}">${icon(ico, 18)}${name}</button>`
+  const action = (a, ico, name, shortcut = '') =>
+    `<button class="action" data-action="${a}">${icon(ico, 18)}${name}${shortcut ? `<kbd aria-hidden="true">${shortcut}</kbd>` : ''}</button>`
   const note = (text) => `<p class="small">${text}</p>`,
     rule = '<div class="rule"></div>'
   const row = (html) => '<div class="row">' + html + '</div>'
@@ -61,8 +64,8 @@ export function createControls(panel, reopen) {
     const index = inputs.push({ fn }) - 1
     return `<label class="fill-well">${label}<input type="color" aria-label="${label}" data-well="${index}" value="${value}"></label>`
   }
-  const advanced = (key, html) =>
-    `<details class="advanced-settings ${key}"${$('.' + key)?.open ? ' open' : ''}><summary>세부 설정</summary><div class="stack">${html}</div></details>`
+  const advanced = (key, html, title = '세부 설정') =>
+    `<details class="advanced-settings ${key}"${$('.' + key)?.open ? ' open' : ''}><summary>${title}</summary><div class="stack">${html}</div></details>`
 
   function drawPreviews() {
     for (const c of panel.querySelectorAll('[data-preview]')) previews[c.dataset.preview](c)
@@ -97,7 +100,15 @@ export function createControls(panel, reopen) {
     }
     panel.onclick = (e) => {
       const b = e.target.closest('[data-cmd]')
-      if (b && !b.disabled) commands[b.dataset.cmd]()
+      if (!b || b.disabled) return
+      const focused = document.activeElement === b
+      commands[b.dataset.cmd]()
+      // A setting can rebuild its entire panel, including the focused button.
+      if (focused && !b.isConnected && document.activeElement === document.body) {
+        const next = $(`[data-cmd="${b.dataset.cmd}"]`)
+        if (next && next.textContent === b.textContent && next.title === b.title)
+          next.focus({ preventScroll: true })
+      }
     }
     for (const field of panel.querySelectorAll('[data-number]')) field.onfocus = () => field.select()
     panel.oninput = (e) => {

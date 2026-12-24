@@ -2,12 +2,18 @@ import { test, expect } from '@playwright/test'
 import { setup, save, toolOptions } from './canvas-helpers.js'
 import { sketches, illustrations } from '../src/artwork/sketches.js'
 
+async function openTemplates(page) {
+  await page.locator('#dock [data-action="tool:sketch"]').click()
+  await toolOptions(page)
+  await page.locator('#panel [data-action="gallery:templates"]').click()
+}
+
 test('gallery creates editable guides, with example colors kept out of the artwork', async ({
   page,
 }, info) => {
   const { click } = await setup(page)
   await page.keyboard.press('3')
-  await page.locator('.new-art').click()
+  await openTemplates(page)
   const cards = page.locator('.sketch-cards button')
   await expect(cards).toHaveCount(illustrations.length)
   await page.locator('#modal').screenshot({ path: info.outputPath('gallery.png') })
@@ -47,7 +53,7 @@ test('offline mobile portrait templates can use the standard palette and reopen 
 }, info) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await setup(page, '', true)
-  await page.locator('#top .logo').click()
+  await openTemplates(page)
   await page.getByLabel('추천 팔레트').uncheck()
   await page.locator('#canvasWidth').fill('600')
   await page.locator('#canvasHeight').fill('800')
@@ -71,6 +77,7 @@ test('filter illustrations and insert a half-size pattern with independently pai
   const { click } = await setup(page)
   await page.keyboard.press('b')
   await page.getByRole('button', { name: '밑그림 선 템플릿 추가' }).click()
+  await page.getByRole('button', { name: '전체 도안' }).click()
   const cards = page.locator('.sketch-cards button')
   await page.getByLabel('템플릿 주제').selectOption('동물')
   await expect(cards).toHaveCount(3)
@@ -114,7 +121,7 @@ test('mobile offline pattern gallery previews dense grids and keeps invalid size
 }, info) => {
   await page.setViewportSize({ width: 360, height: 780 })
   await setup(page, '', true)
-  await page.locator('#top .logo').click()
+  await openTemplates(page)
   await page.locator('#canvasWidth').fill('0')
   await page.getByRole('button', { name: '도형 패턴' }).click()
   await page.getByLabel('가로 칸 수').selectOption('10')
@@ -136,7 +143,7 @@ test('mobile offline pattern gallery previews dense grids and keeps invalid size
 test('all templates start with guides and no painted objects', async ({ page }) => {
   await page.goto('/')
   for (const t of sketches) {
-    await page.locator('.new-art').click()
+    await openTemplates(page)
     if (t.category === '도형 패턴') await page.getByRole('button', { name: '도형 패턴' }).click()
     await page.locator(`[data-action="sketch:${t.id}"]`).click()
     await expect(page.locator('[data-divider]')).toHaveCount(t.dividers.length)

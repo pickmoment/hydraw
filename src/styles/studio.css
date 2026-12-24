@@ -540,12 +540,17 @@
   }
 }
 @media (max-width: 620px) and (max-height: 599px) and (orientation: landscape) {
-  #quick-tool,
   #side .layer-button span {
     display: none;
   }
+}
+@media (max-width: 540px) and (max-height: 599px) and (orientation: landscape) {
+  #quick-tool,
+  #zoom .hand {
+    display: none;
+  }
   #workspace-controls {
-    max-width: calc(100% - 202px);
+    max-width: calc(100% - 246px);
   }
 }
 .focus-mode {

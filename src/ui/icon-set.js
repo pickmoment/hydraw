@@ -3,6 +3,7 @@ export {
   SlidersHorizontal,
   Focus,
   Settings2,
+  Menu,
   ChevronDown,
   MousePointer2,
   PenTool,

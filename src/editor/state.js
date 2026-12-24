@@ -76,10 +76,10 @@ export function createState(doc) {
     gap: 5,
     traceMode: false,
     get sketching() {
-      return this.tool === 'sketch' && !this.traceMode
+      return this.tool === 'sketch'
     },
     get tracing() {
-      return this.tool === 'sketch' && this.traceMode
+      return this.tool === 'pen' && this.traceMode && this.showDividers && !!this.doc.dividers?.length
     },
     eraseDivider: false,
     dividerMode: 'free',

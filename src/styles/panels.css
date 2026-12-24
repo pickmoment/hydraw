@@ -11,7 +11,7 @@ dialog {
   width: 300px;
   overflow: auto;
   overscroll-behavior: contain;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
 }
@@ -19,6 +19,9 @@ dialog {
   z-index: 5;
 }
 #panel.popover {
+  --inset: 12px;
+  padding: var(--inset);
+  scroll-padding-top: 52px;
   position: fixed;
   top: calc(var(--head) + 6px);
   right: 14px;
@@ -28,6 +31,78 @@ dialog {
 #panel[data-pos='file'] {
   left: 145px;
   right: auto;
+  width: min(310px, calc(100% - 20px));
+}
+#panel.popover > .heading {
+  position: sticky;
+  top: calc(-1 * var(--inset));
+  z-index: 1;
+  background: var(--surface);
+  padding: 7px 0 7px 7px;
+  margin: calc(-1 * var(--inset)) 0 6px;
+  border-bottom: 1px solid var(--line);
+}
+#panel[data-pos='file'] #panel-body {
+  gap: 8px;
+}
+.settings-jump {
+  font-size: 12px;
+  gap: 5px;
+  padding: 0 8px;
+}
+@media (min-height: 810px) and (min-width: 900px) and (pointer: fine) {
+  .settings-jump {
+    display: none;
+  }
+}
+.menu-group + .menu-group {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.menu-group h3 {
+  margin: 0 8px 4px;
+  color: var(--gray);
+  font-size: 12px;
+}
+.menu-group .option {
+  margin: 0 8px;
+  min-height: 34px;
+}
+.menu-group .segment {
+  margin: 6px 4px 4px;
+}
+#panel .menu-group .action {
+  padding-block: 6px;
+  min-height: 36px;
+  gap: 8px;
+}
+.menu-group .action small {
+  font-weight: 400;
+}
+.menu-group kbd {
+  margin-left: auto;
+  font-size: 11px;
+  padding: 1px 5px;
+  color: var(--gray);
+}
+.menu-start {
+  display: flex;
+  gap: 6px;
+  margin: 10px 0 5px;
+}
+#panel .menu-start .action {
+  flex: 1;
+  justify-content: center;
+  background: var(--soft);
+  font-weight: 600;
+}
+#panel .menu-start .action:hover {
+  background: var(--hover);
+}
+@media (pointer: coarse) {
+  #panel .menu-group :is(.action, .option) {
+    min-height: 44px;
+  }
 }
 #panel[data-pos='sound'] {
   left: calc(var(--rail) + 12px);

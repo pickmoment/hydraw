@@ -2,7 +2,7 @@ import { $, btn } from '../dom.js'
 import { icon } from '../icons.js'
 import { createControls } from './controls.js'
 import { penSettings } from './pen.js'
-import { orderControls, toolPanel, dividerSelectionControls } from './tools.js'
+import { alignmentOptions, orderControls, toolPanel, dividerSelectionControls } from './tools.js'
 import { frame, selectedItems } from '../../scene/selection.js'
 import { pickerHex } from '../../scene/gradient.js'
 
@@ -44,6 +44,7 @@ export function createStudio(context, panels) {
     s.showDividers = !s.showDividers
     if (!s.showDividers) {
       input.sketch.clear()
+      s.traceMode = false
       s.eraseDivider = false
       if (s.picking === 'dividers') s.picking = false
       if (s.dividerSelection.length) {
@@ -54,7 +55,7 @@ export function createStudio(context, panels) {
     sketchStatus()
     save()
     input.overlay()
-    if (s.sketching || s.tracing || s.tool === 'transform') panels()
+    if (s.sketching || s.tool === 'pen' || s.tool === 'transform') panels()
   }
   function save() {
     try {
@@ -127,6 +128,7 @@ export function createStudio(context, panels) {
   }
   function layout() {
     setWidth()
+    $('#dock').setAttribute('aria-orientation', desktop.matches ? 'vertical' : 'horizontal')
     const slot = $(desktop.matches ? '#footer-side' : '#workspace-controls')
     if ($('#side').parentElement !== slot) slot.append($('#side'))
   }
@@ -135,7 +137,8 @@ export function createStudio(context, panels) {
     layout()
     input.reflow()
   })
-  desktop.addEventListener('change', panels)
+  // The floating panel uses the same controls in both layouts. Keep their focus and input values.
+  desktop.addEventListener('change', render)
 
   function selection(controls) {
     if (s.dividerSelection.length) return toolPanel(context, controls)
@@ -160,11 +163,16 @@ export function createStudio(context, panels) {
       `<div class="line"><h3>${items.length}개 선택</h3><small>px</small></div>
       <div class="geometry">${dimensions.map(([field, n]) => `<span><small>${field}</small>${Math.round(n * 10) / 10}</span>`).join('')}</div>` +
       row(
-        btn('duplicate', 'Copy', '선택 복제', 'soft grow', 16) +
-          btn('delete', 'Trash2', '선택 삭제', 'soft danger grow', 16) +
-          cmd(icon('ScanSearch', 16), input.fitSelection, 'soft grow', '선택 확대'),
+        '<button class="soft grow" data-action="duplicate" aria-label="선택 복제">' +
+          icon('Copy', 15) +
+          '복제</button>' +
+          cmd(icon('ScanSearch', 15) + '확대', input.fitSelection, 'soft grow', '선택 확대') +
+          '<button class="soft danger grow" data-action="delete" aria-label="선택 삭제">' +
+          icon('Trash2', 15) +
+          '삭제</button>',
       ) +
       orderControls(s, items) +
+      alignmentOptions(s) +
       guides
     )
   }

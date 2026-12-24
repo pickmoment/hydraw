@@ -1,5 +1,27 @@
+function navigateButtons(e, buttons, toolbar = false) {
+  const index = buttons.indexOf(e.target)
+  const next = {
+    Home: 0,
+    End: buttons.length - 1,
+    ArrowUp: index - 1,
+    ArrowDown: index + 1,
+    ArrowLeft: index - 1,
+    ArrowRight: index + 1,
+  }[e.key]
+  if (index < 0 || next === undefined) return false
+  e.preventDefault()
+  const target = buttons[(next + buttons.length) % buttons.length]
+  if (toolbar) {
+    e.target.tabIndex = -1
+    target.tabIndex = 0
+  }
+  target.focus()
+  return true
+}
+
 export function bindKeyboard({
   state: s,
+  close,
   text,
   isDragging,
   setSpace,
@@ -24,13 +46,52 @@ export function bindKeyboard({
       }
       return
     }
-    if (e.key === 'Escape' && (s.panel === 'color' || s.picking === 'color')) {
+    if (e.key === 'Escape' && s.picking === 'color') {
       e.preventDefault()
-      action(s.picking === 'color' ? 'cancelPick' : 'panel:color')
+      action('cancelPick')
       document.querySelector('#art').focus({ preventScroll: true })
       return
     }
-    if (e.target.matches('input,select,textarea')) return
+    if (e.key === 'Escape' && s.panel && !s.picking && (!s.curve || e.target.matches('#panel *'))) {
+      e.preventDefault()
+      close()
+      return
+    }
+    const command = e.ctrlKey || e.metaKey
+    const plain = !command && !e.altKey
+    const popover = e.target.matches('#panel.popover *')
+    if (popover && plain) {
+      const items = [...document.querySelectorAll('#panel :is(button, input, select):enabled')].filter(
+        (item) => item.getClientRects().length,
+      )
+      if (e.key === 'Tab' && e.target === (e.shiftKey ? items[0] : items.at(-1))) {
+        // Resume the page's normal tab order at the button that opened the menu.
+        close()
+        return
+      }
+      if (s.panel === 'file' && navigateButtons(e, items)) return
+    }
+    // Space belongs to the checkbox. Keep drawing shortcuts available after toggling tracing.
+    if (e.target.matches('.trace-option input')) {
+      if (e.key === ' ') return
+    } else if (e.target.matches('input,select,textarea')) return
+    if (plain && e.key === '?') {
+      e.preventDefault()
+      if (!e.repeat) action('help')
+      return
+    }
+    if (popover && !command) return
+    if (plain && !e.shiftKey && e.key === 'Tab' && e.target.matches('#dock [aria-expanded="true"]')) {
+      e.preventDefault()
+      document.querySelector('#panel .panel-close').focus()
+      return
+    }
+    if (
+      plain &&
+      e.target.matches('#dock button') &&
+      navigateButtons(e, [...document.querySelectorAll('#dock button')], true)
+    )
+      return
     if (
       e.key === 'Tab' &&
       !e.shiftKey &&

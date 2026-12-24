@@ -1,4 +1,5 @@
 import { oval } from './shapes.js'
+import { parts } from './sketch-parts.js'
 
 // One editable divider per contour. For an open divider, only the example
 // needs the closing edge along the existing outline.
@@ -506,7 +507,12 @@ function pattern([kind, name, colors], cols) {
 
 export const patternTemplates = (cols) => patterns.map((spec) => pattern(spec, cols))
 export const sketches = [...illustrations, ...patternTemplates(6)]
+export const motifs = parts.map(([category, id, name, colors, contours]) => ({
+  ...sketch('part-' + id, name, '', colors, contours),
+  category,
+}))
 export function findSketch(id) {
+  if (id?.startsWith('part-')) return motifs.find((t) => t.id === id)
   const existing = sketches.find((t) => t.id === id)
   if (existing || !id) return existing
   const match = /^([a-z]+)-(10|[3-9])$/.exec(id)

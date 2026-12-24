@@ -36,12 +36,48 @@ dialog h2 {
 dialog .heading {
   margin-bottom: 16px;
 }
+dialog:has(.guide, .sketch-gallery) > .heading {
+  position: sticky;
+  top: -24px;
+  z-index: 1;
+  padding-block: 10px;
+  margin-top: -12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.guide dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr));
+  gap: 10px 28px;
+  margin: 0;
+}
+.guide dl:first-of-type {
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+}
+.guide dd {
+  margin: 0;
+  text-align: right;
+}
+.guide kbd {
+  display: inline-block;
+  color: var(--gray);
+}
+.guide h3 {
+  font-size: 14px;
+}
+.guide :is(dt, kbd) {
+  word-break: keep-all;
+}
 dialog:has(.gallery-layout, .drawing-library-content) {
   color: var(--ink);
   background: var(--surface);
 }
 dialog:has(.gallery-layout) {
-  width: min(960px, 94vw);
+  width: min(860px, 94vw);
+}
+dialog:has(.sketch-gallery) {
+  width: min(780px, 94vw);
+  scroll-padding-top: 60px;
 }
 dialog:has(.drawing-library-content) {
   width: min(720px, 94vw);
@@ -142,13 +178,13 @@ dialog:has(.gallery-layout, .drawing-library-content) > .heading {
 }
 .gallery-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(205px, 0.4fr);
+  grid-template-columns: minmax(0, 1fr) minmax(218px, 0.5fr);
   align-items: start;
   gap: 18px;
 }
-.gallery-main,
-.gallery-side {
+.gallery-main {
   display: grid;
+  grid-column: 1 / -1;
   gap: 18px;
   min-width: 0;
 }
@@ -158,7 +194,7 @@ dialog:has(.gallery-layout, .drawing-library-content) > .heading {
   border-radius: 10px;
   background: var(--soft);
 }
-.gallery-side section > h3 {
+.gallery-layout section > h3 {
   margin-bottom: 9px;
 }
 .gallery {
@@ -423,6 +459,14 @@ dialog:has(.gallery-layout, .drawing-library-content) > .heading {
   background: var(--pale);
   border-color: transparent;
 }
+.gallery-start [data-action='new:0'] {
+  background: var(--accent);
+  color: white;
+  font-weight: 650;
+}
+.gallery-start [data-action='new:0']:is(:hover, :focus-visible):not(:disabled) {
+  background: #393bb0;
+}
 .gallery-start canvas {
   max-width: 24px;
   max-height: 19px;
@@ -478,6 +522,14 @@ dialog:has(.gallery-layout, .drawing-library-content) > .heading {
 }
 .pattern-cards {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 561px) {
+  .part-cards {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .part-cards .size-preview {
+    height: clamp(76px, 12dvh, 112px);
+  }
 }
 .sketch-gallery {
   min-width: 0;
@@ -543,9 +595,6 @@ dialog:has(.gallery-layout, .drawing-library-content) > .heading {
   .gallery-layout {
     grid-template-columns: minmax(0, 1fr);
   }
-  .gallery-side .gallery-recent {
-    grid-row: 1;
-  }
 }
 @media (max-width: 900px) {
   .sketch-caption {
@@ -561,6 +610,9 @@ dialog:has(.gallery-layout, .drawing-library-content) > .heading {
   }
   dialog {
     padding: 16px;
+  }
+  dialog:has(.guide, .sketch-gallery) > .heading {
+    top: -16px;
   }
   .gallery-layout,
   .gallery-main {

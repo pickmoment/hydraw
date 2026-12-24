@@ -100,7 +100,12 @@ export function toolPanel(context, controls) {
     case 'eraser':
       return strokeSettings(context, controls)
     case 'sketch':
-      return sketchSettings(context, controls) + dividerSelectionControls(context.state)
+      return (
+        sketchSettings(context, controls) +
+        dividerSelectionControls(context.state) +
+        controls.rule +
+        '<button class="soft" data-action="gallery:templates">도안으로 새 그림</button>'
+      )
     case 'fill':
       return fillSettings(context, controls)
     case 'touch':
@@ -162,7 +167,7 @@ function selectionCommands({ state: s, open }, { row, cmd }) {
   return row(copy + paste + gradient)
 }
 
-function alignmentOptions(s) {
+export function alignmentOptions(s) {
   const count = selectionCount(s)
   if (count < 2) return ''
   const button = (action, label, disabled = false) =>
@@ -533,28 +538,29 @@ function strokeSettings(context, controls) {
   if (s.tool === 'pen') return penSettings(context, controls)
   const limit = () => Math.max(1, Math.floor(s.eraser / 2))
   const partial = s.eraseMode === 'stroke'
+  const modes = segment({ stroke: '부분 지우기', object: '도형 지우기' }, s.eraseMode, (k) => {
+    s.eraseMode = k
+    context.input.overlay()
+  })
+  if (!partial) return modes + note('누르거나 드래그해서 닿은 도형을 통째로 지워요.')
   return (
+    modes +
     range(
       '굵기',
       s.eraser,
       (v) => {
         s.eraser = v
         const fade = Math.min(s.eraserEdge.fade, limit())
-        if (partial) {
-          const slider = $('input[aria-label="경계 범위"]')
-          slider.max = $('input[aria-label="경계 범위 값"]').max = limit()
-          setRange(slider, fade, fade !== s.eraserEdge.fade)
-        } else if (fade !== s.eraserEdge.fade) s.eraserEdge = { ...s.eraserEdge, fade }
+        const slider = $('input[aria-label="경계 범위"]')
+        slider.max = $('input[aria-label="경계 범위 값"]').max = limit()
+        setRange(slider, fade, fade !== s.eraserEdge.fade)
         dock()
       },
       1,
       180,
       ' px',
     ) +
-    segment({ stroke: '부분 지우기', object: '도형 지우기' }, s.eraseMode, (k) => (s.eraseMode = k)) +
-    (partial
-      ? eraserEdgeSettings(controls, s.eraserEdge, limit(), (edge) => (s.eraserEdge = edge))
-      : '') +
+    eraserEdgeSettings(controls, s.eraserEdge, limit(), (edge) => (s.eraserEdge = edge)) +
     note(
       '자동 모드에서는 처음 닿은 도형의 레이어를 지워요. 부분 지우기로 지운 자리는 도형을 옮겨도 그대로 유지돼요.',
     )

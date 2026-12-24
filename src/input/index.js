@@ -50,7 +50,8 @@ export function setupInput({
     space = false
   const guides = createGuides({ state: s, guide, art, selected })
   const overlay = () => {
-    if (s.tool !== 'touch' && s.tool !== 'eraser') cursor.style.display = 'none'
+    if (s.tool !== 'touch' && (s.tool !== 'eraser' || s.eraseMode === 'object'))
+      cursor.style.display = 'none'
     guides.overlay(space)
     text.layout()
     drawingCursor.update()
@@ -176,6 +177,11 @@ export function setupInput({
     const marker = e.target.closest('[data-origin]')
     if (e.button > 1 || (!marker && ![art, stage, paper].includes(e.target))) return
     e.preventDefault()
+    // Dismissing a floating menu must not draw a dot or change the selection.
+    if ($('#panel.popover:not([hidden])')) {
+      close()
+      return
+    }
     if (drag && e.pointerType !== 'touch') return
     if (text.active && !s.picking && e.button === 0) {
       const outside = e.target !== art
@@ -365,7 +371,7 @@ export function setupInput({
     const p = coords(e)
     if (
       (e.target === art || drag?.t === 'touch') &&
-      (s.tool === 'eraser' || s.tool === 'touch') &&
+      ((s.tool === 'eraser' && s.eraseMode === 'stroke') || s.tool === 'touch') &&
       !space &&
       !s.hand &&
       !s.picking
@@ -594,6 +600,7 @@ export function setupInput({
 
   bindKeyboard({
     state: s,
+    close,
     text,
     isDragging: () => !!drag,
     setSpace: (value) => {

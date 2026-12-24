@@ -140,7 +140,7 @@ function faceSettings({ state: s, input, color }, controls) {
   }
   body += mediumChoices(s, controls, refresh)
   if (style.medium !== 'plain') body += slider('화풍 강도', 'strength')
-  body +=
+  const edges =
     edgeSettings(
       controls,
       style.fade,
@@ -164,6 +164,7 @@ function faceSettings({ state: s, input, color }, controls) {
       refresh,
     ) +
     note('확장이 음수면 안쪽으로, 양수면 바깥쪽으로 경계를 옮겨요.')
+  body += controls.advanced('fill-edges', edges, '경계 선명도와 확장')
   if (style.type === 'solid' && s.fillFace)
     body += cmd(
       '채색 편집 완료',
@@ -189,6 +190,7 @@ export function fillSettings(context, controls) {
     reference.mode = next
     reopen()
   })
+  body += `<div class="ref-destination">${icon('Layers', 16)}채색 대상<span>${esc(destination.name)}</span></div>`
   body += `<label class="ref-scope"><h3>참조 범위</h3>${selector}</label>`
   if (mode === 'custom') {
     body += `<div class="ref-list" role="group" aria-label="참조 레이어">
@@ -201,7 +203,6 @@ export function fillSettings(context, controls) {
     ink: `‘${esc(sources[0]?.name)}’의 선과 도형 경계를 따라 새 면을 만들어요.`,
     custom: `선택한 레이어 ${sources.length}개의 선과 도형 경계를 따라 새 면을 만들어요.`,
   }
-  body += `<div class="ref-destination">${icon('Layers', 16)}채색 대상<span>${esc(destination.name)}</span></div>`
   const blocked = destination.locked || !destination.visible
   body +=
     warning || blocked
@@ -209,8 +210,8 @@ export function fillSettings(context, controls) {
       : note(description[mode])
   return (
     body +
-    rule +
     range('틈새 허용치', state.gap, (v) => (state.gap = v), 0, 32, ' px') +
+    rule +
     cmd(
       '현재 색을 배경에 적용',
       () => {

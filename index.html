@@ -2,10 +2,7 @@
 <html lang="ko">
   <head>
     <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
-    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#ffffff" />
     <title>Hydraw · 드로잉 스튜디오</title>
     <link rel="icon" href="/src/ui/mark.svg" />
@@ -18,7 +15,7 @@
         <svg id="overlay"></svg>
       </div>
       <div id="rail" class="float">
-        <nav id="dock" aria-label="그리기 도구"></nav>
+        <div id="dock" role="toolbar" aria-label="그리기 도구"></div>
         <div id="utility"></div>
       </div>
       <aside id="inspector" aria-label="속성 및 레이어">
@@ -52,7 +49,7 @@
         </div>
         <div id="inspector-body">
           <section id="properties" class="stack"></section>
-          <section id="panel" hidden></section>
+          <section id="panel" aria-labelledby="panel-title" hidden></section>
         </div>
       </aside>
       <div id="zoom" class="float"></div>
@@ -92,7 +89,7 @@
         <span class="pen-cursor-label"><strong></strong><small></small></span>
       </div>
     </main>
-    <dialog id="modal"></dialog>
+    <dialog id="modal" aria-labelledby="modal-title"></dialog>
     <input hidden id="file" type="file" accept=".hydraw,.hydraw-backup,.svg,.png,.jpg,.jpeg,.webp" />
     <script type="module" src="/src/main.js"></script>
   </body>

@@ -110,6 +110,7 @@ const context = {
   summary,
 }
 const studio = createStudio(context, panels)
+context.toggleSketch = studio.toggleSketch
 $('#inspector').addEventListener('input', summary)
 $('#inspector').addEventListener('focusout', summary)
 const action = createActions({
@@ -155,7 +156,9 @@ function update() {
   input.overlay()
   panels()
 }
+let panelTrigger
 function close() {
+  const returnFocus = panel.contains(document.activeElement)
   const wasSym = state.panel === 'sym'
   state.panel = ''
   if (wasSym) input.overlay()
@@ -164,29 +167,57 @@ function close() {
   for (const b of document.querySelectorAll('[data-action^="panel:"]')) b.classList.remove('active')
   rails()
   studio.render()
+  if (returnFocus && panelTrigger) {
+    // The dock and inspector buttons may have been rebuilt while the panel was open.
+    const target = panelTrigger.getClientRects().length
+      ? panelTrigger
+      : [...document.querySelectorAll('[data-action]')].find(
+          (b) => b.dataset.action === panelTrigger.dataset.action && b.getClientRects().length,
+        )
+    ;(target ?? art).focus({ preventScroll: true })
+  }
+  panelTrigger = null
 }
 function open(p) {
   if (p && state.picking) {
     state.picking = false
     input.overlay()
   }
-  if (state.panel !== p) panel.scrollTop = 0
   if (p === 'tool' && state.tool === 'fill') $('#toast').classList.remove('show')
   if (!p) {
     close()
     return
   }
+  const changed = state.panel !== p
+  const trigger = document.activeElement
+  const inside = panel.contains(trigger)
+  if (changed && !inside) panelTrigger = trigger.closest('button[data-action], #art')
+  const keyboard = trigger.matches('button:focus-visible')
   const symChanged = state.panel === 'sym' || p === 'sym'
   state.panel = p
   if (symChanged) input.overlay()
   rails()
   panels()
+  if (changed) {
+    panel.scrollTop = 0
+    if (
+      panel.classList.contains('popover') ||
+      inside ||
+      (keyboard && !trigger.classList.contains('tool') && !input.text.active)
+    ) {
+      const first = [...panel.querySelectorAll('#panel-body :is(button, select, input):enabled')].find(
+        (item) => item.getClientRects().length,
+      )
+      ;(first ?? panel.querySelector('.panel-close')).focus({ preventScroll: true })
+    }
+  }
 }
 function resetTool() {
   state.selected = null
   tool(defaultTool)
 }
 function tool(t, explicit = false) {
+  if (state.dividerSelection.length && t !== state.tool) notify('')
   if (state.curve && t !== state.tool) input.curve.finish()
   if (t !== 'sketch') {
     input.sketch.clear()
@@ -243,6 +274,7 @@ function step(dir) {
 
 function displayDoc(doc, nextTool = defaultTool) {
   state.curve = null
+  state.traceMode = false
   input.fill.clear()
   input.sketch.clear()
   state.doc = doc
@@ -288,12 +320,16 @@ function panels() {
 }
 
 document.addEventListener('click', (e) => {
+  const outside =
+    !panel.hidden && panel.classList.contains('popover') && !e.composedPath().includes(panel)
+  const previous = state.panel
   const b = e.target.closest('[data-action]')
   if (b && !b.disabled) {
     action(b.dataset.action)
     if (e.detail && b.dataset.action.startsWith('tool:') && !input.text.active)
       art.focus({ preventScroll: true })
   }
+  if (outside && previous === state.panel) close()
 })
 window.addEventListener('resize', () => positionToolPanel(panel))
 new ResizeObserver(() => positionToolPanel(panel)).observe(panel)

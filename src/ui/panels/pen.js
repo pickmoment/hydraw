@@ -53,46 +53,76 @@ export function dividerSnapOption({ state: s, input }, { checkbox }) {
 export function sketchSettings(context, controls) {
   const { state: s, input } = context
   const { cmd, segment, note, reopen } = controls
-  function change(trace, mode = s.dividerMode, erase = false) {
+  function change(mode, erase = false) {
     if (s.curve) input.curve.finish()
     input.sketch.clear()
-    s.traceMode = trace
     s.dividerMode = mode
     s.eraseDivider = erase
     input.overlay()
   }
   let body = '<button class="soft" data-action="gallery:insert">밑그림 선 템플릿 추가</button>'
-  body += segment({ draw: '밑그림 선', trace: '따라 그리기' }, s.tracing ? 'trace' : 'draw', (k) =>
-    change(k === 'trace'),
-  )
   if (!s.showDividers) body += '<button class="soft" data-action="toggleSketch">밑그림 선 표시</button>'
-  if (s.tracing)
-    return (
-      body +
-      note('점선을 누르면 현재 펜으로 그 선 전체를 따라 그려요. 밑그림 선은 그대로 남습니다.') +
-      penSettings(context, controls)
-    )
-  body += segment(modes, s.eraseDivider ? '' : s.dividerMode, (k) => change(false, k))
-  body += dividerSnapOption(context, controls)
-  body += cmd(
-    '밑그림 선 지우기',
-    () => {
-      change(false, s.dividerMode, !s.eraseDivider)
-      reopen()
-    },
-    s.eraseDivider ? 'active' : 'soft',
-    '',
-    !s.showDividers,
-    s.eraseDivider,
-  )
+  body +=
+    '<div class="segment">' +
+    cmd(
+      '밑그림 선',
+      () => {
+        change(s.dividerMode)
+        reopen()
+      },
+      s.eraseDivider ? '' : 'active',
+      '',
+      false,
+      !s.eraseDivider,
+    ) +
+    cmd(
+      '밑그림 선 지우기',
+      () => {
+        change(s.dividerMode, true)
+        reopen()
+      },
+      s.eraseDivider ? 'active' : '',
+      '',
+      !s.showDividers,
+      s.eraseDivider,
+    ) +
+    '</div>'
   if (s.eraseDivider)
     return body + note('점선을 누르거나 가로지르면 한 획씩 지워져요. 이미 칠한 색은 유지됩니다.')
+  body += segment(modes, s.dividerMode, (k) => change(k))
+  body += dividerSnapOption(context, controls)
   body += note(
-    '파란 점선은 채색 영역을 나누며 완성 그림에는 나오지 않아요. 초록색 표시가 보이면 가까운 선에 끝점이 붙어요.',
+    '파란 점선은 채색 영역을 나눠요. 실제 선으로 그리려면 스마트 펜에서 따라 그리기를 켜세요.',
   )
   if (s.dividerMode === 'bezier') return body + note(bezierHelp)
   if (s.dividerMode === 'line') body += note('Shift를 누르면 15° 간격으로 맞춥니다.')
-  return body + note('기존 점선을 누르면 조절점을 옮길 수 있어요.')
+  return body
+}
+
+function traceOption({ state: s, input, toggleSketch }, { checkbox, reopen, $, note }) {
+  const available = !!s.doc.dividers?.length
+  const toggle = checkbox(
+    s.tracing,
+    (enabled) => {
+      if (s.curve) input.curve.finish()
+      input.sketch.clear()
+      s.traceMode = enabled
+      if (enabled && !s.showDividers) toggleSketch()
+      else {
+        input.overlay()
+        reopen()
+      }
+      $('.trace-option input')?.focus({ preventScroll: true })
+    },
+    !available,
+  )
+  const add = available ? '' : '<button data-action="gallery:insert">밑그림 추가</button>'
+  return (
+    `<div class="line trace-option"><label class="row option">${toggle}따라 그리기</label>${add}</div>` +
+    (s.tracing
+      ? note('파란 점선을 누르면 현재 펜과 색으로 선 전체를 그려요. 원래 밑그림은 그대로 남아요.')
+      : '')
+  )
 }
 
 export function penSettings(context, controls, item) {
@@ -149,8 +179,8 @@ export function penSettings(context, controls, item) {
       end,
     )
   }
-  let body = ''
-  if (drawing && !compact && !s.tracing) {
+  let body = drawing ? traceOption(context, controls) : ''
+  if (drawing && !s.tracing) {
     body += segment(modes, s.pen.penMode, (k) => {
       if (s.curve) input.curve.finish()
       s.pen.penMode = k
@@ -183,10 +213,12 @@ export function penSettings(context, controls, item) {
   let details = ''
   if (!s.tracing && (!settings.penMode || settings.penMode === 'free'))
     details += slider('손떨림 보정', 'smoothing')
-  details += segment({ solid: '실선', dash: '파선', dot: '점선' }, style.dash, (k) => {
-    update(null, { dash: k })
-    end()
-  })
+  details +=
+    '<h3>선 모양</h3>' +
+    segment({ solid: '실선', dash: '파선', dot: '점선' }, style.dash, (k) => {
+      update(null, { dash: k })
+      end()
+    })
   details += row(
     (style.dash === 'dot'
       ? ''
@@ -198,6 +230,7 @@ export function penSettings(context, controls, item) {
       ),
   )
   details +=
+    '<h3>펜촉과 필압</h3>' +
     range(
       '납작함',
       (1 - style.aspect) * 100,
@@ -212,6 +245,7 @@ export function penSettings(context, controls, item) {
     styleSlider('최소 굵기', 'minimum', 1) +
     styleSlider('시작 가늘기', 'taperStart') +
     styleSlider('끝 가늘기', 'taperEnd') +
+    '<h3>표면 질감</h3>' +
     styleSlider('질감', 'grain') +
     styleSlider('거칠기', 'roughness')
   body += advanced('pen-properties', details)

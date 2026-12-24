@@ -18,7 +18,7 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
   function dialog(title, body) {
     previews?.disconnect()
     if (modal.open) modal.close()
-    modal.innerHTML = `<div class="heading"><h2>${title}</h2>${btn('dismiss', 'X', '닫기')}</div>${body}`
+    modal.innerHTML = `<div class="heading"><h2 id="modal-title">${title}</h2>${btn('dismiss', 'X', '닫기')}</div>${body}`
     modal.showModal()
   }
   function watchPreviews(container) {
@@ -171,10 +171,18 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
         }
       }
   }
-  function gallery(insert = false) {
-    if (insert) {
+  function gallery(mode) {
+    if (mode === 'insert') {
       dialog('현재 그림에 밑그림 선 추가', sketchGallery(true))
       bindSketches(modal, state.doc)
+      return
+    }
+    if (mode === 'templates') {
+      dialog(
+        '도안으로 새 그림',
+        `<div class="stack"><div class="gallery-size stack">${sizeFields()}</div>${sketchGallery()}</div>`,
+      )
+      bindSize(modal, bindSketches(modal))
       return
     }
     const recent = drawings.list().sort(byModifiedDate).slice(0, 3)
@@ -187,13 +195,11 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
             <button data-action="new:0"><canvas aria-hidden="true"></canvas>빈 캔버스</button>
             <button data-action="load:gallery">${icon('FolderOpen', 18)}파일 열기</button>
           </div>
-          ${sketchGallery()}
         </div>
-        <div class="gallery-side">
-          <section aria-labelledby="gallery-templates">
-            <h3 id="gallery-templates">예제 그림</h3>
-            <div class="gallery gallery-art">${templates.map((t, i) => `<button data-action="new:${i + 1}"><span class="size-preview"><canvas aria-hidden="true"></canvas></span><span class="gallery-label">${esc(t.name)}</span></button>`).join('')}</div>
-          </section>
+        <section aria-labelledby="gallery-templates">
+          <h3 id="gallery-templates">예제 그림</h3>
+          <div class="gallery gallery-art">${templates.map((t, i) => `<button data-action="new:${i + 1}"><span class="size-preview"><canvas aria-hidden="true"></canvas></span><span class="gallery-label">${esc(t.name)}</span></button>`).join('')}</div>
+        </section>
         <aside class="gallery-recent" aria-labelledby="gallery-recent-title">
           <div class="line"><h3 id="gallery-recent-title">최근 그림</h3><button class="gallery-view-all" data-action="drawingList">모두 보기${icon('ChevronRight', 14)}</button></div>
           <ul class="recent-drawings">${recent
@@ -210,13 +216,10 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
             .join('')}</ul>
           <button class="soft gallery-save" data-action="save">${icon('Save', 16)}현재 그림 저장</button>
         </aside>
-        </div>
       </div>`,
     )
-    const fitSketches = bindSketches(modal)
     const canvases = modal.querySelectorAll('.gallery canvas')
     bindSize(modal, (size) => {
-      fitSketches(size)
       canvases.forEach((c, i) => {
         render(project(templates[i - 1], size), c, {
           s: Math.min(384 / size.width, 240 / size.height),
@@ -284,34 +287,53 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
     )
   }
   function help() {
+    const shortcuts = (items) =>
+      `<dl>${items.map(([label, key]) => `<div class="line"><dt>${label}</dt><dd><kbd>${key}</kbd></dd></div>`).join('')}</dl>`
+    const toolKeys = Object.entries(tools).map(([id, label]) => [label, state.keys[id]])
+    if (!Object.values(state.keys).includes('C')) toolKeys.push(['색상 패널', 'C'])
+    toolKeys.push(['스포이트', 'I'])
     dialog(
       '그리기 가이드',
-      `<div class="stack"><h3>밑그림 선으로 시작하기</h3><p class="small">밑그림을 골라 면을 채색하거나 밑그림 도구의 따라 그리기로 선을 그려 보세요. 눈 버튼으로 점선을 숨길 수 있어요.</p><button class="primary" data-action="gallery">새 그림에서 템플릿 고르기</button><div class="rule"></div>
- ${[
-   [Object.values(tools).join(' · '), Object.values(state.keys).join('  ')],
-   ['텍스트 확정 · 취소', 'Ctrl Enter · Esc'],
-   ['여러 개 선택', '드래그 · Shift + 클릭'],
-   ['전체 선택', 'Ctrl A'],
-   ['도형 복사 · 붙여넣기', 'Ctrl C · Ctrl V'],
-   ['그룹화 · 그룹 해제', 'Ctrl G · Ctrl Shift G'],
-   ['한 단계 뒤로 · 앞으로', 'Ctrl [ · Ctrl ]'],
-   ['맨 뒤로 · 맨 앞으로', 'Ctrl Shift [ · Ctrl Shift ]'],
-   ['도구 설정', '선택한 도구 다시 클릭'],
-   ['집중 모드', '캔버스에서 Tab'],
-   ['이동 · 확대와 축소', 'Space + 드래그 · 휠'],
-   ['그림 전체 · 선택 영역 맞춤', '0 · 2'],
-   ['밑그림 선 표시 전환', '3'],
-   ['전체 노드 좁히기 · 넓히기', '[ · ]'],
-   ['실행 취소 · 다시 실행', 'Ctrl Z · Ctrl Shift Z'],
-   ...(!Object.values(state.keys).includes('C') ? [['색상 패널 열기 · 닫기', 'C']] : []),
-   ['색상 추출', 'I'],
-   ['복제 · 삭제', 'Ctrl D · Delete'],
-   ['프로젝트 저장 · 불러오기', 'Ctrl S · Ctrl O'],
- ]
-   .map(([a, b]) => `<div class="line"><span>${a}</span><kbd>${b}</kbd></div>`)
-   .join('')}
- <button data-action="keys" class="soft">도구 단축키 변경</button>
- <p class="small">선택 도구로 대상을 두 번 누르면 노드 또는 텍스트를 편집합니다. 채우기는 연결된 부분을, 선택 후 색상 변경은 대상 전체를 칠합니다. 그림은 현재 브라우저에 자동 저장됩니다.</p></div>`,
+      `<div class="stack guide">
+        <h3>밑그림으로 시작하기</h3>
+        <p class="small">밑그림에서 꽃이나 구름 같은 요소를 추가해 보세요. 스마트 펜에서 따라 그리기를 체크하고 점선을 누르면 그 선을 따라 획이 생겨요. 채우기로 선 안쪽을 색칠할 수 있어요.</p>
+        <button class="primary" data-action="gallery:templates">도안으로 새 그림</button>
+        <div class="line"><h3>도구 단축키</h3><button data-action="keys" class="soft">도구 단축키 변경</button></div>
+        ${shortcuts(toolKeys)}
+        <p class="small">선택한 도구를 한 번 더 누르면 설정이 열립니다. 선택 도구로 대상을 두 번 누르면 노드나 텍스트를 편집할 수 있어요.</p>
+        <h3>메뉴와 화면 이동</h3>
+        ${shortcuts([
+          ['도움말 및 단축키', '?'],
+          ['메뉴와 도구 탐색', '방향키'],
+          ['항목 실행', 'Enter'],
+          ['패널 닫기', 'Esc'],
+          ['집중 모드', '캔버스에서 Tab'],
+          ['화면 이동', 'Space + 드래그'],
+          ['확대와 축소', '휠'],
+          ['그림 전체 맞춤', '0'],
+          ['선택 영역 맞춤', '2'],
+          ['밑그림 선 표시 전환', '3'],
+        ])}
+        <h3>선택과 편집</h3>
+        ${shortcuts([
+          ['여러 개 선택', '드래그 · Shift + 클릭'],
+          ['전체 선택', 'Ctrl A'],
+          ['도형 복사 · 붙여넣기', 'Ctrl C · Ctrl V'],
+          ['복제 · 삭제', 'Ctrl D · Delete'],
+          ['그룹화 · 그룹 해제', 'Ctrl G · Ctrl Shift G'],
+          ['한 단계 뒤로 · 앞으로', 'Ctrl [ · Ctrl ]'],
+          ['맨 뒤로 · 맨 앞으로', 'Ctrl Shift [ · Ctrl Shift ]'],
+          ['전체 노드 좁히기 · 넓히기', '[ · ]'],
+          ['텍스트 확정 · 취소', 'Ctrl Enter · Esc'],
+          ['실행 취소 · 다시 실행', 'Ctrl Z · Ctrl Shift Z'],
+        ])}
+        <h3>파일</h3>
+        ${shortcuts([
+          ['파일 열기', 'Ctrl O'],
+          ['프로젝트 저장', 'Ctrl S'],
+        ])}
+        <p class="small">그림은 이 브라우저에 자동 저장됩니다. 다른 기기에서 이어 그리려면 그림 메뉴에서 프로젝트를 Hydraw 파일로 저장하세요.</p>
+      </div>`,
     )
   }
   function shortcuts() {
