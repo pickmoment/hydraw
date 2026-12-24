@@ -253,11 +253,10 @@ test('erase boundaries share node insertion, node types, deletion and curve simp
   expect(await save(page)).toEqual(before)
 })
 
-test('an off-center hole rotates and scales with a blob, then accepts a new blob', async ({ page }) => {
-  const { click, color } = await setup(page)
-  await page.keyboard.press('b')
-  await color(1)
-  await click(400, 350)
+test('an off-center hole rotates and scales with a circle, then accepts a pen stroke', async ({
+  page,
+}) => {
+  const { click, color } = await setup(page, '<circle cx="400" cy="350" r="70" fill="#ff929d"/>')
   await page.keyboard.press('e')
   await click(435, 350)
   await page.keyboard.press('v')
@@ -278,7 +277,8 @@ test('an off-center hole rotates and scales with a blob, then accepts a new blob
   const map = (x) => [x * m[0] + 350 * m[2] + m[4], x * m[1] + 350 * m[3] + m[5]]
   const sample = () => colors(page, [map(365), map(435)])
   await expect.poll(sample).toEqual(['pink', 'white'])
-  await page.keyboard.press('b')
+  await page.keyboard.press('p')
+  await color(1)
   await click(...map(435))
   await expect.poll(sample).toEqual(['pink', 'pink'])
 })

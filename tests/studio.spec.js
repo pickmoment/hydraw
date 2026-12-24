@@ -1,3 +1,5 @@
+import { toolOptions } from './canvas-helpers.js'
+import { oval } from '../src/artwork/shapes.js'
 import { History } from '../src/storage/history.js'
 import { test, expect } from '@playwright/test'
 import sharp from 'sharp'
@@ -47,6 +49,22 @@ async function blank(page) {
   await action(page, 'gallery')
   await action(page, 'new:0')
   await expect(page.locator('#modal')).not.toBeVisible()
+}
+async function circleFixture(page, ...circles) {
+  const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')])
+  const data = JSON.parse(await readFile(await download.path(), 'utf8'))
+  const layer = data.frames[data.index].layers[1]
+  for (const [x, y, r] of circles) {
+    const id = 'circle-' + data.items.length
+    data.items.push([id, { id, d: oval(x, y, r, r).d, fill: '#afe475' }])
+    layer.items.push(id)
+  }
+  await page.locator('#file').setInputFiles({
+    name: 'circles.hydraw',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(data)),
+  })
+  await page.locator('#go').click()
 }
 async function xy(page, x, y) {
   const box = await page.locator('#art').boundingBox()
@@ -226,13 +244,9 @@ test('current reference tracks the manually selected layer and respects its lock
   await expect(page.locator('#toast')).toContainText('잠금')
   expect((await snapshot(page)).layers.find((l) => l.role === 'ink').items).toHaveLength(1)
 })
-test('blob stops exterior paint and a pen can divide its interior', async ({ page }) => {
+test('shape stops exterior paint and a pen can divide its interior', async ({ page }) => {
   await blank(page)
-  await action(page, 'tool:blob')
-  await draw(page, [
-    [500, 450],
-    [660, 450],
-  ])
+  await circleFixture(page, [500, 450, 160])
   await action(page, 'tool:pen')
   await draw(page, [
     [160, 120],
@@ -259,53 +273,14 @@ test('blob stops exterior paint and a pen can divide its interior', async ({ pag
   expect((await pixel(page, 420, 450))[1]).toBeLessThan(190)
   expect((await pixel(page, 580, 450))[1]).toBeGreaterThan(205)
   expect((await pixel(page, 250, 450))[1]).toBeGreaterThan(235)
-  expect((await snapshot(page)).layers[1].items[0].balls).toHaveLength(1)
+  expect((await snapshot(page)).layers[1].items[0].patches).toHaveLength(1)
 })
 
-test('blob mask uses the fused silhouette, excluding holes and disconnected islands', async ({
+test('shape recoloring keeps the original editable and follows the reference scope', async ({
   page,
 }) => {
   await blank(page)
-  await action(page, 'tool:blob')
-  await draw(page, [
-    [350, 450],
-    [520, 450],
-  ])
-  await draw(page, [
-    [550, 450],
-    [720, 450],
-  ])
-  await draw(page, [
-    [950, 450],
-    [1020, 450],
-  ])
-  await page.locator('#dock .tool.active').click()
-  await page.getByText('깎기', { exact: true }).click()
-  await draw(page, [
-    [350, 450],
-    [405, 450],
-  ])
-  await action(page, 'tool:fill')
-  await page.locator('#dock .tool.active').click()
-  await page.getByLabel('참조 범위').selectOption('custom')
-  await page.getByRole('checkbox', { name: '면 채색' }).check()
-  await page.locator('#colors .swatch').nth(1).click()
-  await page.mouse.click(...(await xy(page, 260, 450)))
-  expect((await pixel(page, 590, 450))[1]).toBeLessThan(190)
-  expect((await pixel(page, 350, 450))[1]).toBeGreaterThan(235)
-  expect((await pixel(page, 950, 450))[1]).toBeGreaterThan(205)
-  await page.mouse.click(...(await xy(page, 350, 450)))
-  expect((await pixel(page, 350, 450))[1]).toBeLessThan(190)
-  expect((await snapshot(page)).layers[1].items[0].balls).toHaveLength(4)
-})
-
-test('blob recoloring keeps the original editable and follows the reference scope', async ({ page }) => {
-  await blank(page)
-  await action(page, 'tool:blob')
-  await draw(page, [
-    [310, 400],
-    [440, 400],
-  ])
+  await circleFixture(page, [310, 400, 130])
   const original = (await snapshot(page)).layers[1].items[0]
   await action(page, 'tool:fill')
   await page.locator('#colors .swatch').nth(1).click()
@@ -313,7 +288,7 @@ test('blob recoloring keeps the original editable and follows the reference scop
   const items = (await snapshot(page)).layers[1].items
   expect(items).toHaveLength(1)
   expect(items[0].id).toBe(original.id)
-  expect(items[0].balls).toEqual(original.balls)
+  expect(items[0].d).toEqual(original.d)
   expect(items[0].fill).not.toBe(original.fill)
   await action(page, 'undo')
   await action(page, 'tool:transform')
@@ -341,28 +316,19 @@ test('blob recoloring keeps the original editable and follows the reference scop
   expect((await pixel(page, 310, 400))[1]).toBeGreaterThan(235)
 })
 
-test('blobs, node editing, layers, boards and symmetry', async ({ page }, info) => {
+test('shapes, node editing, layers, boards and symmetry', async ({ page }, info) => {
   await blank(page)
-  await action(page, 'tool:blob')
-  await draw(page, [
-    [400, 400],
-    [540, 400],
-  ])
-  await draw(page, [
-    [600, 400],
-    [750, 400],
-  ])
-  expect((await snapshot(page)).layers[1].items[0].balls.length).toBe(2)
+  await circleFixture(page, [400, 400, 140], [600, 400, 150])
+  expect((await snapshot(page)).layers[1].items).toHaveLength(2)
   await action(page, 'tool:transform')
   await page.mouse.click(...(await xy(page, 400, 400)))
-  await page.locator('#dock .tool.active').click()
-  await page.getByRole('button', { name: '덩어리', exact: true }).click()
+  await toolOptions(page)
   await draw(page, [
     [400, 400],
     [350, 450],
   ])
   const o = (await snapshot(page)).layers[1].items[0]
-  expect(o.balls[0].x).toBeCloseTo(350, -1)
+  expect(o.m[4]).toBeCloseTo(-50, -1)
   await page.getByRole('button', { name: '노드 편집', exact: true }).click()
   const handles = page.locator('#overlay circle')
   expect(await handles.count()).toBeGreaterThanOrEqual(4)
@@ -371,7 +337,7 @@ test('blobs, node editing, layers, boards and symmetry', async ({ page }, info) 
   await page.mouse.down()
   await page.mouse.move(pos.x - 28, pos.y - 27, { steps: 5 })
   await page.mouse.up()
-  expect((await snapshot(page)).layers[1].items[0].balls).toBeUndefined()
+  expect((await snapshot(page)).layers[1].items[0].d).not.toEqual(o.d)
   await action(page, 'panel:layers')
   await page.getByRole('button', { name: '새 레이어' }).click()
   await page.getByLabel('혼합 모드').selectOption('multiply')
@@ -434,11 +400,7 @@ test('templates, PNG, editable SVG, project round trip and video preview', async
 
 test('custom palette, clipped paint, brush editing and pressure', async ({ page }) => {
   await blank(page)
-  await action(page, 'tool:blob')
-  await draw(page, [
-    [600, 450],
-    [700, 450],
-  ])
+  await circleFixture(page, [600, 450, 100])
   await action(page, 'tool:pen')
   await action(page, 'panel:color')
   await page.locator('#hex').fill('#DD2244')
@@ -519,30 +481,21 @@ test('standalone bundle works offline', async ({ page }) => {
   await expect(page.locator('#movie')).toBeVisible()
 })
 
-test('shortcut preferences, blob separation, node editing and sound', async ({ page }) => {
+test('shortcut preferences, independent circles, node editing and sound', async ({ page }) => {
   await blank(page)
   await action(page, 'help')
   await action(page, 'keys')
-  await page.locator('[name=blob]').fill('A')
+  await page.locator('[name=sketch]').fill('A')
   await page.getByText('적용', { exact: true }).click()
   await page.reload()
   await page.waitForSelector('#dock .active')
   await page.keyboard.press('a')
-  await expect(page.locator('#dock .tool.active')).toHaveText('도형 브러시')
-  await draw(page, [
-    [400, 400],
-    [530, 400],
-  ])
-  await draw(page, [
-    [600, 400],
-    [720, 400],
-  ])
+  await expect(page.locator('#dock .tool.active')).toHaveText('밑그림')
+  await circleFixture(page, [400, 400, 130], [600, 400, 120])
   await action(page, 'tool:transform')
   await page.mouse.click(...(await xy(page, 400, 400)))
-  await page.locator('#dock .tool.active').click()
-  await page.getByText('덩어리', { exact: true }).click()
-  await page.getByText('개별 도형으로 분리', { exact: true }).click()
-  expect((await snapshot(page)).layers[1].items.length).toBe(2)
+  await toolOptions(page)
+  expect((await snapshot(page)).layers[1].items).toHaveLength(2)
   await page.getByText('노드 편집', { exact: true }).click()
   await expect(page.locator('#overlay [data-handle=node]')).toHaveCount(4)
   await page.getByLabel('모든 손잡이 표시').check()
@@ -759,9 +712,9 @@ test.describe('custom canvas dimensions', () => {
     await expect(page.locator('#movie')).toHaveAttribute('height', '600')
   })
 
-  test('canvas-only crop preserves editable blobs beyond the new edges', async ({ page }, info) => {
+  test('canvas-only crop preserves editable shapes beyond the new edges', async ({ page }, info) => {
     await createCanvas(page, 800, 600)
-    await action(page, 'tool:blob')
+    await action(page, 'tool:pen')
     await draw(page, [
       [240, 450],
       [300, 450],
@@ -774,14 +727,14 @@ test.describe('custom canvas dimensions', () => {
       await expectSize(page, width, 600)
     }
     await resize(200)
-    expect((await snapshot(page)).layers[1].items[0].balls[0].x).toBeCloseTo(-140, 0)
+    expect((await snapshot(page)).layers[2].items[0].m[4]).toBeCloseTo(-300, 0)
     await resize(800)
     expect((await pixel(page, 240, 450))[0]).toBeLessThan(210)
     await draw(page, [
       [320, 450],
       [380, 450],
     ])
-    expect((await snapshot(page)).layers[1].items[0].balls).toHaveLength(2)
+    expect((await snapshot(page)).layers[2].items).toHaveLength(2)
     await action(page, 'resize:header')
     await enterSize(page, 850, 1100)
     await page.screenshot({ path: info.outputPath('resize.png') })

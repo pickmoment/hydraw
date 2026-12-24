@@ -60,7 +60,7 @@
 #dock button[aria-expanded='true'] .tool-settings-hint svg {
   transform: rotate(180deg);
 }
-#dock :is([data-action='tool:blob'], [data-action='tool:touch']) span {
+#dock [data-action='tool:touch'] span {
   font-size: 0.9em;
 }
 #dock .tool[data-action='tool:transform'] > svg {
@@ -153,7 +153,9 @@ button.rainbow:before {
   aspect-ratio: 1;
   border-radius: 50%;
   background: var(--c);
-  box-shadow: 0 0 0 1.5px white, inset 0 0 0 1px #18202e20;
+  box-shadow:
+    0 0 0 1.5px white,
+    inset 0 0 0 1px #18202e20;
 }
 #colors .chosen:after {
   content: '';

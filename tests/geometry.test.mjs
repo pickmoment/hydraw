@@ -2,14 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import paper from 'paper'
-import {
-  blobPath,
-  strokePath,
-  fillRegion,
-  traceFill,
-  editablePath,
-  nodesPath,
-} from '../src/geometry/index.js'
+import { strokePath, fillRegion, traceFill, editablePath, nodesPath } from '../src/geometry/index.js'
 
 paper.setup([1200, 900])
 const parse = (d) => {
@@ -17,53 +10,6 @@ const parse = (d) => {
   return new paper.CompoundPath({ pathData: d, insert: false })
 }
 const close = (a, b, tolerance = 0.2) => assert.ok(Math.abs(a - b) <= tolerance, a + ' ≈ ' + b)
-
-test('blend bridges nearby circles and keeps distant contours separate', () => {
-  const balls = [
-    { x: 0, y: 0, r: 50 },
-    { x: 115, y: 0, r: 50 },
-    { x: 400, y: 0, r: 50 },
-  ]
-  const before = structuredClone(balls)
-  assert.equal(parse(blobPath(balls, 0)).children.length, 3)
-  const joined = parse(blobPath(balls, 0.7))
-  assert.equal(joined.children.length, 2)
-  assert.ok(joined.contains([57, 0]))
-  assert.deepEqual(balls, before)
-})
-
-test('negative balls produce counter-wound holes and complete erasures', () => {
-  const positive = { x: 60, y: 60, r: 40 },
-    negative = { ...positive, r: 10, subtract: true }
-  const ring = parse(blobPath([positive, negative]))
-  assert.equal(ring.children.length, 2)
-  assert.ok(ring.children[0].area * ring.children[1].area < 0)
-  assert.ok(!ring.contains([60, 60]) && ring.contains([80, 60]))
-  assert.equal(blobPath([negative]), '')
-  assert.equal(blobPath([positive, { ...negative, r: 40 }]), '')
-})
-
-test('tiny disconnected circles survive large separations', () => {
-  const path = parse(
-    blobPath([
-      { x: 0, y: 0, r: 0.5 },
-      { x: 1200, y: 900, r: 0.5 },
-    ]),
-  )
-  assert.equal(path.children.length, 2)
-  close(path.area, Math.PI / 2, 0.01)
-})
-
-test('elliptical, rotated, rounded and pointed geometry', () => {
-  const ball = { x: 40, y: 40, r: 30, ry: 15, angle: 90 }
-  const ellipse = parse(blobPath([ball]))
-  close(ellipse.bounds.width, 30)
-  close(ellipse.bounds.height, 60)
-  const square = [{ ...ball, shape: 'square' }]
-  assert.ok(parse(blobPath(square, 0, 1)).area < parse(blobPath(square, 0, 0)).area)
-  const drop = parse(blobPath([{ ...ball, shape: 'drop' }]))
-  assert.ok(drop.contains([30, 55]) && !drop.contains([50, 55]))
-})
 
 test('pen pressure, tilt, tips, dots and degenerate input', () => {
   const line = [
@@ -124,7 +70,7 @@ test('fill preserves straight edges, holes and tiny enclosed details', () => {
   assert.equal(fillRegion(m, 0, 0, 0), null)
 })
 
-test('blob labels bound the fill on both sides, including at the canvas edge', () => {
+test('shape labels bound the fill on both sides, including at the canvas edge', () => {
   const mask = blankMask()
   const { width, height } = mask
   const labels = new Uint32Array(width * height)
@@ -141,7 +87,7 @@ test('blob labels bound the fill on both sides, including at the canvas edge', (
   assert.ok(area.contains([10, 30]) && !area.contains([67, 30]))
 })
 
-test('disconnected islands of a shared blob are separate paint regions', () => {
+test('disconnected islands of a shared shape are separate paint regions', () => {
   const mask = blankMask(),
     { width, height } = mask
   const labels = new Uint32Array(width * height)
@@ -195,11 +141,7 @@ test('gap tolerance seals odd and even openings without spilling', () => {
 })
 
 test('editing exposes original anchors of mixed open and closed paths without resampling', () => {
-  const d =
-    blobPath([
-      { x: 0, y: 0, r: 100 },
-      { x: 210, y: 0, r: 100 },
-    ]) + 'M400 0q20 50 100 0'
+  const d = 'M0 10L20 0L40 10L50 20L55 35L50 50L40 60L20 70L0 60L-15 35ZM400 0q20 50 100 0'
   const before = parse(d),
     full = editablePath(d)
   assert.deepEqual(

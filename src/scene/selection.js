@@ -1,6 +1,5 @@
 import { bounds } from './hit-test.js'
 import { id, matrix, values, transformDivider } from './model.js'
-import { refresh } from './source.js'
 import { nodeEdit, shiftNodes, deleteNodes, isNodeMode, scaleNodes } from './node-edit.js'
 import {
   groupAncestors,
@@ -36,18 +35,18 @@ function selectedNodes(hierarchy, ids) {
 }
 
 export const selectedItems = (s) =>
-  s.selectedDivider
-    ? [s.selectedDivider]
+  s.dividerSelection?.length
+    ? s.dividerSelection
     : s.ids.size
       ? selectedNodes(hierarchyOf(s), s.ids).map(({ item }) => item)
       : []
 
 // Expose just the editable path to the node tools. A divider never joins
 // a layer, receives paint, or becomes an exported drawing object.
-export function selectDivider(s, index) {
+export function selectDividers(s, indices, mode = 'move') {
   s.selected = null
-  s.mode = 'nodes'
-  s.selectedDivider = {
+  s.mode = indices.length === 1 ? mode : 'move'
+  s.dividerSelection = indices.map((index) => ({
     index,
     get d() {
       return s.doc.dividers[index]
@@ -55,7 +54,7 @@ export function selectDivider(s, index) {
     set d(value) {
       s.doc.dividers = s.doc.dividers.with(index, value)
     },
-  }
+  }))
 }
 
 const rootsOf = (nodes) => [...new Set(nodes.map((node) => node.root))]
@@ -69,7 +68,7 @@ export const selectable = (s) =>
 export function selectHit(s, item, add) {
   const root = hierarchyOf(s).byId.get(item.id)?.root
   if (!root?.editable) return false
-  s.selectedDivider = null
+  s.dividerSelection = []
   const members = membersOf(root)
   const remove = add && members.every(({ item }) => s.ids.has(item.id))
   if (!add) s.ids.clear()
@@ -112,22 +111,30 @@ export function frame(items) {
   ]
 }
 
-export function selectBox(s, a, b, base) {
+export function selectBox(s, a, b, base, baseDividers = [], guidesOnly = false) {
   const left = Math.min(a.x, b.x),
     top = Math.min(a.y, b.y)
   const right = Math.max(a.x, b.x),
     bottom = Math.max(a.y, b.y)
+  const contains = (item) =>
+    corners(item).every((p) => p.x >= left && p.x <= right && p.y >= top && p.y <= bottom)
+  if (s.showDividers && !base.size && s.doc.dividers?.length) {
+    const indices = new Set(baseDividers.map((item) => item.index))
+    s.doc.dividers.forEach((d, index) => {
+      if (contains({ d })) indices.add(index)
+    })
+    if (indices.size || guidesOnly) {
+      selectDividers(s, [...indices])
+      return
+    }
+  }
+  if (guidesOnly) return
   const hierarchy = hierarchyOf(s)
   const inside = new Set()
   for (const root of hierarchy.roots) {
     if (!root.editable) continue
     const members = membersOf(root)
-    if (
-      members.every(({ item }) => base.has(item.id)) ||
-      members.every(({ item }) =>
-        corners(item).every((p) => p.x >= left && p.x <= right && p.y >= top && p.y <= bottom),
-      )
-    )
+    if (members.every(({ item }) => base.has(item.id)) || members.every(({ item }) => contains(item)))
       inside.add(root)
   }
   s.ids = new Set(hierarchy.objects.filter(({ root }) => inside.has(root)).map(({ item }) => item.id))
@@ -186,9 +193,9 @@ export function pasteSelection(s) {
   clip.target = docId
   clip.step = step
   s.ids = new Set(copies.map((item) => item.id))
-  s.selectedDivider = null
+  s.dividerSelection = []
   s.mode = 'move'
-  s.ball = s.nodeEdit = null
+  s.nodeEdit = null
   s.picking = s.hand = false
   return true
 }
@@ -300,26 +307,35 @@ function editNodes(s, item, op, arg) {
 
 export function editSelection(s, op, arg) {
   const editPath = isNodeMode(s.mode) && ['delete', 'nudge', 'scaleNodes'].includes(op)
-  const divider = s.selectedDivider
-  if (divider) {
+  if (s.dividerSelection?.length) {
+    const indices = new Set(s.dividerSelection.map((item) => item.index))
     if (op === 'removeDivider' || (op === 'delete' && !s.nodeEdit?.selected.size)) {
-      s.doc.dividers = s.doc.dividers.toSpliced(divider.index, 1)
+      s.doc.dividers = s.doc.dividers.filter((_, index) => !indices.has(index))
       s.selected = null
       s.mode = 'move'
       return true
     }
     if (op === 'nudge' && !s.nodeEdit?.selected.size) {
       const [x, y] = arg.split(',').map(Number)
-      divider.d = transformDivider(divider.d, new DOMMatrix().translate(x, y))
+      const move = new DOMMatrix().translate(x, y)
+      s.doc.dividers = s.doc.dividers.map((d, index) =>
+        indices.has(index) ? transformDivider(d, move) : d,
+      )
       return true
     }
     if (op === 'duplicate') {
-      const copy = transformDivider(divider.d, new DOMMatrix().translate(28, 28))
-      s.doc.dividers = [...s.doc.dividers, copy]
-      selectDivider(s, s.doc.dividers.length - 1)
+      const start = s.doc.dividers.length
+      const offset = new DOMMatrix().translate(28, 28)
+      const copies = s.dividerSelection.map((item) => transformDivider(item.d, offset))
+      s.doc.dividers = [...s.doc.dividers, ...copies]
+      selectDividers(
+        s,
+        copies.map((_, j) => start + j),
+        s.mode,
+      )
       return true
     }
-    return editPath && editNodes(s, divider, op, arg)
+    return editPath && !!s.selectedDivider && editNodes(s, s.selectedDivider, op, arg)
   }
   if (!s.ids.size) return false
   const hierarchy = hierarchyOf(s)
@@ -331,26 +347,6 @@ export function editSelection(s, op, arg) {
     const item = nodes[0].item
     if (s.mode === 'cuts' ? !item.cuts?.[s.cutIndex] : item.text || item.raster) return false
     return editNodes(s, item, op, arg)
-  }
-  if (s.mode === 'balls' && nodes.length === 1 && (op === 'delete' || op === 'nudge')) {
-    const item = nodes[0].item
-    if (!item.balls?.includes(s.ball)) return false
-    if (op === 'nudge') {
-      const [x, y] = arg.split(',').map(Number)
-      const m = matrix(item).inverse()
-      s.ball.x += m.a * x + m.c * y
-      s.ball.y += m.b * x + m.d * y
-      refresh(item)
-      return true
-    }
-    const remaining = item.balls.filter((b) => b !== s.ball)
-    s.ball = null
-    if (remaining.some((b) => !b.subtract)) {
-      item.balls = remaining
-      refresh(item)
-      return true
-    }
-    // Removing the last positive stamp also removes its now orphaned cuts.
   }
   if (op === 'align' || op === 'distribute') {
     if (!arrange(nodes, op, arg)) return false

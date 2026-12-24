@@ -3,7 +3,6 @@ import { cutMask } from '../scene/cut-mask.js'
 import { geometry } from '../scene/geometry.js'
 import { deletionLimit, isNodeMode, nodeEdit } from '../scene/node-edit.js'
 import { mid, dist } from './coordinates.js'
-import { ballAxes, ballPath } from './balls.js'
 import { curveGuide } from './bezier.js'
 import { fillGuide } from './fill.js'
 import { sketchGuide } from './sketch.js'
@@ -19,7 +18,7 @@ export function createGuides({ state: s, guide, art, selected }) {
   function overlay(space) {
     areaButton.setAttribute('aria-pressed', String(s.picking === 'area'))
     areaButton.title =
-      s.tool === 'transform' && (s.ids.size || s.selectedDivider)
+      s.tool === 'transform' && (s.ids.size || s.dividerSelection.length)
         ? '선택 영역 맞춤 (2)'
         : '선택 영역 맞춤 · 드래그로 지정 (2)'
     const px = 1 / view.s
@@ -58,13 +57,15 @@ export function createGuides({ state: s, guide, art, selected }) {
     if (s.mode === 'cuts' && !i?.cuts?.[s.cutIndex]) s.mode = 'move'
     if (!isNodeMode(s.mode) || !i) s.nodeEdit = null
     if (!s.nodeEdit && s.picking === 'node') s.picking = false
-    const items = s.tool === 'transform' && s.ids.size > 1 ? selectedItems(s) : []
+    const items =
+      s.tool === 'transform' && (s.ids.size > 1 || s.dividerSelection.length > 1) ? selectedItems(s) : []
     const multi = items.length > 1 ? items : null
     bar.hidden = !multi || !!s.marquee
     if (multi) {
-      const grouped = oneGroup(multi, s)
-      bar.querySelector('span').textContent = multi.length + '개 선택'
-      bar.querySelector('[data-action=group]').hidden = grouped
+      const guides = !!s.dividerSelection.length
+      const grouped = !guides && oneGroup(multi, s)
+      bar.querySelector('span').textContent = (guides ? '밑그림 선 ' : '') + multi.length + '개 선택'
+      bar.querySelector('[data-action=group]').hidden = guides || grouped
       bar.querySelector('[data-action=ungroup]').hidden = !grouped
     }
     if (s.marquee) {
@@ -74,10 +75,10 @@ export function createGuides({ state: s, guide, art, selected }) {
     if (s.tool === 'transform' && (i?.d || multi)) {
       const m = matrix(i),
         map = (p) => m.transformPoint(p)
-      if (multi || s.mode === 'move' || (s.mode === 'balls' && !i.balls)) {
+      if (multi || s.mode === 'move') {
         const corners = multi ? frame(multi) : itemCorners(i)
         // Leave a grip on a horizontal or vertical guide, even at low zoom.
-        if (s.selectedDivider) {
+        if (s.dividerSelection.length) {
           const padX = Math.max(0, 14 * px - (corners[2].x - corners[0].x) / 2)
           const padY = Math.max(0, 14 * px - (corners[2].y - corners[0].y) / 2)
           corners.forEach((p, k) => {
@@ -87,15 +88,16 @@ export function createGuides({ state: s, guide, art, selected }) {
         }
         if (multi) {
           bar.classList.toggle('lower', view.y + corners[0].y * view.s < 100)
-          for (const [index, member] of multi.entries()) {
-            const transform = ` transform="matrix(${values(matrix(member))})"`
-            const outline = `<path d="${member.d.replace(/[^a-zA-Z0-9+,. eE\s-]/g, '')}"${transform} stroke="#5362ee90" stroke-width="1" vector-effect="non-scaling-stroke" fill="none"/>`
-            const shape = geometry(member)
-            if (shape.cuts.length) {
-              const key = 'guide-cut-' + index
-              html += cutMask(shape, s.doc, key, transform) + `<g mask="url(#${key})">${outline}</g>`
-            } else html += outline
-          }
+          if (!s.dividerSelection.length)
+            for (const [index, member] of multi.entries()) {
+              const transform = ` transform="matrix(${values(matrix(member))})"`
+              const outline = `<path d="${member.d.replace(/[^a-zA-Z0-9+,. eE\s-]/g, '')}"${transform} stroke="#5362ee90" stroke-width="1" vector-effect="non-scaling-stroke" fill="none"/>`
+              const shape = geometry(member)
+              if (shape.cuts.length) {
+                const key = 'guide-cut-' + index
+                html += cutMask(shape, s.doc, key, transform) + `<g mask="url(#${key})">${outline}</g>`
+              } else html += outline
+            }
         }
         for (let k = 0; k < 4; k++) html += line(corners[k], corners[(k + 1) % 4])
         const top = mid(corners[0], corners[1]),
@@ -110,29 +112,6 @@ export function createGuides({ state: s, guide, art, selected }) {
         handle(rot, 'rotate', { base: c }, 5, '#5362ee')
         if (s.smartGuides !== false && s.transformGuide)
           html += transformOverlay(corners, s.transformGuide, px, s.doc)
-      } else if (s.mode === 'balls') {
-        if (s.ball && i.balls.includes(s.ball)) {
-          const color = s.ball.subtract ? '#c52e4a' : '#4149e2'
-          html += `<path data-ball="active" d="${ballPath(i, s.ball)}" transform="matrix(${values(m)})" fill="${color}" fill-opacity=".14" stroke="${color}" stroke-width="1.6" stroke-dasharray="5 3" vector-effect="non-scaling-stroke"/>`
-        }
-        i.balls.forEach((b, j) => {
-          const { horizontal: h, vertical: v } = ballAxes(b)
-          const ry = b.ry ?? b.r
-          const c = map(b),
-            edge = map({ x: b.x + h.x * b.r, y: b.y + h.y * b.r }),
-            vertical = map({ x: b.x - v.x * ry, y: b.y - v.y * ry })
-          handle(
-            c,
-            'ball',
-            { j },
-            s.ball === b ? 7 : 5,
-            b.subtract ? '#ff9aa6' : s.ball === b ? '#5362ee' : 'white',
-          )
-          if (s.ball && s.ball !== b) return
-          html += line(c, edge) + line(c, vertical)
-          handle(edge, 'radius', { j }, 4, '#bac4ff')
-          handle(vertical, 'height', { j }, 4, '#bac4ff')
-        })
       } else {
         const edit = nodeEdit(s, i)
         if (edit.selected.size && !s.picking) {
@@ -172,12 +151,16 @@ export function createGuides({ state: s, guide, art, selected }) {
       const { x, y } = s.center
       html += `<g data-origin pointer-events="all" cursor="move" transform="translate(${x} ${y}) scale(${px})"><circle r="10" stroke="#5056e8" stroke-width="2" fill="white"/><path d="M-6 0H6M0 -6V6" stroke="#5056e8" stroke-width="2"/></g>`
     }
+    if (s.dividerSnapPoint && s.showDividers && !space && !s.hand) {
+      const { x, y } = s.dividerSnapPoint
+      html += `<circle data-divider-snap="" cx="${x}" cy="${y}" r="${px * 8}" fill="#16bd9633" stroke="#00886b" stroke-width="${px * 2}"/>`
+    }
     guide.innerHTML = html
     art.style.setProperty(
       '--art-cursor',
       s.picking === 'area'
         ? 'zoom-in'
-        : s.picking === 'origin' || s.picking === 'node'
+        : s.picking === 'origin' || s.picking === 'node' || s.picking === 'dividers'
           ? 'crosshair'
           : s.picking
             ? 'copy'

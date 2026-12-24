@@ -1,6 +1,7 @@
 import { templates } from '../artwork/index.js'
 import { project, render, resizeProject } from '../scene/index.js'
 import { bindSize, sizeFields } from './size.js'
+import { bindSketches, sketchGallery } from './sketches.js'
 import { escape as esc } from '../shared/escape.js'
 import { $, btn, notify } from './dom.js'
 import { icon } from './icons.js'
@@ -28,7 +29,18 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
           if (!isIntersecting || !target.isConnected || !modal.open) continue
           observer.unobserve(target)
           const doc = drawings.get(decodeURIComponent(target.dataset.drawing))
-          if (doc) render(doc, target, { s: Math.min(192 / doc.width, 144 / doc.height) })
+          if (!doc) continue
+          const s = Math.min(192 / doc.width, 144 / doc.height)
+          render(doc, target, { s })
+          if (doc.dividers?.length && doc.layers.every((l) => !l.items.length)) {
+            const ctx = target.getContext('2d')
+            ctx.save()
+            ctx.scale(s, s)
+            ctx.strokeStyle = '#2977a2'
+            ctx.lineWidth = 1.6 / s
+            for (const d of doc.dividers) ctx.stroke(new Path2D(d))
+            ctx.restore()
+          }
         }
       },
       { root: modal },
@@ -159,20 +171,29 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
         }
       }
   }
-  function gallery() {
+  function gallery(insert = false) {
+    if (insert) {
+      dialog('현재 그림에 밑그림 선 추가', sketchGallery(true))
+      bindSketches(modal, state.doc)
+      return
+    }
     const recent = drawings.list().sort(byModifiedDate).slice(0, 3)
     dialog(
       '새 그림 시작하기',
       `<div class="gallery-layout">
         <div class="gallery-main">
           <div class="gallery-size stack">${sizeFields()}</div>
-          <section aria-labelledby="gallery-templates">
-            <h3 id="gallery-templates">시작할 캔버스</h3>
-            <div class="gallery">${[null, ...templates].map((t, i) => `<button class="${t ? '' : 'gallery-blank'}" data-action="new:${i}"><span class="size-preview"><canvas aria-hidden="true"></canvas>${t ? '' : icon('Plus', 20)}</span><span class="gallery-label">${esc(t?.name || '빈 캔버스')}</span></button>`).join('')}
-              <button class="gallery-open-file" data-action="load:gallery"><span class="size-preview">${icon('FolderOpen', 28)}</span><span class="gallery-label">파일 열기</span></button>
-            </div>
-          </section>
+          <div class="gallery gallery-start">
+            <button data-action="new:0"><canvas aria-hidden="true"></canvas>빈 캔버스</button>
+            <button data-action="load:gallery">${icon('FolderOpen', 18)}파일 열기</button>
+          </div>
+          ${sketchGallery()}
         </div>
+        <div class="gallery-side">
+          <section aria-labelledby="gallery-templates">
+            <h3 id="gallery-templates">예제 그림</h3>
+            <div class="gallery gallery-art">${templates.map((t, i) => `<button data-action="new:${i + 1}"><span class="size-preview"><canvas aria-hidden="true"></canvas></span><span class="gallery-label">${esc(t.name)}</span></button>`).join('')}</div>
+          </section>
         <aside class="gallery-recent" aria-labelledby="gallery-recent-title">
           <div class="line"><h3 id="gallery-recent-title">최근 그림</h3><button class="gallery-view-all" data-action="drawingList">모두 보기${icon('ChevronRight', 14)}</button></div>
           <ul class="recent-drawings">${recent
@@ -189,10 +210,13 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
             .join('')}</ul>
           <button class="soft gallery-save" data-action="save">${icon('Save', 16)}현재 그림 저장</button>
         </aside>
+        </div>
       </div>`,
     )
+    const fitSketches = bindSketches(modal)
     const canvases = modal.querySelectorAll('.gallery canvas')
     bindSize(modal, (size) => {
+      fitSketches(size)
       canvases.forEach((c, i) => {
         render(project(templates[i - 1], size), c, {
           s: Math.min(384 / size.width, 240 / size.height),
@@ -262,7 +286,7 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
   function help() {
     dialog(
       '그리기 가이드',
-      `<div class="stack"><h3>도형 브러시로 도형 합치기</h3><p class="small">같은 색의 원 두 개를 겹쳐 그리면 하나의 도형이 됩니다. 선택 도구로 도형을 두 번 누르면 원을 각각 옮기거나 크기를 바꿀 수 있습니다.</p><button class="primary" data-action="mission">빈 캔버스에서 연습하기</button><div class="rule"></div>
+      `<div class="stack"><h3>밑그림 선으로 시작하기</h3><p class="small">밑그림을 골라 면을 채색하거나 밑그림 도구의 따라 그리기로 선을 그려 보세요. 눈 버튼으로 점선을 숨길 수 있어요.</p><button class="primary" data-action="gallery">새 그림에서 템플릿 고르기</button><div class="rule"></div>
  ${[
    [Object.values(tools).join(' · '), Object.values(state.keys).join('  ')],
    ['텍스트 확정 · 취소', 'Ctrl Enter · Esc'],
@@ -287,7 +311,7 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
    .map(([a, b]) => `<div class="line"><span>${a}</span><kbd>${b}</kbd></div>`)
    .join('')}
  <button data-action="keys" class="soft">도구 단축키 변경</button>
- <p class="small">선택 도구로 대상을 두 번 누르면 노드, 덩어리 또는 텍스트를 편집합니다. 채우기는 연결된 부분을, 선택 후 색상 변경은 대상 전체를 칠합니다. 그림은 현재 브라우저에 자동 저장됩니다.</p></div>`,
+ <p class="small">선택 도구로 대상을 두 번 누르면 노드 또는 텍스트를 편집합니다. 채우기는 연결된 부분을, 선택 후 색상 변경은 대상 전체를 칠합니다. 그림은 현재 브라우저에 자동 저장됩니다.</p></div>`,
     )
   }
   function shortcuts() {

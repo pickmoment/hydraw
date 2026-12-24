@@ -6,7 +6,7 @@ import { icon } from '../ui/icons.js'
 
 const pointerSize = 22
 
-export function createDrawingCursor({ state, stage, art, coords, blobPreview, isDrawing, suspended }) {
+export function createDrawingCursor({ state, stage, art, coords, isDrawing, suspended }) {
   const cursor = stage.querySelector('#pen-cursor')
   const [tip, penIcon, label] = cursor.children
   const [name, width] = label.children
@@ -66,7 +66,7 @@ export function createDrawingCursor({ state, stage, art, coords, blobPreview, is
   }
 
   function update(checkTarget = true) {
-    if (!pointer || state.sketching || (state.tool !== 'pen' && state.tool !== 'blob') || suspended()) {
+    if (!pointer || state.tool !== 'pen' || suspended()) {
       show(false)
       return
     }
@@ -74,14 +74,12 @@ export function createDrawingCursor({ state, stage, art, coords, blobPreview, is
     const drawing = isDrawing()
     if (!drawing && checkTarget && document.elementFromPoint(x, y) !== art) return clear()
 
-    const blob = state.tool === 'blob'
     const zoom = state.view.s
     show(true, drawing)
-    cursor.classList.toggle('blob-tool', blob)
-    const box = blob ? blobPreview.bounds : updatePen(zoom, drawing)
-    const vertical = box ? Math.max(-box.y, box.y + box.height) : state.blob / 2
+    const box = updatePen(zoom, drawing)
+    const vertical = Math.max(-box.y, box.y + box.height)
 
-    const dx = blob ? 5 : (box.width * zoom) / 2 + 5
+    const dx = (box.width * zoom) / 2 + 5
     const dy = vertical * zoom + 5
     const labelX = Math.max(14, dx)
     const labelY = Math.max(14, dy)
@@ -90,7 +88,7 @@ export function createDrawingCursor({ state, stage, art, coords, blobPreview, is
     const iconAbove = y - dy - pointerSize > stage.offsetTop
     const roomLeft = x - dx - pointerSize > 0
     const roomRight = x + dx + pointerSize < state.view.right
-    const iconLeft = roomLeft && (!roomRight || (!blob && iconAbove === labelAbove && !labelLeft))
+    const iconLeft = roomLeft && (!roomRight || (iconAbove === labelAbove && !labelLeft))
     const sx = iconLeft ? -1 : 1
     const sy = iconAbove ? -1 : 1
     // The pencil asset points to (2, 22) in its 24px view box.

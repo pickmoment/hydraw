@@ -1,7 +1,7 @@
 import { icon } from '../icons.js'
 import { createControls } from './controls.js'
 import { filePanel, exportPanel, soundPanel } from './file.js'
-import { toolPanel, symmetryPanel } from './tools.js'
+import { toolPanel, symmetryPanel, dividerSelectionControls } from './tools.js'
 import { layersPanel, bindLayersPanel } from './layers.js'
 import { boardPanel } from './board.js'
 import { colorPanel, bindColorInputs } from './color.js'
@@ -33,7 +33,9 @@ export function showPanels(context) {
   const key = state.panel
   const { title, render, mount, position } = panels[key]
   const controls = createControls(panel, () => open(key))
-  const body = render(context, controls)
+  const body =
+    render(context, controls) +
+    (key === 'tool' && state.tool === 'transform' ? dividerSelectionControls(state) : '')
   const isText =
     key === 'tool' && (state.tool === 'text' || (state.tool === 'transform' && context.selected()?.text))
   const heading = isText ? '텍스트' : key === 'tool' ? tools[state.tool] : title

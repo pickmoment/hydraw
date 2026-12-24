@@ -21,23 +21,12 @@
     0 0 0 1px #2229400a;
 }
 #art,
-#blob-preview,
 #overlay {
   width: 100%;
   height: 100%;
   position: absolute;
   inset: 0;
   border-radius: inherit;
-}
-#blob-preview {
-  pointer-events: none;
-  overflow: hidden;
-  stroke: #273346;
-  stroke-linejoin: round;
-}
-#blob-preview.subtract {
-  stroke: #c52e4a;
-  stroke-dasharray: 5 3;
 }
 #overlay {
   pointer-events: none;
@@ -85,9 +74,7 @@
   fill: white;
 }
 #pen-cursor.drawing .pen-cursor-tip,
-#pen-cursor.drawing .pen-cursor-label,
-#pen-cursor.blob-tool .pen-cursor-tip,
-#pen-cursor.blob-tool .pen-cursor-label {
+#pen-cursor.drawing .pen-cursor-label {
   visibility: hidden;
 }
 .pen-cursor-label {

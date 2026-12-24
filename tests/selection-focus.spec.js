@@ -125,16 +125,13 @@ test('fit one object, selected nodes, a group and return to the canvas without e
   expect(await save(page)).toEqual(original)
 })
 
-test('fit only the chosen brush component without moving the object', async ({ page }) => {
-  const { drag, click } = await setup(page)
-  await page.keyboard.press('b')
-  await drag(300, 400, 430, 400)
-  await drag(510, 400, 640, 400)
+test('fit only the chosen circle without moving the object', async ({ page }) => {
+  const { click } = await setup(
+    page,
+    '<circle cx="300" cy="400" r="130" fill="#228822"/><circle cx="510" cy="400" r="130" fill="#228822"/>',
+  )
   const original = await save(page)
   await page.keyboard.press('v')
-  await click(300, 400)
-  await toolOptions(page)
-  await button(page, '덩어리').click()
   await click(300, 400)
   const start = await page.locator('#art').boundingBox()
   await zoom(page).click()

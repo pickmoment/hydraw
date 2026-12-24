@@ -12,6 +12,7 @@ export function createBezier(s, { activeLayer, matrices, overlay, panels, notify
   function finish(closed = false) {
     const c = s.curve
     if (!c) return
+    s.dividerSnapPoint = null
     s.curve = null
     const layer = s.doc.layers.find((l) => l.id === c.layer)
     if (c.divider && c.nodes.length >= 2) {
@@ -36,6 +37,7 @@ export function createBezier(s, { activeLayer, matrices, overlay, panels, notify
     panels()
   }
   function cancel() {
+    s.dividerSnapPoint = null
     s.curve = null
     overlay()
     panels()
@@ -69,8 +71,9 @@ export function createBezier(s, { activeLayer, matrices, overlay, panels, notify
     overlay()
     return { ...base, t: 'bezier' }
   }
-  function handle(p) {
+  function handle(p, rawStart) {
     const n = s.curve.nodes.at(-1)
+    if (rawStart) p = { x: n.x + p.x - rawStart.x, y: n.y + p.y - rawStart.y }
     if (dist(n, p) * s.view.s < 3) p = n
     n.outX = p.x
     n.outY = p.y

@@ -38,6 +38,63 @@ function sample(tip, compact) {
   return svg
 }
 
+export function dividerSnapOption({ state: s, input }, { checkbox }) {
+  return (
+    '<label class="line option">끝점 자동 맞춤' +
+    checkbox(s.snapDividers, (enabled) => {
+      s.snapDividers = enabled
+      s.dividerSnapPoint = null
+      input.overlay()
+    }) +
+    '</label>'
+  )
+}
+
+export function sketchSettings(context, controls) {
+  const { state: s, input } = context
+  const { cmd, segment, note, reopen } = controls
+  function change(trace, mode = s.dividerMode, erase = false) {
+    if (s.curve) input.curve.finish()
+    input.sketch.clear()
+    s.traceMode = trace
+    s.dividerMode = mode
+    s.eraseDivider = erase
+    input.overlay()
+  }
+  let body = '<button class="soft" data-action="gallery:insert">밑그림 선 템플릿 추가</button>'
+  body += segment({ draw: '밑그림 선', trace: '따라 그리기' }, s.tracing ? 'trace' : 'draw', (k) =>
+    change(k === 'trace'),
+  )
+  if (!s.showDividers) body += '<button class="soft" data-action="toggleSketch">밑그림 선 표시</button>'
+  if (s.tracing)
+    return (
+      body +
+      note('점선을 누르면 현재 펜으로 그 선 전체를 따라 그려요. 밑그림 선은 그대로 남습니다.') +
+      penSettings(context, controls)
+    )
+  body += segment(modes, s.eraseDivider ? '' : s.dividerMode, (k) => change(false, k))
+  body += dividerSnapOption(context, controls)
+  body += cmd(
+    '밑그림 선 지우기',
+    () => {
+      change(false, s.dividerMode, !s.eraseDivider)
+      reopen()
+    },
+    s.eraseDivider ? 'active' : 'soft',
+    '',
+    !s.showDividers,
+    s.eraseDivider,
+  )
+  if (s.eraseDivider)
+    return body + note('점선을 누르거나 가로지르면 한 획씩 지워져요. 이미 칠한 색은 유지됩니다.')
+  body += note(
+    '파란 점선은 채색 영역을 나누며 완성 그림에는 나오지 않아요. 초록색 표시가 보이면 가까운 선에 끝점이 붙어요.',
+  )
+  if (s.dividerMode === 'bezier') return body + note(bezierHelp)
+  if (s.dividerMode === 'line') body += note('Shift를 누르면 15° 간격으로 맞춥니다.')
+  return body + note('기존 점선을 누르면 조절점을 옮길 수 있어요.')
+}
+
 export function penSettings(context, controls, item) {
   const { state: s, input, commit, paint, compact } = context
   const { cmd, segment, range, sel, row, note, reopen, advanced } = controls
@@ -93,46 +150,7 @@ export function penSettings(context, controls, item) {
     )
   }
   let body = ''
-  if (drawing) {
-    function switchPen(sketch, mode = s.dividerMode, erase = false) {
-      if (s.curve) input.curve.finish()
-      input.sketch.clear()
-      s.sketchPen = sketch
-      s.dividerMode = mode
-      s.eraseDivider = erase
-      input.overlay()
-    }
-    body += segment({ ink: '일반 선', sketch: '밑그림 선' }, s.sketchPen ? 'sketch' : 'ink', (k) =>
-      switchPen(k === 'sketch'),
-    )
-    if (s.sketchPen) {
-      body += segment(modes, s.eraseDivider ? '' : s.dividerMode, (k) => switchPen(true, k))
-      body += cmd(
-        '밑그림 선 지우기',
-        () => {
-          switchPen(true, s.dividerMode, !s.eraseDivider)
-          reopen()
-        },
-        s.eraseDivider ? 'active' : 'soft',
-        '',
-        !s.showDividers,
-        s.eraseDivider,
-      )
-      if (!s.showDividers)
-        body += note(
-          '밑그림 선이 숨겨져 있어요. 눈 버튼 또는 3을 눌러 표시하면 수정하거나 지울 수 있어요.',
-        )
-      if (s.eraseDivider)
-        return body + note('점선을 누르거나 가로지르면 한 획씩 지워져요. 이미 칠한 색은 유지됩니다.')
-      body += note(
-        '채색할 면을 나누려면 양쪽 윤곽을 이으세요. 파란 점선은 완성 그림에 나오지 않아요. 선택 도구로 점선을 누르면 이동하거나 노드를 편집할 수 있어요.',
-      )
-      if (s.dividerMode === 'bezier') return body + note(bezierHelp)
-      if (s.dividerMode === 'line') body += note('Shift를 누르면 15° 간격으로 맞춥니다.')
-      return body + note('기존 점선을 누르면 조절점을 옮길 수 있어요.')
-    }
-  }
-  if (drawing && !compact) {
+  if (drawing && !compact && !s.tracing) {
     body += segment(modes, s.pen.penMode, (k) => {
       if (s.curve) input.curve.finish()
       s.pen.penMode = k
@@ -163,7 +181,8 @@ export function penSettings(context, controls, item) {
   body += slider('불투명도', 'opacity', 1)
   if (compact) return body
   let details = ''
-  if (!settings.penMode || settings.penMode === 'free') details += slider('손떨림 보정', 'smoothing')
+  if (!s.tracing && (!settings.penMode || settings.penMode === 'free'))
+    details += slider('손떨림 보정', 'smoothing')
   details += segment({ solid: '실선', dash: '파선', dot: '점선' }, style.dash, (k) => {
     update(null, { dash: k })
     end()
@@ -197,6 +216,7 @@ export function penSettings(context, controls, item) {
     styleSlider('거칠기', 'roughness')
   body += advanced('pen-properties', details)
   if (drawing) body += brushPresets(context, controls)
-  if (drawing && s.pen.penMode === 'line') body += note('Shift를 누르고 그리면 15° 간격으로 맞춥니다.')
+  if (drawing && !s.tracing && s.pen.penMode === 'line')
+    body += note('Shift를 누르고 그리면 15° 간격으로 맞춥니다.')
   return body
 }

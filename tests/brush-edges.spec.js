@@ -292,7 +292,7 @@ test('overpainting a divided face preserves touch strokes, gradient stops and me
   page,
 }) => {
   const { drag, click, color } = await setup(page, rect)
-  await page.keyboard.press('p')
+  await page.keyboard.press('b')
   await button(page, '밑그림 선')
   await drag(600, 150, 600, 750)
   await page.keyboard.press('f')
@@ -427,7 +427,7 @@ test('brush follows drag direction without shifting average color or crossing a 
   await color(3)
   await button(page, '유화')
   await click(400, 450)
-  await page.keyboard.press('p')
+  await page.keyboard.press('b')
   await button(page, '밑그림 선')
   await button(page, '직선')
   await drag(600, 150, 600, 750)
@@ -485,7 +485,7 @@ test('touch edits a gradient patch, preserving transparent stops and edge settin
   page,
 }) => {
   const { drag, color } = await setup(page, rect)
-  await page.keyboard.press('p')
+  await page.keyboard.press('b')
   await button(page, '밑그림 선')
   await drag(600, 150, 600, 750)
   await page.keyboard.press('f')

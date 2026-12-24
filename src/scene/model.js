@@ -1,5 +1,4 @@
 import paper from 'paper'
-import { resizeLiveBlob } from './source.js'
 export { refresh } from './source.js'
 import { defaultSize, placement, sameSize, validSize } from '../shared/dimensions.js'
 
@@ -31,6 +30,7 @@ export function project(t, size = defaultSize) {
   ]
   const doc = {
     ...defaultSize,
+    ...(t?.dividers && { sketchId: t.id, dividers: [...t.dividers] }),
     docId: id(),
     name: t?.name || '제목 없는 그림',
     layers,
@@ -38,7 +38,7 @@ export function project(t, size = defaultSize) {
       ...(t?.palette || ['#ffffff', '#afe475', '#4dc6a1', '#73c7f4', '#ffce48', '#ff929d']),
       ink,
     ],
-    bg: t?.palette[0] || '#ffffff',
+    bg: t?.palette?.[0] || '#ffffff',
   }
   return resizeProject(doc, size)
 }
@@ -51,7 +51,7 @@ export function resizeProject(doc, size, mode = 'fit') {
   if (doc.dividers) doc.dividers = doc.dividers.map((d) => transformDivider(d, transform))
   for (const layer of doc.layers) {
     for (const i of layer.items) {
-      if (!resizeLiveBlob(i, { x, y, scale })) i.m = values(transform.multiply(matrix(i)))
+      i.m = values(transform.multiply(matrix(i)))
     }
   }
   doc.width = size.width
@@ -61,6 +61,17 @@ export function resizeProject(doc, size, mode = 'fit') {
 export const matrix = (i) => new DOMMatrix(i?.m || [1, 0, 0, 1, 0, 0])
 export const values = (m) => [m.a, m.b, m.c, m.d, m.e, m.f]
 export const local = (i, p) => matrix(i).inverse().transformPoint(p)
+
+export function placeDividers(paths, size, ratio) {
+  const scale = placement(defaultSize, size).scale * ratio
+  const transform = new DOMMatrix()
+    .translate(
+      (size.width - defaultSize.width * scale) / 2,
+      (size.height - defaultSize.height * scale) / 2,
+    )
+    .scale(scale)
+  return transform.isIdentity ? paths : paths.map((d) => transformDivider(d, transform))
+}
 
 export function transformDivider(d, transform) {
   const path = new paper.Path({ pathData: d, insert: false })

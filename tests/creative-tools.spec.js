@@ -14,38 +14,26 @@ const download = async (page, name) => {
   return readFile(await file.path())
 }
 
-test('independent shapes, gesture cancellation and hidden drawing selection', async ({ page }) => {
-  const { click, drag } = await setup(page)
-  await page.keyboard.press('b')
-  for (const [j, kind] of ['직사각형', '원', '다각형', '별'].entries()) {
-    await toolOptions(page)
-    await page.getByRole('button', { name: '기본 도형 · ' + kind, exact: true }).click()
-    if (j === 0) await drag(180, 430, 280, 510)
-    else await click(180 + j * 250, 430)
-  }
-  const shapes = await save(page)
-  expect(shapes).toHaveLength(4)
-  expect(shapes.every((item) => !item.balls && item.d.endsWith('Z'))).toBeTruthy()
-  expect(shapes[0].d.match(/L/g)).toHaveLength(3)
-  expect(shapes[1].d.match(/C/g)).toHaveLength(4)
-  expect(shapes[2].d.match(/L/g)).toHaveLength(4)
-  expect(shapes[3].d.match(/L/g)).toHaveLength(9)
+test('gesture cancellation and hidden drawing selection', async ({ page }) => {
+  const { click } = await setup(page, '<rect x="100" y="100" width="100" height="100" fill="#124512"/>')
   await page.keyboard.press('p')
   await click(300, 300)
   await page.keyboard.press('Delete')
   await page.keyboard.press('Backspace')
   const before = await save(page)
-  expect(before).toHaveLength(5)
+  expect(before).toHaveLength(2)
   await page.mouse.down()
   await page.mouse.move(680, 500)
   await page.evaluate(() => window.dispatchEvent(new Event('blur')))
   await page.mouse.up()
   await click(600, 250)
-  expect((await save(page)).slice(0, -1)).toEqual(before)
-  expect(await save(page)).toHaveLength(6)
+  const after = await save(page)
+  expect(after).toHaveLength(3)
+  expect(after).toEqual(expect.arrayContaining(before))
+  expect(after.filter((item) => item.spine).map((item) => item.spine)).toEqual(['M300 300', 'M600 250'])
 })
 
-test('one-color legacy palette can draw a blob and switch back to pen', async ({ page }) => {
+test('one-color legacy palette can select a color and draw with the pen', async ({ page }) => {
   await setup(page)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -58,7 +46,8 @@ test('one-color legacy palette can draw a blob and switch back to pen', async ({
     buffer: Buffer.from(JSON.stringify(project)),
   })
   await page.locator('#go').click()
-  await page.keyboard.press('b')
+  await page.keyboard.press('p')
+  await page.locator('#colors .swatch').first().click()
   await page.locator('#art').click()
   await page.keyboard.press('p')
   expect((await save(page))[0].fill).toBe('#007799')

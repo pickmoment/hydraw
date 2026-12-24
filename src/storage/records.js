@@ -2,7 +2,7 @@ import { penStyleFields } from '../geometry/pen-style.js'
 
 // Version 1 stores scene items. The path is the portable outline, even
 // when an editable source is also present. Runtime caches live off-record.
-const documentFields = ['docId', 'name', 'width', 'height', 'bg']
+const documentFields = ['docId', 'name', 'width', 'height', 'bg', 'sketchId']
 const boardFields = ['kind', 'strength', 'scale', 'angle', 'shadow']
 const layerFields = ['id', 'name', 'role', 'opacity', 'visible', 'locked', 'blend', 'clip']
 const itemFields = [
@@ -19,9 +19,6 @@ const itemFields = [
   'opacity',
   ...penStyleFields,
   'texture',
-  'blend',
-  'roundness',
-  'blobOutline',
   'raster',
   'rasterWidth',
   'rasterHeight',
@@ -31,7 +28,6 @@ const gradientFields = ['type', 'angle', 'end', 'startAlpha', 'endAlpha', 'x1', 
 const itemLists = ['contourFills', 'cuts', 'm', 'groups']
 const cutFields = ['fade', 'remaining']
 const pointFields = ['x', 'y', 'p', 'tiltX', 'tiltY', 't']
-const ballFields = ['x', 'y', 'r', 'ry', 'angle', 'shape', 'subtract']
 const textFields = [
   'value',
   'fontId',
@@ -81,7 +77,6 @@ export function itemRecord(item) {
   if (item.cutEdges) record.cutEdges = item.cutEdges.map((edge) => fields(edge, cutFields))
   if (item.points) record.points = item.points.map((point) => fields(point, pointFields))
   if (item.penStyle) record.penStyle = fields(item.penStyle, penStyleFields)
-  if (item.balls) record.balls = item.balls.map((ball) => fields(ball, ballFields))
   if (item.text) record.text = { ...fields(item.text, textFields), ends: item.text.ends.slice() }
   if (item.patches)
     record.patches = item.patches.map((patch) => ({
@@ -117,7 +112,6 @@ export function sameItem(a, b) {
     itemLists.every((key) => sameList(a[key], b[key])) &&
     sameList(a.cutEdges, b.cutEdges, (x, y) => sameFields(x, y, cutFields)) &&
     sameList(a.points, b.points, (x, y) => sameFields(x, y, pointFields)) &&
-    sameList(a.balls, b.balls, (x, y) => sameFields(x, y, ballFields)) &&
     sameList(a.patches, b.patches, (x, y) => sameFields(x, y, patchFields) && sameFace(x, y)) &&
     sameFields(a.text, b.text, textFields) &&
     sameList(a.text?.ends, b.text?.ends)

@@ -22,7 +22,7 @@ test('one paint stack serves all editable sources and invalidates independently 
   }
   const initial = evaluate(i)
   assert.equal(evaluate(i), initial)
-  for (const source of [{ points: [] }, { balls: [] }, { text: { width: 100, height: 100 } }, {}])
+  for (const source of [{ points: [] }, { text: { width: 100, height: 100 } }, {}])
     assert.deepEqual(evaluate({ ...i, ...source }).paints, initial.paints)
   assert.deepEqual(
     initial.paints.map((p) => [p.color, p.index]),

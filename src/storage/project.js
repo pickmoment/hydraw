@@ -42,7 +42,6 @@ function validPen(i) {
   if (i.spine === undefined && i.penMode === undefined) return i.penStyle === undefined
   return (
     !i.text &&
-    !i.balls &&
     !i.erase &&
     !i.contourFills &&
     key(i.spine) &&
@@ -127,17 +126,15 @@ function validItem(i) {
       ? i.rasterWidth === undefined && i.rasterHeight === undefined
       : !i.gradient &&
         !i.text &&
-        !i.balls &&
         !i.points &&
         !i.spine &&
         !i.erase &&
         string(i.raster) &&
         /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(i.raster) &&
         validSize({ width: i.rasterWidth, height: i.rasterHeight })) &&
-    finiteFields(i, ['width', 'size', 'smoothing', 'blend', 'roundness']) &&
+    finiteFields(i, ['width', 'size', 'smoothing']) &&
     optional(i.tip, string) &&
     optional(i.rule, (rule) => rule === 'evenodd' || rule === 'nonzero') &&
-    optional(i.blobOutline, bool) &&
     optional(i.erase, bool) &&
     (i.m == null || (list(i.m, Number.isFinite) && i.m.length === 6)) &&
     optional(i.groups, (groups) => list(groups, layerId)) &&
@@ -151,37 +148,17 @@ function validItem(i) {
             record(edge) && fraction(edge.remaining) && Number.isFinite(edge.fade) && edge.fade >= 0,
         ) && edges.length === i.cuts?.length,
     ) &&
-    optional(
-      i.points,
-      (points) =>
-        !i.balls && list(points, (p) => coords(p) && finiteFields(p, ['p', 'tiltX', 'tiltY', 't'])),
-    ) &&
-    optional(i.balls, (balls) =>
-      list(
-        balls,
-        (b) =>
-          coords(b) &&
-          Number.isFinite(b.r) &&
-          (b.ry == null || Number.isFinite(b.ry)) &&
-          optional(b.angle, Number.isFinite) &&
-          optional(b.shape, string) &&
-          optional(b.subtract, bool),
-      ),
+    optional(i.points, (points) =>
+      list(points, (p) => coords(p) && finiteFields(p, ['p', 'tiltX', 'tiltY', 't'])),
     ) &&
     optional(
       i.text,
       (text) =>
-        !i.balls &&
-        !i.points &&
-        !i.erase &&
-        record(text) &&
-        list(text.ends, Number.isInteger) &&
-        validText(i),
+        !i.points && !i.erase && record(text) && list(text.ends, Number.isInteger) && validText(i),
     ) &&
     optional(
       i.contourFills,
       (fills) =>
-        !i.balls &&
         !i.points &&
         !i.erase &&
         (!i.stroke || i.stroke === 'none') &&
@@ -250,6 +227,7 @@ export function validateFrame(f, items) {
     !Array.isArray(f.layers) ||
     !f.layers.length ||
     !optional(f.docId, key) ||
+    !optional(f.sketchId, key) ||
     !optional(f.dividers, (paths) =>
       list(paths, (d) => string(d) && /^M[lhvcsqtazLHVCSQTAZ0-9eE +.,\s-]+$/.test(d)),
     ) ||

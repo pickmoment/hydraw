@@ -1,18 +1,27 @@
 import { test, expect } from '@playwright/test'
 import { setup, save, toolOptions } from './canvas-helpers.js'
 
-test('shape brush label fits the toolbar and opens the matching options', async ({ page }) => {
+test('sketch tool label fits the toolbar and opens the matching options', async ({ page }) => {
   await page.goto('/')
-  const brush = page.locator('#dock').getByRole('button', { name: '도형 브러시', exact: true })
-  await brush.click()
+  const sketch = page.locator('#dock').getByRole('button', { name: '밑그림', exact: true })
+  await expect(page.locator('#dock .tool span')).toHaveText([
+    '선택',
+    '밑그림',
+    '스마트 펜',
+    '채우기',
+    '터치 브러시',
+    '텍스트',
+    '지우개',
+  ])
+  await sketch.click()
   await expect(page.locator('#panel')).toBeHidden()
   for (const width of [1440, 1024, 390, 320]) {
     await page.setViewportSize({ width, height: 844 })
-    const label = await brush.locator('span').boundingBox()
-    expect(label.width).toBeLessThanOrEqual((await brush.boundingBox()).width)
+    const label = await sketch.locator('span').boundingBox()
+    expect(label.width).toBeLessThanOrEqual((await sketch.boundingBox()).width)
   }
-  await brush.click()
-  await expect(page.locator('#panel h2')).toHaveText('도형 브러시')
+  await sketch.click()
+  await expect(page.locator('#panel h2')).toHaveText('밑그림')
 })
 
 test('the docked rail spans the workspace and the adjacent gutter supports panning', async ({
@@ -37,16 +46,12 @@ test('the docked rail spans the workspace and the adjacent gutter supports panni
   expect((await paper.boundingBox()).x - before.x).toBeCloseTo(56)
 })
 
-test('guide opens a fresh additive blob exercise and undo brings back the artwork', async ({ page }) => {
+test('guide opens the template gallery and undo returns to the drawing', async ({ page }) => {
   await page.goto('/')
-  await page.locator('[data-action="tool:blob"]').click()
-  await toolOptions(page)
-  await page.locator('#panel').getByText('깎기').click()
-  await page.locator('#panel').getByText('사각형').click()
   await page.locator('#utility [data-action=help]').click()
-  await page.locator('[data-action=mission]').click()
-  await toolOptions(page)
-  await expect(page.locator('#panel .segment .active')).toHaveText(['원', '합치기'])
+  await page.locator('#modal [data-action=gallery]').click()
+  await page.locator('[data-action="sketch:tulip"]').click()
+  await expect(page.locator('#dock .tool.active')).toHaveText(/채우기/)
   await page.locator('[data-action=undo]').click()
   await expect(page.locator('#top .title')).toHaveText('해안의 오후')
 })
@@ -68,7 +73,7 @@ test('narrow desktop settings keep controls inside the available width', async (
   await page.setViewportSize({ width: 900, height: 600 })
   await page.goto('/')
   const panel = page.locator('#panel')
-  for (const tool of ['pen', 'blob', 'transform', 'fill', 'eraser', 'text']) {
+  for (const tool of ['pen', 'sketch', 'transform', 'fill', 'touch', 'eraser', 'text']) {
     await page.locator('[data-action="tool:' + tool + '"]').click()
     await toolOptions(page)
     if (tool === 'text') {
@@ -169,7 +174,7 @@ test('the layer button follows automatic layers, manual selection and rename', a
   await setup(page)
   const label = page.locator('[data-action="panel:layers"]')
   await expect(label).toHaveText('선화')
-  await page.locator('[data-action="tool:blob"]').click()
+  await page.locator('[data-action="tool:fill"]').click()
   await expect(label).toHaveText('면 채색')
   await page.locator('[data-action="panel:layers"]').click()
   const panel = page.locator('#panel')

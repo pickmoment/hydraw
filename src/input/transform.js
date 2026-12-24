@@ -1,17 +1,20 @@
-import { values, local, refresh } from '../scene/index.js'
+import { values, local } from '../scene/index.js'
 import { clamp, dist } from './coordinates.js'
 import { applyNodes, shiftNodes } from '../scene/node-edit.js'
-import { ballAxes } from './balls.js'
 import { guideTargets } from './smart-guides.js'
 import { transformDivider } from '../scene/model.js'
+import { endpoint, snapPoint } from '../geometry/divider-snap.js'
 
 export function transform(s, drag, p, e) {
   const { t, i, handle: h } = drag
   function apply(transform) {
-    if (drag.dividerPath) {
+    if (drag.dividerPaths) {
       if (t === 'move' && !drag.moved && dist(drag.p, p) * s.view.s < 2) return
       drag.moved = true
-      i.d = transformDivider(drag.dividerPath, transform)
+      const paths = drag.dividerPaths.slice()
+      for (const [item] of drag.originals)
+        paths[item.index] = transformDivider(drag.dividerPaths[item.index], transform)
+      s.doc.dividers = paths
     } else for (const [item, original] of drag.originals) item.m = values(transform.multiply(original))
     if (s.smartGuides !== false && (t === 'move' || t === 'scale')) {
       drag.targets ??= guideTargets(s.doc, drag.originals)
@@ -47,21 +50,25 @@ export function transform(s, drag, p, e) {
       else mat.scaleSelf(k)
     }
     apply(mat.translate(-q.x, -q.y))
-  } else if (t === 'ball' || t === 'radius' || t === 'height') {
-    const b = i.balls[h.j],
-      q = local(i, p)
-    if (t === 'ball') {
-      const start = local(i, drag.p)
-      b.x = drag.ballOrigin.x + q.x - start.x
-      b.y = drag.ballOrigin.y + q.y - start.y
-    } else if (t === 'height') {
-      const v = ballAxes(b).vertical
-      b.ry = clamp(Math.abs((q.x - b.x) * v.x + (q.y - b.y) * v.y), 2, 1000)
-    } else b.r = clamp(dist(q, b), 2, 1000)
-    refresh(i)
   } else if (t === 'node' || t === 'tangent') {
     // Keep a click (including slight stylus jitter) selection-only.
     if (!drag.lastNodePoint && dist(p, drag.p) * s.view.s < 2) return
+    if (t === 'node' && drag.dividerPaths && s.nodeEdit.selected.size === 1) {
+      const contour = s.nodeEdit.contours[0]
+      if (endpoint(contour, h.n)) {
+        drag.anchor ??= { x: h.n.x, y: h.n.y }
+        const target = snapPoint(
+          s,
+          { x: drag.anchor.x + dx, y: drag.anchor.y + dy },
+          i.index,
+          contour.nodes[0] === h.n ? 0 : -1,
+          drag.dividerPaths,
+        )
+        drag.lastNodePoint = target
+        shiftNodes(s.nodeEdit, target.x - h.n.x, target.y - h.n.y)
+        return
+      }
+    }
     const q = local(i, p),
       prev = drag.lastNodePoint ?? local(i, drag.p)
     drag.lastNodePoint = q

@@ -117,9 +117,9 @@ export function createToolbar({ state, session, tools, activeLayer }) {
     const t = state.tool
     const size = {
       pen: state.pen.size,
+      sketch: state.pen.size,
       touch: state.touchSize,
       eraser: state.eraser,
-      blob: state.blob,
       text: state.text.size,
     }[t]
     const label = t === 'pen' ? penPresets[state.pen.tip]?.label : tools[t]
@@ -127,7 +127,7 @@ export function createToolbar({ state, session, tools, activeLayer }) {
       ? state.eraseDivider
         ? '밑그림 선 지우기'
         : '밑그림 선'
-      : `${label ?? tools[t]}${size ? '  ' + Math.round(size) + ' px' : ''}`
+      : `${state.tracing ? '따라 그리기' : (label ?? tools[t])}${size ? '  ' + Math.round(size) + ' px' : ''}`
     for (const button of document.querySelectorAll('#quick-tool, #tool-summary')) {
       if (!button.childElementCount)
         button.innerHTML = icon('SlidersHorizontal', 15) + '<span></span>' + icon('ChevronDown', 13)
@@ -141,7 +141,7 @@ export function createToolbar({ state, session, tools, activeLayer }) {
     const t = state.tool
     const bar = $('#dock')
     const focused = bar.contains(document.activeElement) ? document.activeElement.dataset.action : ''
-    bar.innerHTML = ['transform', 'pen', 'blob', 'fill', 'touch', 'text', 'eraser']
+    bar.innerHTML = Object.keys(tools)
       .map((k) => {
         const active = k === t
         const settings = active ? ` aria-controls="panel" aria-expanded="${state.panel === 'tool'}"` : ''

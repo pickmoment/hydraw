@@ -1,8 +1,17 @@
 import { templates } from '../artwork/index.js'
+import { findSketch } from '../artwork/sketches.js'
 import { project, resizeProject } from '../scene/index.js'
-import { selectable, editSelection, copySelection, pasteSelection } from '../scene/selection.js'
+import {
+  selectable,
+  editSelection,
+  copySelection,
+  pasteSelection,
+  selectDividers,
+} from '../scene/selection.js'
+import { placeDividers } from '../scene/model.js'
 import { readSize } from '../ui/size.js'
 import { pendingImages } from '../scene/raster.js'
+import { alignEndpoints } from '../geometry/divider-snap.js'
 
 export function createActions({
   palettes,
@@ -58,7 +67,7 @@ export function createActions({
           'focusMode',
           'properties',
         ].includes(a) &&
-        !['panel:color', 'tool:pen'].includes(key)
+        !['panel:color', 'tool:' + state.tool].includes(key)
       )
         input.curve.finish()
     }
@@ -144,7 +153,7 @@ export function createActions({
         break
       case 'gallery':
         close()
-        gallery()
+        gallery(v === 'insert')
         break
       case 'drawingList':
         close()
@@ -220,19 +229,56 @@ export function createActions({
         update()
         break
       }
-      case 'new':
-      case 'mission': {
-        const size = a === 'new' ? readSize(modal) : undefined
-        if (a === 'new' && !size) return
+      case 'insertSketch': {
+        const sketch = findSketch(v)
+        if (!sketch) return
         modal.close()
-        const doc = drawings.create(project(a === 'new' ? templates[Number(v) - 1] : null, size))
-        if (a === 'mission') {
-          state.shape = 'circle'
-          state.primitive = ''
-          state.sub = false
-        }
-        displayDoc(doc, a === 'mission' ? 'blob' : undefined)
-        if (a === 'mission') notify('같은 색으로 원 두 개를 겹쳐 그려 보세요.')
+        const { doc } = state
+        const start = doc.dividers?.length ?? 0
+        const dividers = placeDividers(
+          sketch.dividers,
+          doc,
+          Number(modal.querySelector('#sketchSize').value),
+        )
+        doc.dividers = [...(doc.dividers ?? []), ...dividers]
+        doc.sketchId = sketch.id
+        if (!state.showDividers) toggleSketch()
+        tool('transform')
+        selectDividers(
+          state,
+          dividers.map((_, i) => start + i),
+        )
+        commit()
+        panels()
+        notify('추가한 점선을 끌어 옮기거나 모서리로 크기를 조절하세요.')
+        break
+      }
+      case 'sketch': {
+        const size = readSize(modal)
+        const sketch = findSketch(v)
+        if (!size || !sketch) return
+        const palette = modal.querySelector('#suggestedPalette').checked ? sketch.palette : undefined
+        const doc = drawings.create(project({ ...sketch, palette }, size))
+        modal.close()
+        if (!state.showDividers) toggleSketch()
+        Object.assign(state.fillStyle, {
+          type: 'solid',
+          startAlpha: 1,
+          offset: 0,
+          fade: 0,
+          medium: 'plain',
+          overpaint: false,
+        })
+        displayDoc(doc, 'fill')
+        color(doc.palette.at(-2))
+        notify('색을 고르고 선 안쪽을 눌러 보세요. 눈 버튼으로 밑그림 선을 숨길 수 있어요.')
+        break
+      }
+      case 'new': {
+        const size = readSize(modal)
+        if (!size) return
+        modal.close()
+        displayDoc(drawings.create(project(templates[Number(v) - 1], size)))
         break
       }
 
@@ -275,6 +321,37 @@ export function createActions({
         break
       case 'keys':
         shortcuts()
+        break
+      case 'traceDividers':
+        input.sketch.trace(state.dividerSelection.map((item) => item.index))
+        break
+      case 'alignEndpoints': {
+        if (!state.dividerSelection.length) break
+        const indices = state.dividerSelection.map((item) => item.index)
+        const { paths, changed } = alignEndpoints(state.doc.dividers, indices, 9 / state.view.s)
+        if (changed) {
+          state.doc.dividers = paths
+          commit()
+          panels()
+        }
+        notify(changed ? `끝점 ${changed}개를 맞췄어요.` : '가까운 선에 맞출 끝점이 없어요.')
+        break
+      }
+      case 'dividerBox':
+        tool('transform')
+        state.picking = 'dividers'
+        input.overlay()
+        notify('선택할 밑그림 선을 드래그로 감싸세요.')
+        break
+      case 'selectDividers':
+        if (!state.showDividers || !state.doc.dividers?.length) break
+        if (state.tool !== 'transform') tool('transform')
+        selectDividers(
+          state,
+          state.doc.dividers.map((_, i) => i),
+        )
+        input.overlay()
+        panels()
         break
       case 'selectAll':
         if (state.tool !== 'transform') tool('transform')

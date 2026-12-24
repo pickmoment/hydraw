@@ -7,17 +7,16 @@ import { createFill } from './fill.js'
 import { createSketch } from './sketch.js'
 import { startTouch, moveTouch } from './touch.js'
 import { createBezier } from './bezier.js'
-import { createBlobPreview } from './blob-preview.js'
 import { createDrawingCursor } from './drawing-cursor.js'
-import { ballPath, pickBall } from './balls.js'
 import { finishErase } from '../scene/erase.js'
 import { pruneGroups } from '../scene/hierarchy.js'
 import { transform } from './transform.js'
 import { bindKeyboard } from './keyboard.js'
 import { createViewport } from './viewport.js'
 import { createTextEditor } from '../text/editor.js'
-import { corners, selectedItems, selectHit, selectBox, selectDivider } from '../scene/selection.js'
+import { corners, selectedItems, selectHit, selectBox, selectDividers } from '../scene/selection.js'
 import { nearestSegment } from '../geometry/curves.js'
+import { snapPoint } from '../geometry/divider-snap.js'
 import { insertNode, isNodeMode } from '../scene/node-edit.js'
 
 export function setupInput({
@@ -54,7 +53,6 @@ export function setupInput({
     if (s.tool !== 'touch' && s.tool !== 'eraser') cursor.style.display = 'none'
     guides.overlay(space)
     text.layout()
-    blobPreview.refresh()
     drawingCursor.update()
   }
   const text = createTextEditor({
@@ -85,25 +83,14 @@ export function setupInput({
     notify,
     commit,
   })
-  const blobPreview = createBlobPreview({
-    state: s,
-    art,
-    activeLayer,
-    drawing,
-    coords,
-    suspended: () => space || s.hand || s.picking || pointers.size > 0,
-  })
   const fill = createFill(s, { drawing, overlay, panels, paint, commit, notify, refreshPalette })
-  const sketch = createSketch(s, { drawing, curve, overlay, commit })
-  const brushDragging = () =>
-    (s.tool === 'pen' && (drag?.t === 'pen' || drag?.t === 'bezier')) ||
-    (s.tool === 'blob' && drag?.t === 'blob')
+  const sketch = createSketch(s, { drawing, curve, overlay, commit, activeLayer, notify })
+  const brushDragging = () => s.tool === 'pen' && (drag?.t === 'pen' || drag?.t === 'bezier')
   const drawingCursor = createDrawingCursor({
     state: s,
     stage,
     art,
     coords,
-    blobPreview,
     isDrawing: brushDragging,
     suspended: () => space || s.hand || s.picking || (pointers.size > 0 && !brushDragging()),
   })
@@ -135,8 +122,6 @@ export function setupInput({
       fitPoints(points)
     } else if (s.mode === 'cuts' && s.nodeEdit?.d) {
       fitPoints(corners({ m: item.m, d: s.nodeEdit.d }))
-    } else if (s.mode === 'balls' && item.balls?.includes(s.ball)) {
-      fitPoints(corners({ m: item.m, d: ballPath(item, s.ball) }))
     } else fitPoints(items.flatMap(corners))
   }
   function moveOrigin(p) {
@@ -167,6 +152,26 @@ export function setupInput({
     commit()
     panels()
   }
+  function startMarquee(base, add, guidesOnly = false) {
+    const previous = {
+      ids: s.ids,
+      dividerSelection: s.dividerSelection,
+      mode: s.mode,
+      nodeEdit: s.nodeEdit,
+    }
+    if (!add || (guidesOnly && s.ids.size)) s.selected = null
+    s.mode = 'move'
+    drag = {
+      ...base,
+      t: 'marquee',
+      previous,
+      baseIds: s.ids,
+      baseDividers: s.dividerSelection,
+      guidesOnly,
+    }
+    overlay()
+    panels()
+  }
   function down(e) {
     const marker = e.target.closest('[data-origin]')
     if (e.button > 1 || (!marker && ![art, stage, paper].includes(e.target))) return
@@ -191,6 +196,12 @@ export function setupInput({
     const p = coords(e),
       base = { p, start: point(e), time: e.timeStamp }
     const settingOrigin = s.picking === 'origin'
+    if (s.picking === 'dividers' && e.button === 0 && !space) {
+      s.picking = false
+      notify('')
+      startMarquee(base, e.shiftKey, true)
+      return
+    }
     if (s.picking === 'area' && e.button === 0 && !space) {
       notify('')
       drag = { ...base, t: 'area' }
@@ -240,6 +251,12 @@ export function setupInput({
       drag = startTouch(s, p, notify)
       return
     }
+    if (s.tracing) {
+      s.traceIndex = sketch.hit(p, e.pointerType === 'touch' ? 15 : 9)
+      drag = { ...base, t: 'trace', index: s.traceIndex }
+      overlay()
+      return
+    }
     if (s.sketching) {
       drag = sketch.down(base)
       return
@@ -253,13 +270,9 @@ export function setupInput({
     const before = s.doc
     if (s.tool === 'transform') {
       const current = selected()
-      const priority = (h) => Number(!!s.ball && current?.balls?.[h.j] === s.ball)
-      let handle =
-        e.shiftKey && s.mode === 'balls'
-          ? null
-          : guides.handles
-              .filter((h) => dist(h.p, p) < (e.pointerType === 'touch' ? 17 : 10) / view.s)
-              .sort((a, b) => dist(a.p, p) - dist(b.p, p) || priority(b) - priority(a))[0]
+      const handle = guides.handles
+        .filter((h) => dist(h.p, p) < (e.pointerType === 'touch' ? 17 : 10) / view.s)
+        .sort((a, b) => dist(a.p, p) - dist(b.p, p))[0]
       if (isNodeMode(s.mode) && handle?.n) {
         const chosen = s.nodeEdit.selected
         const toggle = e.shiftKey && handle.t === 'node'
@@ -272,23 +285,29 @@ export function setupInput({
         panels()
         if (toggle) return
       }
-      if (s.mode === 'balls' && current?.balls && !e.shiftKey) {
-        handle ??= pickBall(current, p)
-        if (handle) {
-          s.ball = current.balls[handle.j]
+      // Shift still selects painted artwork underneath a guide.
+      const painted = () => hit(s.doc, p, s.pin, false, 4 / view.s, true)
+      const underneath = !handle && e.shiftKey ? painted() : null
+      const dividerIndex =
+        !handle && !underneath && !(e.shiftKey && s.ids.size)
+          ? sketch.hit(p, e.pointerType === 'touch' ? 15 : 7)
+          : -1
+      if (dividerIndex >= 0) {
+        if (e.shiftKey) {
+          const indices = new Set(s.dividerSelection.map((item) => item.index))
+          if (!indices.delete(dividerIndex)) indices.add(dividerIndex)
+          selectDividers(s, [...indices])
           overlay()
           panels()
+          return
         }
-      }
-      const dividerIndex =
-        !handle && !e.shiftKey ? sketch.hit(p, e.pointerType === 'touch' ? 15 : 7) : -1
-      if (dividerIndex >= 0) {
-        if (s.selectedDivider?.index !== dividerIndex) selectDivider(s, dividerIndex)
+        if (!s.dividerSelection.some((item) => item.index === dividerIndex))
+          selectDividers(s, [dividerIndex], 'nodes')
         else s.nodeEdit?.selected.clear()
         overlay()
         panels()
       } else if (!handle) {
-        const found = hit(s.doc, p, s.pin, false, 4 / view.s, true)
+        const found = e.shiftKey ? underneath : painted()
         if (
           !e.shiftKey &&
           isNodeMode(s.mode) &&
@@ -300,14 +319,8 @@ export function setupInput({
           panels()
           return
         }
-        if (!e.shiftKey && s.mode === 'balls' && found?.i === current && current) return
         if (!found) {
-          const previous = new Set(s.ids)
-          if (!e.shiftKey || s.selectedDivider) s.selected = null
-          s.mode = 'move'
-          drag = { ...base, t: 'marquee', previous, baseIds: new Set(s.ids) }
-          overlay()
-          panels()
+          startMarquee(base, e.shiftKey)
           return
         }
         if (e.shiftKey || !s.ids.has(found.i.id)) {
@@ -330,8 +343,7 @@ export function setupInput({
         i,
         handle,
         originals: items.map((item) => [item, matrix(item)]),
-        dividerPath: s.selectedDivider?.d,
-        ballOrigin: handle?.t === 'ball' ? { ...i.balls[handle.j] } : null,
+        dividerPaths: s.dividerSelection.length ? s.doc.dividers : null,
       }
       return
     }
@@ -368,8 +380,21 @@ export function setupInput({
       })
     } else cursor.style.display = 'none'
     if (!pointers.has(e.pointerId)) {
-      if (s.curve && !drag && !pinch) {
-        s.curve.hover = e.target === art && !space && !s.hand && !s.picking ? p : null
+      if (s.tracing && !drag && !pinch) {
+        const index = e.target === art && !space && !s.hand && !s.picking ? sketch.hit(p) : -1
+        if (s.traceIndex !== index) {
+          s.traceIndex = index
+          overlay()
+        }
+        return
+      }
+      if ((s.curve || (s.sketching && !s.eraseDivider)) && !drag && !pinch) {
+        const hover = e.target === art && !space && !s.hand && !s.picking
+        const previous = s.dividerSnapPoint
+        s.dividerSnapPoint = null
+        const q = hover && s.sketching ? snapPoint(s, p) : p
+        if (s.curve) s.curve.hover = hover ? q : null
+        else if (!previous && !s.dividerSnapPoint) return
         overlay()
       }
       return
@@ -389,7 +414,7 @@ export function setupInput({
     }
     if (!drag) return
     const { t } = drag
-    if (t === 'bezier') return curve.handle(p)
+    if (t === 'bezier') return curve.handle(p, drag.rawStart)
     if (t === 'origin') return moveOrigin(p)
 
     if (t === 'pan') {
@@ -407,7 +432,7 @@ export function setupInput({
     }
     if (t === 'sketch') return sketch.move(drag, p, e.shiftKey)
     if (t === 'fill') return fill.move(drag, p)
-    if (t === 'insert') return
+    if (t === 'insert' || t === 'trace') return
     if (t === 'marquee' || t === 'area') {
       s.marquee = { a: drag.p, b: p }
       overlay()
@@ -415,14 +440,15 @@ export function setupInput({
     }
     if (t === 'text') return text.preview(drag.p, p)
 
-    if (t === 'delete' || t === 'pen' || t === 'blob') drawing.move(drag, e, p)
+    if (t === 'delete' || t === 'pen') drawing.move(drag, e, p)
     else transform(s, drag, p, e)
-    if (!drag.dividerPath) paint()
+    if (!drag.dividerPaths) paint()
     if (s.tool === 'transform') overlay()
   }
   function cancel() {
+    s.dividerSnapPoint = null
     if (drag?.t === 'fill') fill.clear()
-    if (drag?.t === 'sketch') sketch.clear()
+    if (drag?.t === 'sketch' || drag?.t === 'trace') sketch.clear()
     s.transformGuide = null
     if (drag?.t === 'bezier' && s.curve) curve.undo()
     if (drag?.t === 'area') {
@@ -431,14 +457,13 @@ export function setupInput({
     }
     if (drag?.t === 'origin') s.symOrigin = drag.previous
     if (drag?.t === 'marquee') {
-      s.ids = drag.previous
+      Object.assign(s, drag.previous)
       s.marquee = null
       panels()
     }
     if (drag?.t === 'text') text.clearPreview()
     if (drag?.before && drag.before === s.doc) {
       s.doc = restoreGesture()
-      s.ball = null
       s.nodeEdit = null
       panels()
     }
@@ -452,6 +477,7 @@ export function setupInput({
     pointers.delete(e.pointerId)
     if (!pointers.size) pinch = null
     if (!drag) return
+    s.dividerSnapPoint = null
     s.transformGuide = null
     sound.end()
     if (e.type === 'pointercancel') {
@@ -459,7 +485,11 @@ export function setupInput({
       return
     }
     if (drag.t === 'bezier') {
-      curve.handle(coords(e))
+      curve.handle(coords(e), drag.rawStart)
+    } else if (drag.t === 'trace') {
+      s.traceIndex = -1
+      sketch.trace(drag.index < 0 ? [] : [drag.index])
+      overlay()
     } else if (drag.t === 'insert') {
       addNode(e, true)
     } else if (drag.t === 'area') {
@@ -476,7 +506,7 @@ export function setupInput({
     } else if (drag.t === 'pan') {
       if (drag.canClick && dist(point(e), drag.start) <= 4) resetTool()
     } else if (drag.t === 'marquee') {
-      selectBox(s, drag.p, coords(e), drag.baseIds)
+      selectBox(s, drag.p, coords(e), drag.baseIds, drag.baseDividers, drag.guidesOnly)
       s.marquee = null
       overlay()
       panels()
@@ -509,11 +539,33 @@ export function setupInput({
   stage.addEventListener('pointerdown', drawingCursor.start)
   stage.addEventListener('pointermove', move)
   stage.addEventListener('pointerup', up)
-  stage.addEventListener('pointerup', blobPreview.resume)
   stage.addEventListener('pointerup', drawingCursor.resume)
   stage.addEventListener('pointercancel', up)
-  art.addEventListener('pointerleave', () => (cursor.style.display = 'none'))
+  art.addEventListener('pointerleave', () => {
+    cursor.style.display = 'none'
+    if (!drag && (s.dividerSnapPoint || s.traceIndex >= 0)) {
+      s.traceIndex = -1
+      s.dividerSnapPoint = null
+      overlay()
+    }
+  })
   stage.addEventListener('dblclick', (e) => {
+    if (
+      s.tool === 'transform' &&
+      !space &&
+      !s.hand &&
+      !s.picking &&
+      s.dividerSelection.length > 1 &&
+      e.target === art
+    ) {
+      const index = sketch.hit(coords(e))
+      if (index >= 0) {
+        selectDividers(s, [index], 'nodes')
+        overlay()
+        panels()
+      }
+      return
+    }
     if (
       !space &&
       !s.hand &&
@@ -525,9 +577,7 @@ export function setupInput({
       if (isNodeMode(s.mode)) return addNode(e, false)
       if (selected().text) return text.edit(selected())
       if (selected().raster) return
-      if (s.mode === 'balls') return
-      s.ball = null
-      s.mode = selected().balls ? 'balls' : 'nodes'
+      s.mode = 'nodes'
       overlay()
       open('tool')
     }

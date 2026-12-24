@@ -1,0 +1,107 @@
+import paper from 'paper'
+import { length } from './common.js'
+
+// Keep the original paths for a whole drag. Projecting against a moving
+// copy of the source would make the dragged point stick to itself.
+const cache = new WeakMap()
+function targets(paths) {
+  if (!cache.has(paths)) {
+    cache.set(
+      paths,
+      paths.map((d) => new paper.Path({ pathData: d, insert: false })),
+    )
+  }
+  return cache.get(paths)
+}
+
+export function endpoint(contour, node) {
+  if (!contour || contour.closed) return false
+  return node === contour.nodes[0] || node === contour.nodes.at(-1)
+}
+
+function inRange(path, point, radius) {
+  const b = path.bounds
+  return (
+    point.x >= b.left - radius &&
+    point.x <= b.right + radius &&
+    point.y >= b.top - radius &&
+    point.y <= b.bottom + radius
+  )
+}
+
+export function closestDivider(paths, point, radius) {
+  let index = -1
+  targets(paths).forEach((path, i) => {
+    if (!inRange(path, point, radius)) return
+    const loc = path.getNearestLocation([point.x, point.y])
+    if (loc && loc.distance <= radius) {
+      radius = loc.distance
+      index = i
+    }
+  })
+  return index
+}
+
+function nearest(paths, point, radius, index, side) {
+  let anchor, line
+  let anchorDistance = radius,
+    lineDistance = radius
+  for (let i = 0; i < paths.length; i++) {
+    const path = paths[i]
+    if (i === index) {
+      if (!path.closed && path.segments.length >= 3) {
+        consider(side === 0 ? path.lastSegment.point : path.firstSegment.point)
+      }
+      continue
+    }
+    if (!inRange(path, point, radius)) continue
+    for (const segment of path.segments) consider(segment.point)
+    const loc = path.getNearestLocation([point.x, point.y])
+    if (loc && loc.distance < lineDistance) {
+      line = loc.point
+      lineDistance = loc.distance
+    }
+  }
+  function consider(p) {
+    const d = length(point, p)
+    if (d < anchorDistance) {
+      anchorDistance = d
+      anchor = p
+    }
+  }
+  const match = lineDistance < 0.001 ? line : (anchor ?? line)
+  return match && { x: match.x, y: match.y }
+}
+
+export function snapPoint(s, p, index = -1, side = 0, paths = s.doc.dividers) {
+  s.dividerSnapPoint =
+    s.snapDividers && s.showDividers && paths?.length
+      ? nearest(targets(paths), p, 9 / s.view.s, index, side)
+      : null
+  return s.dividerSnapPoint ?? p
+}
+
+// Apply fixes in document order, so two loose ends meet at one position
+// instead of swapping places. Paper keeps the handles relative to the anchor.
+export function alignEndpoints(paths, indices, radius) {
+  const originals = targets(paths)
+  const working = originals.slice()
+  const result = paths.slice()
+  let changed = 0
+  for (const i of indices) {
+    const path = originals[i]
+    if (path.closed || path.segments.length < 2) continue
+    for (const side of [0, -1]) {
+      const p = working[i].segments.at(side).point
+      const match = nearest(working, p, radius, i, side)
+      if (!match || length(p, match) < 0.001) continue
+      const adjacent = working[i].segments.at(side === 0 ? 1 : -2).point
+      if (length(adjacent, match) < 0.001) continue
+      if (working[i] === path) working[i] = path.clone({ insert: false })
+      working[i].segments.at(side).point = [match.x, match.y]
+      result[i] = working[i].pathData
+      changed++
+    }
+  }
+  return { paths: result, changed }
+}

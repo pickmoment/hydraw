@@ -16,15 +16,6 @@
       <div id="paper">
         <canvas id="art" tabindex="-1" aria-label="그림 캔버스"></canvas>
         <svg id="overlay"></svg>
-        <svg id="blob-preview" aria-hidden="true" hidden>
-          <defs>
-            <g id="blob-stamp">
-              <path fill="none" stroke="white" stroke-width="3" vector-effect="non-scaling-stroke" />
-              <path fill-opacity=".3" stroke-width="1.4" vector-effect="non-scaling-stroke" />
-            </g>
-          </defs>
-          <g id="blob-positions"></g>
-        </svg>
       </div>
       <div id="rail" class="float">
         <nav id="dock" aria-label="그리기 도구"></nav>
@@ -44,7 +35,12 @@
             <h3>색상</h3>
             <button id="current-color" data-action="editColor" aria-controls="panel"></button>
             <button data-action="pick" title="스포이트 (I)" aria-label="스포이트"></button>
-            <button data-action="palettes" title="팔레트 관리" aria-label="팔레트 관리" aria-haspopup="dialog"></button>
+            <button
+              data-action="palettes"
+              title="팔레트 관리"
+              aria-label="팔레트 관리"
+              aria-haspopup="dialog"
+            ></button>
           </div>
           <div id="colors" role="group" aria-label="빠른 색상"></div>
           <div id="recent-colors" role="group" aria-label="최근 색상"></div>

@@ -41,7 +41,7 @@ dialog:has(.gallery-layout, .drawing-library-content) {
   background: var(--surface);
 }
 dialog:has(.gallery-layout) {
-  width: min(880px, 94vw);
+  width: min(960px, 94vw);
 }
 dialog:has(.drawing-library-content) {
   width: min(720px, 94vw);
@@ -143,10 +143,11 @@ dialog:has(.gallery-layout, .drawing-library-content) > .heading {
 .gallery-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(205px, 0.4fr);
-  align-items: stretch;
+  align-items: start;
   gap: 18px;
 }
-.gallery-main {
+.gallery-main,
+.gallery-side {
   display: grid;
   gap: 18px;
   min-width: 0;
@@ -157,7 +158,7 @@ dialog:has(.gallery-layout, .drawing-library-content) > .heading {
   border-radius: 10px;
   background: var(--soft);
 }
-.gallery-main section > h3 {
+.gallery-side section > h3 {
   margin-bottom: 9px;
 }
 .gallery {
@@ -191,6 +192,7 @@ dialog:has(.gallery-layout, .drawing-library-content) > .heading {
 }
 .gallery-recent {
   display: flex;
+  align-self: start;
   flex-direction: column;
   min-width: 0;
   padding: 12px;
@@ -408,15 +410,126 @@ dialog:has(.gallery-layout, .drawing-library-content) > .heading {
     var(--soft);
   color: var(--gray);
 }
-.gallery-blank .size-preview > svg,
-.gallery-open-file .size-preview > svg {
-  box-sizing: content-box;
-  position: absolute;
-  padding: 9px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--surface);
+.gallery-start {
+  grid-template-columns: 1fr 1fr;
+  margin-top: -6px;
+}
+.gallery-start button {
+  flex-direction: row;
+  gap: 8px;
+  justify-content: center;
+  min-height: 39px;
   color: var(--blue);
+  background: var(--pale);
+  border-color: transparent;
+}
+.gallery-start canvas {
+  max-width: 24px;
+  max-height: 19px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+}
+.gallery-art {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.gallery-art .gallery-label {
+  font-size: 12px;
+  padding: 7px 3px;
+}
+.gallery-art .size-preview {
+  height: clamp(72px, 11dvh, 105px);
+}
+.sketch-gallery .row {
+  cursor: pointer;
+  font-size: 12px;
+  gap: 5px;
+  white-space: nowrap;
+}
+.sketch-gallery input {
+  margin: 0;
+}
+.sketch-options {
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.sketch-options > .row {
+  gap: 14px;
+}
+.sketch-options p {
+  margin-top: 4px;
+}
+.sketch-filters {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  gap: 8px;
+}
+.sketch-filters > select {
+  flex: 1;
+  min-width: 105px;
+}
+.sketch-gallery select {
+  width: auto;
+  height: 34px;
+  font-size: 12px;
+}
+.sketch-tabs {
+  margin-bottom: 10px;
+}
+.pattern-cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.sketch-gallery {
+  min-width: 0;
+}
+.sketch-gallery .empty-sketch {
+  padding: 16px 0;
+}
+.sketch-gallery .size-preview {
+  padding: 4px;
+  background: white;
+}
+.sketch-gallery svg {
+  width: 100%;
+  height: 100%;
+}
+.sketch-gallery:has(#showExample:checked) .example-lines,
+.sketch-gallery:has(#showExample:not(:checked)) .example-paint {
+  display: none;
+}
+.sketch-caption {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 8px 9px;
+}
+.sketch-caption small {
+  color: var(--gray);
+  white-space: nowrap;
+}
+.sketch-reference svg {
+  width: 100%;
+  background: white;
+  border-radius: 6px;
+  margin: 8px 0;
+}
+.example-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.example-swatches button {
+  min-width: 0;
+  width: 24px;
+  min-height: 24px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+.example-swatches button:hover {
+  outline: 2px solid var(--blue);
 }
 .size-preview canvas {
   max-width: 100%;
@@ -429,6 +542,16 @@ dialog:has(.gallery-layout, .drawing-library-content) > .heading {
 @media (max-width: 740px) {
   .gallery-layout {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .gallery-side .gallery-recent {
+    grid-row: 1;
+  }
+}
+@media (max-width: 900px) {
+  .sketch-caption {
+    flex-direction: column;
+    padding: 5px 2px;
+    gap: 2px;
   }
 }
 @media (max-width: 560px) {

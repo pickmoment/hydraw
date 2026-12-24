@@ -81,7 +81,7 @@ export function bindKeyboard({
       action(k === ']' ? 'scaleNodes:grow' : 'scaleNodes:shrink')
       return
     }
-    if (s.tool === 'transform' && (s.ids.size || s.selectedDivider) && k.startsWith('arrow')) {
+    if (s.tool === 'transform' && (s.ids.size || s.dividerSelection.length) && k.startsWith('arrow')) {
       const step = e.shiftKey ? 10 : 1
       const delta = {
         arrowleft: [-step, 0],
@@ -101,7 +101,7 @@ export function bindKeyboard({
       overlay()
     }
     if (k === 'escape') {
-      if (s.picking === 'node' || s.picking === 'area') action('cancelPick')
+      if (s.picking === 'node' || s.picking === 'area' || s.picking === 'dividers') action('cancelPick')
       else resetTool()
     }
     if (s.picking === 'node' && (k === 'delete' || k === 'backspace' || k.startsWith('arrow'))) return

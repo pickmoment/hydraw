@@ -188,7 +188,7 @@ function resetTool() {
 }
 function tool(t, explicit = false) {
   if (state.curve && t !== state.tool) input.curve.finish()
-  if (t !== 'pen') {
+  if (t !== 'sketch') {
     input.sketch.clear()
     state.eraseDivider = false
   }
@@ -199,9 +199,6 @@ function tool(t, explicit = false) {
     open(state.panel === 'tool' ? '' : 'tool')
     return
   }
-  if (t === 'blob' && state.color === ink)
-    state.color = state.doc.palette[1] ?? state.doc.palette[0] ?? ink
-  if (t === 'pen' && state.tool === 'blob') state.color = state.doc.palette.at(-1) ?? ink
   state.tool = t
   state.mode = 'move'
   state.picking = false

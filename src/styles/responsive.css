@@ -96,7 +96,7 @@
     width: 20px;
     height: 20px;
   }
-  #dock :is([data-action='tool:blob'], [data-action='tool:touch']) {
+  #dock [data-action='tool:touch'] {
     flex-grow: 1.15;
   }
   #zoom {

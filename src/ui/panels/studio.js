@@ -2,7 +2,7 @@ import { $, btn } from '../dom.js'
 import { icon } from '../icons.js'
 import { createControls } from './controls.js'
 import { penSettings } from './pen.js'
-import { orderControls, toolPanel } from './tools.js'
+import { orderControls, toolPanel, dividerSelectionControls } from './tools.js'
 import { frame, selectedItems } from '../../scene/selection.js'
 import { pickerHex } from '../../scene/gradient.js'
 
@@ -45,7 +45,8 @@ export function createStudio(context, panels) {
     if (!s.showDividers) {
       input.sketch.clear()
       s.eraseDivider = false
-      if (s.selectedDivider) {
+      if (s.picking === 'dividers') s.picking = false
+      if (s.dividerSelection.length) {
         s.selected = null
         s.mode = 'move'
       }
@@ -53,7 +54,7 @@ export function createStudio(context, panels) {
     sketchStatus()
     save()
     input.overlay()
-    if (s.sketching || s.tool === 'transform') panels()
+    if (s.sketching || s.tracing || s.tool === 'transform') panels()
   }
   function save() {
     try {
@@ -137,7 +138,7 @@ export function createStudio(context, panels) {
   desktop.addEventListener('change', panels)
 
   function selection(controls) {
-    if (s.selectedDivider) return toolPanel(context, controls)
+    if (s.dividerSelection.length) return toolPanel(context, controls)
     const { cmd, row, checkbox } = controls
     const { width: w, height: h, bg } = s.doc
     const items = selectedItems(s)
@@ -172,7 +173,7 @@ export function createStudio(context, panels) {
     const controls = createControls(properties, render)
     const settings =
       s.tool === 'transform'
-        ? selection(controls)
+        ? selection(controls) + dividerSelectionControls(s)
         : s.tool === 'pen'
           ? penSettings({ ...context, compact: true }, controls)
           : s.tool === 'text'

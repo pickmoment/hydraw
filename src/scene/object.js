@@ -153,7 +153,7 @@ export function recolor(item, color) {
 }
 
 // A stable contour index can only be kept on a path with independently
-// editable absolute contours. Regenerating a pen/blob can change their count.
+// editable absolute contours. Regenerating a pen can change their count.
 export function editableContours(item) {
   const kind = sourceKind(item)
   return (

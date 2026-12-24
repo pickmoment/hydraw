@@ -2,21 +2,21 @@ import { ink } from '../scene/index.js'
 import { presetPen, penDefaults } from '../geometry/pen-style.js'
 export const defaultTool = 'transform'
 export const tools = {
-  blob: '도형 브러시',
+  transform: '선택',
+  sketch: '밑그림',
   pen: '스마트 펜',
   fill: '채우기',
   touch: '터치 브러시',
   text: '텍스트',
-  transform: '선택',
   eraser: '지우개',
 }
 export const defaultKeys = {
-  blob: 'B',
+  transform: 'V',
+  sketch: 'B',
   pen: 'P',
   fill: 'F',
   touch: 'R',
   text: 'T',
-  transform: 'V',
   eraser: 'E',
 }
 
@@ -30,17 +30,18 @@ export function createState(doc) {
     color: ink,
     pin: null,
     ids: new Set(),
-    selectedDivider: null,
+    dividerSelection: [],
+    get selectedDivider() {
+      return this.dividerSelection.length === 1 ? this.dividerSelection[0] : null
+    },
     get selected() {
       return this.ids.size === 1 ? this.ids.values().next().value : null
     },
     set selected(value) {
-      this.selectedDivider = null
-      this.ball = null
+      this.dividerSelection = []
       this.nodeEdit = null
       this.ids = new Set(value ? [value] : [])
     },
-    ball: null,
     nodeEdit: null,
     nodeScaleStep: 1,
     cutIndex: 0,
@@ -72,21 +73,18 @@ export function createState(doc) {
     keepText: false,
     eraser: 48,
     eraserEdge: { fade: 0, remaining: 0 },
-    blob: 140,
-    shape: 'circle',
-    primitive: '',
-    sides: 5,
-    blend: 0.55,
-    roundness: 1,
-    sub: false,
     gap: 5,
-    sketchPen: false,
+    traceMode: false,
     get sketching() {
-      return this.tool === 'pen' && this.sketchPen
+      return this.tool === 'sketch' && !this.traceMode
+    },
+    get tracing() {
+      return this.tool === 'sketch' && this.traceMode
     },
     eraseDivider: false,
     dividerMode: 'free',
     showDividers: true,
+    snapDividers: true,
     touchSize: 84,
     touchStrength: 0.5,
     fillStyle: {
@@ -130,7 +128,7 @@ export function selection(state) {
     return (
       state.doc.layers.find((l) => l.id === state.pin) ||
       state.doc.layers.find(
-        (l) => l.role === (['blob', 'fill', 'touch'].includes(state.tool) ? 'fill' : 'ink'),
+        (l) => l.role === (['fill', 'touch'].includes(state.tool) ? 'fill' : 'ink'),
       ) ||
       state.doc.layers.at(-1)
     )

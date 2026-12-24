@@ -1,8 +1,7 @@
 import { hit, refresh, id, values, resolveFillReference, fillAt } from '../scene/index.js'
 import { sound } from '../audio/sound.js'
-import { layerEditable, sceneHierarchy } from '../scene/hierarchy.js'
-import { clamp, dist, snapLine } from './coordinates.js'
-import { primitivePath } from '../geometry/primitive.js'
+import { layerEditable } from '../scene/hierarchy.js'
+import { dist, snapLine } from './coordinates.js'
 
 export function createDrawing({ state: s, stage, activeLayer, commit, notify, coords }) {
   const view = s.view
@@ -86,96 +85,39 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
     if (target) target.l.items.splice(target.l.items.indexOf(target.i), 1)
   }
 
-  function blobTarget(layer) {
-    const { byId } = sceneHierarchy(s.doc)
-    return layer.items.findLast(
-      (b) =>
-        b.balls &&
-        !b.m &&
-        byId.get(b.id)?.root.type !== 'group' &&
-        (s.sub || (!b.cuts && !b.gradient && b.fill === s.color)),
-    )
-  }
-
-  function blobBalls(p) {
-    return matrices().map((m) => {
-      const q = m.transformPoint(p)
-      // All stamp shapes are symmetric about their local vertical axis.
-      const angle = (Math.atan2(-m.c, m.d) * 180) / Math.PI
-      return {
-        x: q.x,
-        y: q.y,
-        r: s.blob / 2,
-        shape: s.shape,
-        subtract: s.sub,
-        ...(angle ? { angle } : {}),
-      }
-    })
-  }
-
   function begin(e, base, before) {
     const { p } = base
-    let drag
     const autoErase = s.tool === 'eraser' && !s.pin
     const first = autoErase && hit(s.doc, p)?.l
     const l = first || activeLayer()
     if (!writable(l)) return
-    if (s.tool === 'blob' && s.primitive) {
-      const d = primitivePath(s.primitive, p, s.blob / 2, s.blob / 2, s.sides)
-      const items = matrices().map((m, j) => ({
+    const drag = { ...base, before, t: 'pen', lastTime: e.timeStamp, last: p }
+    const erase = s.tool === 'eraser'
+    const items = matrices().map((m, k) => {
+      const i = {
         id: id(),
-        fill: s.color,
-        d,
-        ...(j ? { m: values(m) } : {}),
-      }))
-      l.items.push(...items)
-      s.selected = items[0].id
-      return { ...base, before, t: 'blob', items }
-    }
-    if (s.tool === 'blob') {
-      let i = blobTarget(l)
-      if (s.sub && !i) {
-        notify('먼저 같은 레이어에 도형 브러시로 그려 주세요.')
-        return
+        points: [sample(e, p, base.time)],
+        ...(erase ? { size: s.eraser, smoothing: 0.55, tip: 'round', edge: s.eraserEdge } : s.pen),
+        fill: erase ? '#000000' : s.color,
       }
-      if (!i) {
-        i = { id: id(), fill: s.color, balls: [], blend: s.blend, roundness: s.roundness }
-        l.items.push(i)
-      }
-      const balls = blobBalls(p)
-      i.balls.push(...balls)
+      if (k) i.m = values(m)
       refresh(i)
-      drag = { ...base, before, t: 'blob', i, balls }
-      s.selected = i.id
-    } else {
-      drag = { ...base, before, t: 'pen', lastTime: e.timeStamp, last: p }
-      const erase = s.tool === 'eraser'
-      const items = matrices().map((m, k) => {
-        const i = {
-          id: id(),
-          points: [sample(e, p, base.time)],
-          ...(erase ? { size: s.eraser, smoothing: 0.55, tip: 'round', edge: s.eraserEdge } : s.pen),
-          fill: erase ? '#000000' : s.color,
-        }
-        if (k) i.m = values(m)
-        refresh(i)
-        if (!erase) l.items.push(i)
-        return i
-      })
-      drag.items = items
-      if (erase) {
-        s.eraserPreview = { layer: l, items }
-        drag.eraser = s.eraserPreview
-        drag.seekLayer = autoErase && !first
-      }
-      s.selected = erase ? null : items[0].id
-      if (!erase) sound.start()
+      if (!erase) l.items.push(i)
+      return i
+    })
+    drag.items = items
+    if (erase) {
+      s.eraserPreview = { layer: l, items }
+      drag.eraser = s.eraserPreview
+      drag.seekLayer = autoErase && !first
     }
+    s.selected = erase ? null : items[0].id
+    if (!erase) sound.start()
     return drag
   }
 
   function move(drag, e, p) {
-    const { t, i } = drag
+    const { t } = drag
     if (t === 'delete') removeAt(p)
     if (t === 'pen') {
       const events = e.getCoalescedEvents?.()
@@ -205,25 +147,7 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
       sound.move(dist(p, drag.last) / Math.max(1, e.timeStamp - drag.lastTime))
       drag.lastTime = e.timeStamp
       drag.last = p
-    } else if (t === 'blob') {
-      const r = dist(p, drag.p)
-      if (drag.items) {
-        const useDefault = r <= 4 / view.s
-        const radius = useDefault
-          ? s.blob / 2
-          : s.primitive === 'rect'
-            ? Math.max(Math.abs(p.x - drag.p.x), Math.abs(p.y - drag.p.y))
-            : r
-        const rect = s.primitive === 'rect' && !useDefault && !e.shiftKey
-        const rx = rect ? Math.max(0.5, Math.abs(p.x - drag.p.x)) : radius
-        const ry = rect ? Math.max(0.5, Math.abs(p.y - drag.p.y)) : radius
-        const d = primitivePath(s.primitive, drag.p, rx, ry, s.sides)
-        for (const item of drag.items) item.d = d
-        return
-      }
-      if (r > 4 / view.s) for (const b of drag.balls) b.r = clamp(r, 3, 1000)
-      refresh(i)
     }
   }
-  return { begin, move, flood, removeAt, blobTarget, blobBalls, matrices }
+  return { begin, move, flood, removeAt, matrices }
 }

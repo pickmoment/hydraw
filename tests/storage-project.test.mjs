@@ -143,13 +143,7 @@ test('v1 undo and redo retain editable source, outline, appearance, cuts, groups
       erase: false,
       groups: ['outer'],
     }
-    const blob = {
-      ...shape('blob'),
-      balls: [{ x: 4, y: 8, r: 5, ry: 6, angle: 18, shape: 'square', subtract: false }],
-      blend: 0.4,
-      roundness: 0.8,
-    }
-    const drawing = scene(item, pen, blob)
+    const drawing = scene(item, pen, shape('circle'))
     const original = structuredClone(drawing)
     const history = new History(drawing)
     Object.assign(item, outline('I', square))
@@ -279,7 +273,7 @@ test('invalid revisions and attempts to reuse item identity are rejected before 
         data.items[0][1].points = [null]
       },
       (data) => {
-        data.items[0][1].balls = [{ x: 2, y: 2, r: '5' }]
+        data.items[0][1].size = '5'
       },
     ]) {
       const data = save(history)

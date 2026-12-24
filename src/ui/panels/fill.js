@@ -3,6 +3,7 @@ import { escape as esc } from '../../shared/escape.js'
 import { icon } from '../icons.js'
 import { pickerHex } from '../../scene/gradient.js'
 import { mediumChoices } from './board.js'
+import { sketchReference } from '../sketches.js'
 
 const scopes = {
   all: '전체 표시 레이어',
@@ -178,7 +179,7 @@ function faceSettings({ state: s, input, color }, controls) {
 export function fillSettings(context, controls) {
   const { state, activeLayer, commit } = context
   const { sel, reopen, range, cmd, note, rule } = controls
-  let body = faceSettings(context, controls) + rule
+  let body = sketchReference(state.doc.sketchId, controls) + faceSettings(context, controls) + rule
   const { layers } = state.doc
   const destination = activeLayer()
   const reference = state.fillReference

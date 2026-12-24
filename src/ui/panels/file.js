@@ -7,6 +7,7 @@ export function filePanel({ state, preference }, { action, rule, segment, checkb
   return (
     '<div>' +
     action('gallery', 'FilePlus2', '새 그림 · 밑그림') +
+    action('gallery:insert', 'Images', '밑그림 선 템플릿 추가') +
     action('rename', 'FilePenLine', '이름 변경') +
     action('resize', 'Scaling', `그림 크기 · ${doc.width} × ${doc.height} px`) +
     action('panel:board', 'PanelsTopLeft', '그림판 · 재질과 바탕색') +
