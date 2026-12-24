@@ -84,6 +84,7 @@ const input = setupInput({
   tool,
   resetTool,
   color,
+  refreshPalette: colors,
   action: (key) => action(key),
 })
 const context = {
@@ -187,7 +188,8 @@ function resetTool() {
   tool(defaultTool)
 }
 function tool(t, explicit = false) {
-  if (state.curve && t !== 'pen') input.curve.finish()
+  if (state.curve && t !== state.tool) input.curve.finish()
+  if (t !== 'fill') input.fill.clear()
   if (state.hand) explicit = false
   state.hand = false
   if (explicit && state.tool === t) {
@@ -208,6 +210,13 @@ function tool(t, explicit = false) {
 function color(c) {
   rememberColor(c)
   state.color = c
+  if (
+    state.tool === 'fill' &&
+    (state.fillStyle.type !== 'solid' || state.fillStyle.pattern !== 'none')
+  ) {
+    input.fill.updateStyle(true)
+    if (state.panel !== 'color') panels()
+  }
   if (state.curve) input.overlay()
   else if (state.tool === 'pen') input.updateDrawingCursor()
   if (input.text.active) input.text.refresh()
@@ -223,6 +232,7 @@ function step(dir) {
   if (!doc) return
   const refit = !sameSize(doc, state.doc)
   state.doc = doc
+  input.fill.clear()
   state.selected = null
   state.mode = 'move'
   if (!doc.layers.some((l) => l.id === state.pin)) state.pin = null
@@ -232,6 +242,8 @@ function step(dir) {
 }
 
 function displayDoc(doc, nextTool = defaultTool) {
+  state.curve = null
+  input.fill.clear()
   state.doc = doc
   state.pin = null
   state.color = ink

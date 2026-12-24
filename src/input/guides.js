@@ -5,6 +5,7 @@ import { deletionLimit, isNodeMode, nodeEdit } from '../scene/node-edit.js'
 import { mid, dist } from './coordinates.js'
 import { ballAxes, ballPath } from './balls.js'
 import { curveGuide } from './bezier.js'
+import { fillGuide } from './fill.js'
 import { transformOverlay } from './smart-guides.js'
 import { frame, selectedItems, oneGroup, corners as itemCorners } from '../scene/selection.js'
 export function createGuides({ state: s, guide, art, selected }) {
@@ -43,6 +44,7 @@ export function createGuides({ state: s, guide, art, selected }) {
       }
     }
     const i = selected()
+    if (s.tool === 'fill') html += fillGuide(s, px)
     curveBar.hidden = !s.curve
     if (s.curve) {
       curveBar.querySelector('[data-action=curveFinish]').disabled = s.curve.nodes.length < 2

@@ -52,6 +52,10 @@ export function createControls(panel, reopen) {
     const index = inputs.push({ fn }) - 1
     return `<input type="checkbox" data-check="${index}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}${label ? ` aria-label="${esc(label)}"` : ''}>`
   }
+  const colorWell = (label, value, fn) => {
+    const index = inputs.push({ fn }) - 1
+    return `<label class="fill-well">${label}<input type="color" aria-label="${label}" data-well="${index}" value="${value}"></label>`
+  }
   const advanced = (key, html) =>
     `<details class="advanced-settings ${key}"${$('.' + key)?.open ? ' open' : ''}><summary>세부 설정</summary><div class="stack">${html}</div></details>`
 
@@ -108,9 +112,26 @@ export function createControls(panel, reopen) {
         }
       }
       inputs[el.dataset.select]?.fn(el.value)
+      inputs[el.dataset.well]?.fn(el.value)
       inputs[el.dataset.check]?.fn(el.checked)
     }
   }
 
-  return { cmd, range, segment, action, note, rule, row, ico, sel, checkbox, advanced, $, bind, reopen }
+  return {
+    cmd,
+    range,
+    segment,
+    action,
+    note,
+    rule,
+    row,
+    ico,
+    sel,
+    checkbox,
+    colorWell,
+    advanced,
+    $,
+    bind,
+    reopen,
+  }
 }

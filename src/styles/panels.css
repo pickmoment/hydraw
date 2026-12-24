@@ -187,6 +187,50 @@ output {
   background: var(--surface);
   box-shadow: 0 2px 4px #2634550f;
 }
+.fill-modes .segment button {
+  flex: 1 0 auto;
+  padding-inline: 3px;
+  white-space: nowrap;
+}
+.fill-stops,
+.fill-well {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.fill-well:last-child {
+  flex-direction: row-reverse;
+}
+.fill-well,
+.fill-pattern h3 {
+  flex: none;
+  white-space: nowrap;
+}
+#properties .fill-well input[type='color'],
+#panel .fill-well input[type='color'] {
+  padding: 1px 2px;
+  width: 32px;
+  height: 28px;
+  cursor: pointer;
+}
+.fill-pattern select {
+  flex: 1;
+}
+.fill-sample {
+  flex: none;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+.fill-checker {
+  flex: 1;
+  background: repeating-conic-gradient(#ddd 0 25%, white 0 50%) 0 0/10px 10px;
+  border-radius: 5px;
+  overflow: hidden;
+}
+[data-fill-preview] {
+  height: 24px;
+}
 .ref-scope {
   display: grid;
   gap: 7px;

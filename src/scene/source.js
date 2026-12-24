@@ -53,7 +53,7 @@ export function detachSource(i) {
 // Keep that editing capability through a canvas resize when it has no
 // attached local paint or cuts. All other sources use the object matrix.
 export function resizeLiveBlob(i, { x, y, scale }) {
-  if (!i.balls || i.m || i.patches || i.cuts) return false
+  if (!i.balls || i.m || i.patches || i.cuts || i.gradient?.x1 != null || i.pattern) return false
   i.balls = i.balls.map((b) => ({
     ...b,
     x: x + b.x * scale,

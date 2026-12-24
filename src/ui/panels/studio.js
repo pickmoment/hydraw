@@ -159,7 +159,7 @@ export function createStudio(context, panels) {
       <kbd>${s.keys[s.tool]}</kbd>${btn('panel:tool', 'Settings2', '상세 설정', 'detail-button', 17)}</div></div>` +
       settings
     controls.bind()
-    const background = properties.querySelector('input[type=color]')
+    const background = properties.querySelector('.document-info input[type=color]')
     if (background)
       background.onchange = () => {
         s.doc.bg = background.value

@@ -1,6 +1,18 @@
 import { resolveFillReference, exclusionReason } from '../../scene/index.js'
 import { escape as esc } from '../../shared/escape.js'
 import { icon } from '../icons.js'
+import { pickerHex } from '../../scene/gradient.js'
+import { fillTiles } from '../../scene/pencil.js'
+
+function textureSample(style, color) {
+  if (style.pattern === 'none') return ''
+  const marks = fillTiles[style.pattern]
+    .map(({ d, color, alpha }) => `<path d="${d}" fill="${color}" opacity="${alpha}"/>`)
+    .join('')
+  return `<svg class="fill-sample" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+    <rect width="32" height="32" fill="${pickerHex(color)}"/>
+    <g opacity="${style.strength}">${marks}</g></svg>`
+}
 
 const scopes = {
   all: '전체 표시 레이어',
@@ -36,8 +48,135 @@ function layerChoices(layers, ids, { checkbox, reopen, $ }) {
     .join('')
 }
 
-export function fillSettings({ state, activeLayer, commit }, controls) {
+function faceSettings(
+  { state: s, input, color },
+  { segment, range, sel, note, colorWell, reopen, cmd, $ },
+) {
+  const style = s.fillStyle
+  const refresh = () => input.fill.updateStyle(true)
+  const preview = () => {
+    const stop = (c, alpha) =>
+      c +
+      Math.round(alpha * 255)
+        .toString(16)
+        .padStart(2, '0')
+    const stops = stop(pickerHex(s.color), style.startAlpha) + ',' + stop(style.end, style.endAlpha)
+    return style.type === 'linear'
+      ? `linear-gradient(to right,${stops})`
+      : `radial-gradient(circle,${stops})`
+  }
+  const slider = (title, key) =>
+    range(
+      title,
+      style[key] * 100,
+      (v) => {
+        style[key] = v / 100
+        const bar = $('[data-fill-preview]')
+        if (bar) bar.style.background = preview()
+        $('.fill-sample g')?.setAttribute('opacity', style.strength)
+        input.fill.updateStyle()
+      },
+      0,
+      100,
+      '%',
+      refresh,
+    )
+  let body =
+    '<h3>채색 방식</h3>' +
+    segment({ solid: '단색', linear: '선형', radial: '방사형' }, style.type, (k) => {
+      if (k === 'solid') input.fill.clear()
+      style.type = k
+      refresh()
+      input.overlay()
+    })
+  if (style.type !== 'solid') {
+    body +=
+      `<div class="fill-stops">` +
+      colorWell('시작 색', pickerHex(s.color), color) +
+      `<div class="fill-checker"><div data-fill-preview style="background:${preview()}"></div></div>` +
+      colorWell('끝 색', style.end, (v) => {
+        style.end = v
+        refresh()
+        reopen()
+      }) +
+      '</div>' +
+      slider('시작 불투명도', 'startAlpha') +
+      slider('끝 불투명도', 'endAlpha') +
+      (s.fillFace
+        ? cmd(
+            '그라데이션 편집 완료',
+            () => {
+              input.fill.clear()
+              input.overlay()
+              reopen()
+            },
+            'soft',
+          )
+        : note(
+            (style.type === 'linear'
+              ? '드래그해 방향과 길이를 정하세요.'
+              : '중심에서 바깥으로 드래그하세요.') + ' 칠한 면을 누르면 조절점이 나타나요.',
+          ))
+  }
+  body +=
+    '<label class="line fill-pattern"><h3>질감</h3>' +
+    sel('질감', { none: '없음', paper: '종이결', dots: '점묘', hatch: '빗금' }, style.pattern, (v) => {
+      style.pattern = v
+      refresh()
+      reopen()
+    }) +
+    textureSample(style, s.color) +
+    '</label>'
+  if (style.pattern !== 'none') body += slider('질감 강도', 'strength')
+  return body
+}
+
+export function fillSettings(context, controls) {
+  const { state, activeLayer, commit, input } = context
   const { sel, reopen, range, cmd, note, rule } = controls
+  const finish = () => {
+    if (state.curve) input.curve.finish()
+    input.fill.clear()
+  }
+  let body =
+    '<div class="fill-modes">' +
+    controls.segment(
+      { paint: '채우기', divide: '면 나누기', erase: '경계선 지우기' },
+      state.fillMode,
+      (k) => {
+        finish()
+        state.fillMode = k
+        input.overlay()
+      },
+    ) +
+    '</div>'
+  if (state.fillMode === 'divide') {
+    return (
+      body +
+      controls.segment({ free: '자유곡선', line: '직선', bezier: '베지어' }, state.dividerMode, (k) => {
+        finish()
+        state.dividerMode = k
+        input.overlay()
+      }) +
+      note(
+        state.dividerMode === 'bezier'
+          ? '점을 찍거나 드래그해 굽힙니다. 첫 점을 누르면 닫히고 Enter로 완료합니다.'
+          : '경계선을 양쪽 윤곽에 닿게 그리세요. 그린 선을 누르면 점을 옮길 수 있어요.',
+      ) +
+      note('채색 경계선은 채우기 도구에서만 보이며 완성 이미지에는 포함되지 않아요.')
+    )
+  }
+  if (state.fillMode === 'erase')
+    return (
+      body + note('점선을 누르거나 가로질러 드래그하면 경계선이 한 획씩 지워져요. 칠한 색은 유지됩니다.')
+    )
+  body +=
+    faceSettings(context, controls) +
+    `<label class="line option">채색 경계선 표시${controls.checkbox(state.showDividers, (on) => {
+      state.showDividers = on
+      input.overlay()
+    })}</label>` +
+    rule
   const { layers } = state.doc
   const destination = activeLayer()
   const reference = state.fillReference
@@ -47,7 +186,7 @@ export function fillSettings({ state, activeLayer, commit }, controls) {
     reference.mode = next
     reopen()
   })
-  let body = `<label class="ref-scope"><h3>참조 범위</h3>${selector}</label>`
+  body += `<label class="ref-scope"><h3>참조 범위</h3>${selector}</label>`
   if (mode === 'custom') {
     body += `<div class="ref-list" role="group" aria-label="참조 레이어">
       ${layerChoices(layers, ids, controls)}

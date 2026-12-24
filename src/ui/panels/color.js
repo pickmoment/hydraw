@@ -74,7 +74,17 @@ function gradientSettings(items, { commit, paint }, { segment, range, cmd, row, 
       '그라데이션 각도',
       g.angle,
       (angle) => {
-        for (const item of items) if (item.gradient) item.gradient = { ...item.gradient, angle }
+        for (const item of items)
+          if (item.gradient) {
+            const g = item.gradient
+            const r = Math.hypot(g.x2 - g.x1, g.y2 - g.y1)
+            const a = (angle * Math.PI) / 180
+            item.gradient = {
+              ...g,
+              angle,
+              ...(r && { x2: g.x1 + r * Math.cos(a), y2: g.y1 + r * Math.sin(a) }),
+            }
+          }
         $('[data-gradient-preview]').style.background = preview(angle)
         paint(true)
       },

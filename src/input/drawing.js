@@ -27,7 +27,7 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
     }
     return true
   }
-  function flood(p) {
+  function flood(p, end) {
     const destination = activeLayer()
     const reference = s.fillReference
     const { sources, warning } = resolveFillReference(s.doc.layers, destination, reference)
@@ -41,9 +41,17 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
       destination,
       reference.mode,
       s.pin,
-      matrices().map((m) => m.transformPoint(p)),
+      matrices().map((m) => {
+        const point = m.transformPoint(p)
+        if (end) point.end = m.transformPoint(end)
+        return point
+      }),
       s.color,
       s.gap,
+      s.fillStyle,
+      (face) => {
+        if (end && !s.fillFace) s.fillFace = face
+      },
     )
     if (result) {
       notify(result)

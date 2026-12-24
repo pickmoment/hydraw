@@ -159,6 +159,29 @@ test('disconnected islands of a shared blob are separate paint regions', () => {
   assert.ok(!parse(region.d).contains([70, 31]))
 })
 
+test('divider paths block transitions without consuming painted pixels', () => {
+  const mask = blankMask()
+  const { width, height } = mask
+  const labels = new Uint8Array(width * height).fill(1)
+  const plane = {
+    width,
+    height,
+    labels,
+    data: mask.getContext().getImageData().data,
+    dividers: ['M50 -10V110'],
+  }
+  const left = parse(traceFill(plane, 20, 40, 5, true).d)
+  const right = parse(traceFill(plane, 70, 40, 5, true).d)
+  assert.ok(left.contains([49.5, 40]) && !left.contains([50.5, 40]))
+  assert.ok(right.contains([50.5, 40]) && !right.contains([49.5, 40]))
+  // The tracer slightly overlaps both sides for antialiasing.
+  assert.ok(left.bounds.right >= right.bounds.left)
+  close(left.bounds.right, right.bounds.left, 0.5)
+  plane.dividers = ['M0 0L130 130']
+  const diagonal = parse(traceFill(plane, 10, 50, 5, true).d)
+  assert.ok(diagonal.contains([10, 50]) && !diagonal.contains([50, 10]))
+})
+
 test('gap tolerance seals odd and even openings without spilling', () => {
   for (const width of [1, 2, 5, 8]) {
     const m = blankMask()

@@ -12,7 +12,9 @@ export function pickerHex(color) {
 
 // Canvas and SVG both use item-local coordinates, before the object's matrix.
 // Project all four corners onto the color axis to cover a rotated rectangle.
-export function gradientLine({ x, y, w, h }, { type, angle }) {
+export function gradientLine({ x, y, w, h }, { type, angle, x1, y1, x2, y2 }) {
+  if (x1 != null)
+    return type === 'radial' ? [x1, y1, Math.max(0.001, Math.hypot(x2 - x1, y2 - y1))] : [x1, y1, x2, y2]
   const cx = x + w / 2
   const cy = y + h / 2
   if (type === 'radial') return [cx, cy, Math.max(0.001, Math.max(w, h) / 2)]

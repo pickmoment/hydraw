@@ -16,24 +16,37 @@ function contours(item) {
 
 // Every consumer visits these local paint operations in the same order.
 // A patch adds paint only where it intersects the channel it belongs to.
+function styled(paint, source, shape) {
+  if (source.gradient)
+    paint.gradient = { ...source.gradient, line: gradientLine(shape.inkBounds, source.gradient) }
+  if (source.pattern) {
+    paint.pattern = source.pattern
+    paint.strength = source.strength ?? 0.5
+  }
+  return paint
+}
+
 function appearance(i, shape) {
   const { d, rule } = shape
   const paints = []
   if (i.contourFills) paints.push(...contours(i))
   else if (colored(i.fill)) {
     const paint = { d, rule, color: i.fill }
-    if (i.gradient) paint.gradient = { ...i.gradient, line: gradientLine(shape.inkBounds, i.gradient) }
-    paints.push(paint)
+    paints.push(styled(paint, i, shape))
   }
   const stroke = colored(i.stroke) && i.width > 0
   for (const [index, p] of (i.patches ?? []).entries()) {
-    if (!p.stroke) paints.push({ d: p.d, rule: 'evenodd', color: p.fill, clip: { d, rule }, index })
+    if (!p.stroke)
+      paints.push(styled({ d: p.d, rule: 'evenodd', color: p.fill, clip: { d, rule }, index }, p, shape))
   }
   if (stroke) {
     const line = { d, rule, width: i.width, stroke: true }
     paints.push({ ...line, color: i.stroke })
     for (const [index, p] of (i.patches ?? []).entries()) {
-      if (p.stroke) paints.push({ ...line, color: p.fill, clip: { d: p.d, rule: 'evenodd' }, index })
+      if (p.stroke)
+        paints.push(
+          styled({ ...line, color: p.fill, clip: { d: p.d, rule: 'evenodd' }, index }, p, shape),
+        )
     }
   }
   return paints
@@ -55,6 +68,8 @@ export function evaluate(item) {
     old.view.texture === texture &&
     old.fill === item.fill &&
     old.gradient === item.gradient &&
+    old.pattern === item.pattern &&
+    old.strength === item.strength &&
     old.stroke === item.stroke &&
     old.width === item.width &&
     old.contourFills === item.contourFills &&
@@ -69,7 +84,17 @@ export function evaluate(item) {
     transform: item.m,
   }
   const { fill, gradient, stroke, width, contourFills, patches } = item
-  cache.set(item, { view, fill, gradient, stroke, width, contourFills, patches })
+  cache.set(item, {
+    view,
+    fill,
+    gradient,
+    stroke,
+    width,
+    contourFills,
+    patches,
+    pattern: item.pattern,
+    strength: item.strength,
+  })
   return view
 }
 
@@ -78,6 +103,8 @@ export function recolor(item, color) {
   if (colored(item.fill)) item.fill = color
   else item.stroke = color
   delete item.gradient
+  delete item.pattern
+  delete item.strength
   delete item.contourFills
   delete item.patches
 }

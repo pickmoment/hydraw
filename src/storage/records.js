@@ -30,6 +30,8 @@ const itemFields = [
   'opacity',
   ...penStyleFields,
   'texture',
+  'pattern',
+  'strength',
   'blend',
   'roundness',
   'blobOutline',
@@ -38,7 +40,7 @@ const itemFields = [
   'rasterHeight',
   'erase',
 ]
-const gradientFields = ['type', 'angle', 'end']
+const gradientFields = ['type', 'angle', 'end', 'startAlpha', 'endAlpha', 'x1', 'y1', 'x2', 'y2']
 const itemLists = ['contourFills', 'cuts', 'm', 'groups']
 const pointFields = ['x', 'y', 'p', 'tiltX', 'tiltY', 't']
 const ballFields = ['x', 'y', 'r', 'ry', 'angle', 'shape', 'subtract']
@@ -54,7 +56,7 @@ const textFields = [
   'width',
   'height',
 ]
-const patchFields = ['d', 'fill', 'stroke']
+const patchFields = ['d', 'fill', 'stroke', 'pattern', 'strength']
 
 function fields(record, keys) {
   const result = {}
@@ -73,7 +75,11 @@ export function itemRecord(item) {
   if (item.gradient) record.gradient = fields(item.gradient, gradientFields)
   if (item.balls) record.balls = item.balls.map((ball) => fields(ball, ballFields))
   if (item.text) record.text = { ...fields(item.text, textFields), ends: item.text.ends.slice() }
-  if (item.patches) record.patches = item.patches.map((patch) => fields(patch, patchFields))
+  if (item.patches)
+    record.patches = item.patches.map((patch) => ({
+      ...fields(patch, patchFields),
+      ...(patch.gradient && { gradient: fields(patch.gradient, gradientFields) }),
+    }))
   return record
 }
 
@@ -91,7 +97,11 @@ export function sameItem(a, b) {
     itemLists.every((key) => sameList(a[key], b[key])) &&
     sameList(a.points, b.points, (x, y) => sameFields(x, y, pointFields)) &&
     sameList(a.balls, b.balls, (x, y) => sameFields(x, y, ballFields)) &&
-    sameList(a.patches, b.patches, (x, y) => sameFields(x, y, patchFields)) &&
+    sameList(
+      a.patches,
+      b.patches,
+      (x, y) => sameFields(x, y, patchFields) && sameFields(x.gradient, y.gradient, gradientFields),
+    ) &&
     sameFields(a.text, b.text, textFields) &&
     sameList(a.text?.ends, b.text?.ends)
   )
@@ -99,6 +109,7 @@ export function sameItem(a, b) {
 
 export function frameRecord(doc, reference) {
   const frame = fields(doc, documentFields)
+  if (doc.dividers?.length) frame.dividers = doc.dividers.slice()
   if (doc.palette) frame.palette = doc.palette.slice()
   if (doc.style) frame.style = fields(doc.style, styleFields)
   frame.layers = doc.layers.map((layer) => ({

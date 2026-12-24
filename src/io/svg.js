@@ -4,15 +4,16 @@ import { evaluate } from '../scene/object.js'
 import { pickerHex } from '../scene/gradient.js'
 import { cutMask } from '../scene/cut-mask.js'
 import { escape } from '../shared/escape.js'
-import { grainPattern } from '../scene/pencil.js'
+import { grainPattern, fillTiles } from '../scene/pencil.js'
 import { lineStyle } from '../geometry/pen.js'
 import { getPenStyle, variableWidth } from '../geometry/pen-style.js'
 
-function svgGradient(key, start, { type, end, line }) {
+function svgGradient(key, start, { type, end, line, startAlpha = 1, endAlpha = 1 }) {
   const [x, y, a, b] = line
   const coordinates =
     type === 'radial' ? `cx="${x}" cy="${y}" r="${a}"` : `x1="${x}" y1="${y}" x2="${a}" y2="${b}"`
-  return `<${type}Gradient id="${key}" gradientUnits="userSpaceOnUse" ${coordinates}><stop offset="0" stop-color="${start}"/><stop offset="1" stop-color="${escape(end)}"/></${type}Gradient>`
+  const alpha = (v) => (v === 1 ? '' : ` stop-opacity="${v}"`)
+  return `<${type}Gradient id="${key}" gradientUnits="userSpaceOnUse" ${coordinates}><stop offset="0" stop-color="${start}"${alpha(startAlpha)}/><stop offset="1" stop-color="${escape(end)}"${alpha(endAlpha)}/></${type}Gradient>`
 }
 
 export function exportSVG(doc) {
@@ -36,18 +37,21 @@ export function exportSVG(doc) {
           : ''
         for (const p of i.raster ? [] : paints) {
           const color = escape(p.color)
-          let style = p.stroke
-            ? `fill="none" stroke="${color}" stroke-width="${+p.width}"`
-            : `fill="${color}" fill-rule="${p.rule}"`
+          const paintStyle = (value) =>
+            p.stroke
+              ? `fill="none" stroke="${value}" stroke-width="${+p.width}"`
+              : `fill="${value}" fill-rule="${p.rule}"`
+          let style = paintStyle(color)
           let d = p.d
           if (p.gradient) {
             const key = 'gradient' + ++n
             defs += svgGradient(key, color, p.gradient)
-            style = `fill="url(#${key})" fill-rule="${p.rule}"`
+            style = paintStyle(`url(#${key})`)
           } else if (
             pen?.aspect === 1 &&
             !variableWidth(pen) &&
             !texture &&
+            !p.pattern &&
             !i.patches?.length &&
             /[lLhHvVcCsSqQ]/.test(i.spine)
           ) {
@@ -62,6 +66,19 @@ export function exportSVG(doc) {
             style = `fill="url(#${key})" fill-rule="${p.rule}"`
           }
           let mark = `<path d="${escape(d)}" ${style}/>`
+          if (p.pattern) {
+            const key = 'texture' + ++n
+            const tile = fillTiles[p.pattern]
+              .map(({ d, color, alpha }) => `<path d="${d}" fill="${color}" opacity="${alpha}"/>`)
+              .join('')
+            defs += `<pattern id="${key}" width="32" height="32" patternUnits="userSpaceOnUse">${tile}</pattern>`
+            const overlay = `<path d="${escape(d)}" ${paintStyle('url(#' + key + ')')} opacity="${p.strength}"/>`
+            if (p.gradient?.startAlpha < 1 || p.gradient?.endAlpha < 1) {
+              defs += `<mask id="fade${n}" style="mask-type:alpha">${mark}</mask>`
+              defs += svgGradient('opaque' + n, color, { ...p.gradient, startAlpha: 1, endAlpha: 1 })
+              mark = `<g mask="url(#fade${n})"><path d="${escape(d)}" ${paintStyle('url(#opaque' + n + ')')}/>${overlay}</g>`
+            } else mark += overlay
+          }
           if (p.clip) {
             const key = 'paint' + ++n
             defs += `<clipPath id="${key}"><path d="${escape(p.clip.d)}" clip-rule="${p.clip.rule}"/></clipPath>`

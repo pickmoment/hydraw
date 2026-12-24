@@ -60,6 +60,7 @@ export function resizeProject(doc, size, mode = 'fit') {
   if (sameSize(doc, size)) return doc
   const { x, y, scale } = placement(doc, size, mode)
   const transform = new DOMMatrix().translate(x, y).scale(scale)
+  if (doc.dividers) doc.dividers = doc.dividers.map((d) => transformDivider(d, transform))
   for (const layer of doc.layers) {
     for (const i of layer.items) {
       if (!resizeLiveBlob(i, { x, y, scale })) i.m = values(transform.multiply(matrix(i)))
@@ -72,3 +73,9 @@ export function resizeProject(doc, size, mode = 'fit') {
 export const matrix = (i) => new DOMMatrix(i?.m || [1, 0, 0, 1, 0, 0])
 export const values = (m) => [m.a, m.b, m.c, m.d, m.e, m.f]
 export const local = (i, p) => matrix(i).inverse().transformPoint(p)
+
+export function transformDivider(d, transform) {
+  const path = new paper.Path({ pathData: d, insert: false })
+  path.transform(new paper.Matrix(...values(transform)))
+  return path.pathData
+}

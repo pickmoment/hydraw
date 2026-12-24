@@ -59,16 +59,13 @@ function validPen(i) {
   )
 }
 
-function validItem(i) {
+function validAppearance(i) {
+  const g = i.gradient
   return (
-    record(i) &&
-    key(i.id) &&
-    validPen(i) &&
-    string(i.d) &&
-    optionalPaint(i.fill) &&
-    optionalPaint(i.stroke) &&
+    optional(i.pattern, (v) => ['paper', 'dots', 'hatch'].includes(v)) &&
+    optional(i.strength, fraction) &&
     optional(
-      i.gradient,
+      g,
       (g) =>
         record(g) &&
         !i.contourFills &&
@@ -79,8 +76,24 @@ function validItem(i) {
         g.angle >= 0 &&
         g.angle <= 360 &&
         string(g.end) &&
-        /^#[0-9a-f]{6}$/i.test(g.end),
-    ) &&
+        /^#[0-9a-f]{6}$/i.test(g.end) &&
+        optional(g.startAlpha, fraction) &&
+        optional(g.endAlpha, fraction) &&
+        ([g.x1, g.y1, g.x2, g.y2].every((v) => v === undefined) ||
+          ([g.x1, g.y1, g.x2, g.y2].every(Number.isFinite) && (g.x1 !== g.x2 || g.y1 !== g.y2))),
+    )
+  )
+}
+
+function validItem(i) {
+  return (
+    record(i) &&
+    key(i.id) &&
+    validPen(i) &&
+    string(i.d) &&
+    optionalPaint(i.fill) &&
+    optionalPaint(i.stroke) &&
+    validAppearance(i) &&
     (i.raster === undefined
       ? i.rasterWidth === undefined && i.rasterHeight === undefined
       : !i.gradient &&
@@ -145,7 +158,11 @@ function validItem(i) {
         list(
           patches,
           (p) =>
-            record(p) && string(p.d) && paints(p.fill) && (p.stroke === undefined || p.stroke === true),
+            record(p) &&
+            string(p.d) &&
+            paints(p.fill) &&
+            validAppearance(p) &&
+            (p.stroke === undefined || p.stroke === true),
         ),
     )
   )
@@ -195,6 +212,9 @@ export function validateFrame(f, items) {
     !Array.isArray(f.layers) ||
     !f.layers.length ||
     !optional(f.docId, key) ||
+    !optional(f.dividers, (paths) =>
+      list(paths, (d) => string(d) && /^M[lhvcsqtazLHVCSQTAZ0-9eE +.,\s-]+$/.test(d)),
+    ) ||
     !string(f.name) ||
     !record(f.style) ||
     !optional(f.style.preset, string) ||

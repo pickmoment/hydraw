@@ -67,6 +67,17 @@ export function createState(doc) {
     roundness: 1,
     sub: false,
     gap: 5,
+    fillMode: 'paint',
+    dividerMode: 'free',
+    showDividers: true,
+    fillStyle: {
+      type: 'solid',
+      end: '#ffffff',
+      startAlpha: 1,
+      endAlpha: 1,
+      pattern: 'none',
+      strength: 0.5,
+    },
     get fillReference() {
       const key = this.doc.docId
       if (!references.has(key)) references.set(key, { mode: 'all', ids: new Set() })

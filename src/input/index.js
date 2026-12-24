@@ -3,6 +3,7 @@ import { sound } from '../audio/sound.js'
 import { point, mid, dist, clamp } from './coordinates.js'
 import { createGuides } from './guides.js'
 import { createDrawing } from './drawing.js'
+import { createFill } from './fill.js'
 import { createBezier } from './bezier.js'
 import { createBlobPreview } from './blob-preview.js'
 import { createDrawingCursor } from './drawing-cursor.js'
@@ -32,6 +33,7 @@ export function setupInput({
   tool,
   resetTool,
   color,
+  refreshPalette,
   action,
 }) {
   const $ = (sel) => document.querySelector(sel),
@@ -88,6 +90,7 @@ export function setupInput({
     coords,
     suspended: () => space || s.hand || s.picking || pointers.size > 0,
   })
+  const fill = createFill(s, { drawing, curve, overlay, panels, paint, commit, notify, refreshPalette })
   const brushDragging = () =>
     (s.tool === 'pen' && (drag?.t === 'pen' || drag?.t === 'bezier')) ||
     (s.tool === 'blob' && drag?.t === 'blob')
@@ -312,7 +315,7 @@ export function setupInput({
       return
     }
     if (s.tool === 'fill') {
-      drag = { ...base, t: 'fill' }
+      drag = fill.down(base)
       return
     }
     if (s.tool === 'eraser' && s.eraseMode === 'object') {
@@ -370,7 +373,8 @@ export function setupInput({
       layout()
       return
     }
-    if (t === 'fill' || t === 'insert') return
+    if (t === 'fill') return fill.move(drag, p)
+    if (t === 'insert') return
     if (t === 'marquee' || t === 'area') {
       s.marquee = { a: drag.p, b: p }
       overlay()
@@ -384,6 +388,7 @@ export function setupInput({
     if (s.tool === 'transform') overlay()
   }
   function cancel() {
+    if (drag?.t === 'fill') fill.clear()
     s.transformGuide = null
     if (drag?.t === 'bezier' && s.curve) curve.undo()
     if (drag?.t === 'area') {
@@ -442,7 +447,7 @@ export function setupInput({
       overlay()
       panels()
     } else if (drag.t === 'text') text.place(drag.p, coords(e))
-    else if (drag.t === 'fill') drawing.flood(drag.p)
+    else if (drag.t === 'fill') fill.up(drag, coords(e))
     else {
       if (drag.t === 'node' && !drag.lastNodePoint) {
         // Dragging keeps the whole selection. A plain click singles out this anchor.
@@ -524,6 +529,7 @@ export function setupInput({
     overlay,
     text,
     curve,
+    fill,
     reflow,
     updateDrawingCursor: drawingCursor.update,
   }

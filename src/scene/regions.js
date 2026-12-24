@@ -4,7 +4,8 @@ import { evaluate } from './object.js'
 import { editableContours } from './object.js'
 import { layerEditable } from './hierarchy.js'
 import { hit } from './hit-test.js'
-import { id, matrix, values } from './model.js'
+import { id, matrix, values, local } from './model.js'
+import { pickerHex } from './gradient.js'
 import { connectedGlyphContours } from '../geometry/glyph.js'
 import { traceFill } from '../geometry/fill.js'
 
@@ -29,43 +30,45 @@ function surface(sources, p) {
 
 function boundaryMask(doc, sources, subject, ctx) {
   const { width, height } = doc
+  // A fade and its texture do not change the geometry of a painted region.
+  const opaque = (p) => ({ ...p, color: '#000', gradient: undefined, pattern: undefined })
   let labels
   if (subject) {
     const { view, paint, n } = subject
     const above = view.paints.slice(n + 1)
     // The label represents coverage, independently of the current color's alpha.
-    drawView(ctx, { ...view, opacity: 1, texture: 0 }, [
-      { ...paint, gradient: undefined, color: '#000' },
-    ])
+    drawView(ctx, { ...view, opacity: 1, texture: 0 }, [opaque(paint)])
     // An outline belongs to the stroke channel. Keep it out of the fill
     // label even when its center line runs through the owner's interior.
     if (!paint.stroke) {
       ctx.globalCompositeOperation = 'destination-out'
-      drawView(
-        ctx,
-        view,
-        above.filter((p) => p.stroke).map((p) => ({ ...p, color: '#000' })),
-      )
+      drawView(ctx, view, above.filter((p) => p.stroke).map(opaque))
       ctx.globalCompositeOperation = 'source-over'
     }
     const pixels = ctx.getImageData(0, 0, width, height).data
     labels = new Uint8Array(width * height)
     for (let i = 0; i < labels.length; i++) labels[i] = pixels[i * 4 + 3] >= 128 ? 1 : 0
     ctx.clearRect(0, 0, width, height)
-    drawView(
-      ctx,
-      view,
-      above.filter((p) => !!p.stroke === !!paint.stroke),
-    )
+    drawView(ctx, view, above.filter((p) => !!p.stroke === !!paint.stroke).map(opaque))
   }
   for (const layer of sources.slice(subject ? sources.indexOf(subject.l) : 0)) {
     const start = layer === subject?.l ? layer.items.indexOf(subject.i) + 1 : 0
     for (let k = start; k < layer.items.length; k++) {
       const view = evaluate(layer.items[k])
-      drawView(ctx, view.texture || view.opacity < 1 ? { ...view, opacity: 1, texture: 0 } : view)
+      drawView(
+        ctx,
+        view.texture || view.opacity < 1 ? { ...view, opacity: 1, texture: 0 } : view,
+        view.paints.map(opaque),
+      )
     }
   }
-  return { width, height, labels, data: ctx.getImageData(0, 0, width, height).data }
+  return {
+    width,
+    height,
+    labels,
+    dividers: doc.dividers,
+    data: ctx.getImageData(0, 0, width, height).data,
+  }
 }
 
 function localPath(item, d) {
@@ -73,6 +76,27 @@ function localPath(item, d) {
   const outline = new paper.CompoundPath({ pathData: d, insert: false })
   outline.transform(new paper.Matrix(...values(matrix(item).inverse())))
   return outline.pathData
+}
+
+export function setFaceStyle({ i, index }, color, style, a, b) {
+  const target = index == null ? i : { ...i.patches[index] }
+  target.fill = color
+  delete target.gradient
+  delete target.pattern
+  delete target.strength
+  if (style?.pattern && style.pattern !== 'none' && style.strength > 0) {
+    target.pattern = style.pattern
+    target.strength = style.strength
+  }
+  if (style && style.type !== 'solid') {
+    const { type, end, startAlpha, endAlpha } = style
+    const { x: x1, y: y1 } = local(i, a)
+    const { x: x2, y: y2 } = local(i, b)
+    const angle = ((Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI + 360) % 360
+    target.fill = pickerHex(color)
+    target.gradient = { type, end, startAlpha, endAlpha, x1, y1, x2, y2, angle }
+  }
+  if (index != null) i.patches = i.patches.with(index, target)
 }
 
 function paintSurface(subject, region, color) {
@@ -85,10 +109,10 @@ function paintSurface(subject, region, color) {
   if (!region.wholeLabel) {
     const d = localPath(i, region.d)
     const patches = i.patches ?? []
-    if (patches.at(-1)?.d === d && !!patches.at(-1).stroke === !!stroke)
-      i.patches = patches.with(-1, { ...patches.at(-1), fill: color })
-    else i.patches = [...patches, { d, fill: color, ...(stroke ? { stroke: true } : {}) }]
-  } else if (index != null) i.patches = i.patches.with(index, { ...i.patches[index], fill: color })
+    if (patches.at(-1)?.d !== d || !!patches.at(-1).stroke !== !!stroke)
+      i.patches = [...patches, { d, fill: color, ...(stroke ? { stroke: true } : {}) }]
+    return { i, index: i.patches.length - 1 }
+  } else if (index != null) return { i, index }
   else if (stroke) i.stroke = color
   else if (part) {
     const fills = i.contourFills?.slice() ?? Array(count).fill(i.fill)
@@ -97,13 +121,10 @@ function paintSurface(subject, region, color) {
       delete i.contourFills
       i.fill = color
     } else i.contourFills = fills
-  } else {
-    i.fill = color
-    delete i.gradient
-  }
+  } else return { i }
 }
 
-export function fillAt(doc, sources, destination, mode, pin, points, color, gap) {
+export function fillAt(doc, sources, destination, mode, pin, points, color, gap, style, onPaint) {
   const ctx = bitmap(1, doc).getContext('2d', { willReadFrequently: true })
   let applied = false,
     locked = false
@@ -122,22 +143,36 @@ export function fillAt(doc, sources, destination, mode, pin, points, color, gap)
     }
     const boundaries = boundaryMask(doc, sources, subject, ctx)
     if (subject && !boundaries.labels[Math.floor(p.y) * doc.width + Math.floor(p.x)]) continue
-    const reusable = direct && (subject.part || subject.paint.index != null || !subject.i.contourFills)
+    const styled = style && (style.type !== 'solid' || style.pattern !== 'none')
+    const reusable =
+      direct &&
+      (subject.paint.index != null ||
+        (styled
+          ? !subject.part && !subject.paint.stroke && !subject.i.contourFills
+          : subject.part || !subject.i.contourFills))
     const region = traceFill(boundaries, p.x, p.y, gap, !!reusable)
     if (!region) continue
-    if (direct) paintSurface(subject, region, color)
+    let face
+    if (direct) face = paintSurface(subject, region, color)
     else {
       const previous = hit(doc, p, destination.id, false, 0)?.i
       if (
         previous?.rule === 'evenodd' &&
-        !previous.gradient &&
         !previous.stroke &&
         !previous.m &&
         !previous.cuts &&
         previous.d === region.d
       )
-        previous.fill = color
-      else destination.items.push({ id: id(), d: region.d, fill: color, rule: 'evenodd' })
+        face = { i: previous }
+      else {
+        const i = { id: id(), d: region.d, fill: color, rule: 'evenodd' }
+        destination.items.push(i)
+        face = { i }
+      }
+    }
+    if (face) {
+      setFaceStyle(face, color, style, p, p.end)
+      onPaint?.(face)
     }
     applied = true
   }

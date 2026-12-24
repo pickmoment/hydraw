@@ -1,6 +1,6 @@
 import { evaluate } from './object.js'
 import { rasterImage } from './raster.js'
-import { pencilTile } from './pencil.js'
+import { pencilTile, fillTiles } from './pencil.js'
 export { colored } from './object.js'
 
 export function pixelSize(s, doc) {
@@ -57,13 +57,80 @@ function pencil(ctx, color, grain) {
   return textures.get(key)
 }
 
-function gradientFill(ctx, { color, gradient: { type, line, end } }) {
+function gradientFill(ctx, { color, gradient: { type, line, end, startAlpha = 1, endAlpha = 1 } }) {
   const [x, y, r] = line
   const fill =
     type === 'radial' ? ctx.createRadialGradient(x, y, 0, x, y, r) : ctx.createLinearGradient(...line)
-  fill.addColorStop(0, color)
-  fill.addColorStop(1, end)
+  const alpha = (v) =>
+    Math.round(255 * v)
+      .toString(16)
+      .padStart(2, '0')
+  fill.addColorStop(0, color + alpha(startAlpha))
+  fill.addColorStop(1, end + alpha(endAlpha))
   return fill
+}
+
+function fillPattern(ctx, name) {
+  if (!textures.has(name)) {
+    const tile = bitmap(1, { width: 32, height: 32 })
+    const t = tile.getContext('2d')
+    for (const { d, color, alpha } of fillTiles[name]) {
+      t.fillStyle = color
+      t.globalAlpha = alpha
+      t.fill(path(d))
+    }
+    textures.set(name, ctx.createPattern(tile, 'repeat'))
+  }
+  return textures.get(name)
+}
+
+function drawPaint(ctx, view, p) {
+  const mark = (style) => {
+    if (p.stroke) {
+      ctx.strokeStyle = style
+      ctx.lineWidth = p.width
+      ctx.stroke(path(p.d))
+    } else {
+      ctx.fillStyle = style
+      ctx.fill(path(p.d), p.rule)
+    }
+  }
+  mark(
+    p.gradient
+      ? gradientFill(ctx, p)
+      : view.texture && !p.stroke
+        ? pencil(ctx, p.color, view.texture)
+        : p.color,
+  )
+  if (p.pattern) {
+    ctx.save()
+    ctx.globalAlpha *= p.strength
+    mark(fillPattern(ctx, p.pattern))
+    ctx.restore()
+  }
+}
+
+// Composite the texture within a translucent gradient before layering it
+// over artwork. Otherwise dots would remain visible at the transparent end.
+function texturedGradient(ctx, view, p) {
+  const tile = bitmap(1, ctx.canvas)
+  const g = tile.getContext('2d')
+  g.setTransform(ctx.getTransform())
+  g.lineJoin = g.lineCap = 'round'
+  drawPaint(g, view, { ...p, pattern: null })
+  g.globalCompositeOperation = 'source-atop'
+  g.globalAlpha = p.strength
+  g.fillStyle = fillPattern(g, p.pattern)
+  const inverse = g.getTransform().inverse()
+  const area = new Path2D()
+  area.rect(0, 0, tile.width, tile.height)
+  const local = new Path2D()
+  local.addPath(area, inverse)
+  g.fill(local)
+  ctx.save()
+  ctx.resetTransform()
+  ctx.drawImage(tile, 0, 0)
+  ctx.restore()
 }
 
 // A region and the main canvas use the same clipping, stroke caps and joins.
@@ -86,18 +153,9 @@ export function drawView(ctx, view, paints = view.paints) {
       ctx.save()
       ctx.clip(path(p.clip.d), p.clip.rule)
     }
-    if (p.stroke) {
-      ctx.strokeStyle = p.color
-      ctx.lineWidth = p.width
-      ctx.stroke(path(p.d))
-    } else {
-      ctx.fillStyle = p.gradient
-        ? gradientFill(ctx, p)
-        : view.texture
-          ? pencil(ctx, p.color, view.texture)
-          : p.color
-      ctx.fill(path(p.d), p.rule)
-    }
+    if (p.pattern && (p.gradient?.startAlpha < 1 || p.gradient?.endAlpha < 1))
+      texturedGradient(ctx, view, p)
+    else drawPaint(ctx, view, p)
     if (p.clip) ctx.restore()
   }
   ctx.restore()

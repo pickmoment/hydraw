@@ -1,4 +1,5 @@
 import { trace, outline } from './contours.js'
+import { dividerEdges } from './dividers.js'
 
 // Two sliding windows give O(width * height) dilation, independent of gap size.
 function dilate(src, w, h, before, after) {
@@ -22,7 +23,7 @@ function dilate(src, w, h, before, after) {
   return out
 }
 
-function flood(walls, w, h, seed, queue) {
+function flood(walls, w, h, seed, queue, edges) {
   if (walls[seed]) return null
   const region = new Uint8Array(w * h)
   let head = 0,
@@ -36,10 +37,11 @@ function flood(walls, w, h, seed, queue) {
   while (head < tail) {
     const i = queue[head++]
     if (i < w || i >= (h - 1) * w || i % w === 0 || i % w === w - 1) return null
-    visit(i - 1)
-    visit(i + 1)
-    visit(i - w)
-    visit(i + w)
+    const cuts = edges?.[i] ?? 0
+    if (!(cuts & 1)) visit(i - 1)
+    if (!(cuts & 2)) visit(i + 1)
+    if (!(cuts & 4)) visit(i - w)
+    if (!(cuts & 8)) visit(i + w)
   }
   return region
 }
@@ -50,7 +52,7 @@ export function fillRegion(maskCanvas, x, y, gap = 0) {
   return traceFill({ width, height, data: lines.data }, x, y, gap)?.d ?? null
 }
 
-export function traceFill({ width, height, data, labels }, x, y, gap = 0, reuseWhole = false) {
+export function traceFill({ width, height, data, labels, dividers }, x, y, gap = 0, reuseWhole = false) {
   if (!(x >= 0 && y >= 0 && x < width && y < height)) return null
   const index = Math.floor(y) * width + Math.floor(x)
   if (data[index * 4 + 3] > 80) return null
@@ -61,6 +63,7 @@ export function traceFill({ width, height, data, labels }, x, y, gap = 0, reuseW
   const w = width + pad * 2,
     h = height + pad * 2
   const seed = (Math.floor(y) + pad) * w + Math.floor(x) + pad
+  const edges = dividerEdges(dividers, w, h, pad)
   const walls = new Uint8Array(w * h),
     queue = new Uint32Array(w * h)
   if (pad) walls.fill(1)
@@ -82,11 +85,18 @@ export function traceFill({ width, height, data, labels }, x, y, gap = 0, reuseW
   if (size > 0 && !undivided) {
     const a = size >> 1,
       b = size - a
-    region = flood(dilate(walls, w, h, a, b), w, h, seed, queue)
-    if (region) region = dilate(region, w, h, b, a)
+    region = flood(dilate(walls, w, h, a, b), w, h, seed, queue, edges)
+    if (region) {
+      region = dilate(region, w, h, b, a)
+      if (edges) {
+        // Undo gap expansion only on the seed's side of each divider.
+        for (let i = 0; i < region.length; i++) region[i] = walls[i] || !region[i]
+        region = flood(region, w, h, seed, queue, edges)
+      }
+    }
   }
   // A wide gap may cover the entire seed in details such as a drawn eye.
-  if (!region) region = flood(walls, w, h, seed, queue)
+  if (!region) region = flood(walls, w, h, seed, queue, edges)
   if (!region) return null
   // A single object can contain several disconnected islands. Only
   // recolor the original if every pixel of that object belongs to this region.
