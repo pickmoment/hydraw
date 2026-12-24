@@ -1,4 +1,5 @@
 import { History } from './history.js'
+import { boards, media } from '../effects/materials.js'
 import { frameRecord, itemRecord } from './records.js'
 import { cutItem, eraserOutline } from '../scene/erase.js'
 import { validText } from '../text/model.js'
@@ -60,10 +61,38 @@ function validPen(i) {
 }
 
 function validAppearance(i) {
+  return (
+    validCoat(i) &&
+    optional(i.underpaint, (coats) => list(coats, (c) => record(c) && paints(c.fill) && validCoat(c)))
+  )
+}
+
+function validCoat(i) {
   const g = i.gradient
   return (
-    optional(i.pattern, (v) => ['paper', 'dots', 'hatch'].includes(v)) &&
-    optional(i.strength, fraction) &&
+    optional(i.coatOpacity, (v) => fraction(v) && v > 0) &&
+    optional(i.fade, (v) => Number.isFinite(v) && v >= 0) &&
+    optional(i.edgeAlpha, fraction) &&
+    optional(i.offset, (v) => Number.isFinite(v) && Math.abs(v) <= 32) &&
+    optional(i.touches, (touches) =>
+      list(
+        touches,
+        (t) =>
+          record(t) &&
+          list(t.points, coords) &&
+          t.points.length >= 2 &&
+          fraction(t.strength) &&
+          optional(t.clip, key) &&
+          Number.isFinite(t.width) &&
+          t.width > 0,
+      ),
+    ) &&
+    (i.medium === undefined
+      ? i.strength === undefined
+      : string(i.medium) &&
+        Object.hasOwn(media, i.medium) &&
+        i.medium !== 'plain' &&
+        fraction(i.strength)) &&
     optional(
       g,
       (g) =>
@@ -113,6 +142,15 @@ function validItem(i) {
     (i.m == null || (list(i.m, Number.isFinite) && i.m.length === 6)) &&
     optional(i.groups, (groups) => list(groups, layerId)) &&
     optional(i.cuts, (cuts) => !i.erase && list(cuts, string)) &&
+    optional(
+      i.cutEdges,
+      (edges) =>
+        list(
+          edges,
+          (edge) =>
+            record(edge) && fraction(edge.remaining) && Number.isFinite(edge.fade) && edge.fade >= 0,
+        ) && edges.length === i.cuts?.length,
+    ) &&
     optional(
       i.points,
       (points) =>
@@ -216,10 +254,21 @@ export function validateFrame(f, items) {
       list(paths, (d) => string(d) && /^M[lhvcsqtazLHVCSQTAZ0-9eE +.,\s-]+$/.test(d)),
     ) ||
     !string(f.name) ||
-    !record(f.style) ||
-    !optional(f.style.preset, string) ||
-    !optional(f.style.cel, bool) ||
-    !finiteFields(f.style, ['grain', 'depth', 'angle', 'shade', 'softness', 'offset', 'highlight']) ||
+    !optional(
+      f.board,
+      (b) =>
+        record(b) &&
+        string(b.kind) &&
+        Object.hasOwn(boards, b.kind) &&
+        fraction(b.strength) &&
+        fraction(b.shadow) &&
+        Number.isFinite(b.scale) &&
+        b.scale >= 0.5 &&
+        b.scale <= 3 &&
+        Number.isFinite(b.angle) &&
+        b.angle >= 0 &&
+        b.angle <= 360,
+    ) ||
     !paints(f.bg) ||
     !list(f.palette, paints)
   )

@@ -79,7 +79,7 @@ test('narrow desktop settings keep controls inside the available width', async (
       .soft(await panel.evaluate((el) => el.scrollWidth - el.clientWidth), tool)
       .toBeLessThanOrEqual(1)
   }
-  for (const key of ['layers', 'style', 'sym', 'color']) {
+  for (const key of ['layers', 'board', 'sym', 'color']) {
     await page
       .locator('[data-action="panel:' + key + '"]')
       .last()
@@ -229,7 +229,7 @@ test('pressing the active tool opens details without changing the drawing area',
     const expanded = await panel.boundingBox()
     if (width >= 900) expect(expanded).toEqual(popup)
     else expect(expanded.height).toBeGreaterThan(popup.height)
-    expect(expanded.y + expanded.height).toBeLessThan(height)
+    expect(expanded.y + expanded.height).toBeLessThanOrEqual(height)
     await page.screenshot({ path: info.outputPath(width + '-details.png') })
     expect(await art.boundingBox()).toEqual(before)
     await settings.press('Enter')
@@ -239,7 +239,7 @@ test('pressing the active tool opens details without changing the drawing area',
   }
 })
 
-test('expanded settings scroll within the dock above the palette', async ({ page }) => {
+test('expanded settings scroll below the fixed palette and inspector tabs', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 600 })
   await page.goto('/')
   await page.locator('[data-action="tool:pen"]').click()
@@ -252,10 +252,14 @@ test('expanded settings scroll within the dock above the palette', async ({ page
   const initial = await panel.evaluate((el) => el.scrollHeight)
   await summary.click()
   expect(await panel.boundingBox()).toEqual(compact)
-  expect(compact.y + compact.height).toBeLessThanOrEqual(controls.y)
+  const tabs = await page.locator('#inspector-tabs').boundingBox()
+  expect(controls.y + controls.height).toBeLessThanOrEqual(tabs.y)
+  expect(tabs.y + tabs.height).toBeLessThanOrEqual(compact.y)
   expect(await panel.evaluate((el) => el.scrollHeight)).toBeGreaterThan(initial)
   await panel.getByRole('slider', { name: '거칠기' }).scrollIntoViewIfNeeded()
   await expect(panel.getByRole('slider', { name: '거칠기' })).toBeInViewport()
+  expect(await page.locator('#workspace-controls').boundingBox()).toEqual(controls)
+  expect(await page.locator('#inspector-tabs').boundingBox()).toEqual(tabs)
 
   await summary.click()
   await expect.poll(() => panel.boundingBox()).toEqual(compact)

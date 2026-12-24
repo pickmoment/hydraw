@@ -1,7 +1,7 @@
 import { hit, refresh, id, values, resolveFillReference, fillAt } from '../scene/index.js'
 import { sound } from '../audio/sound.js'
 import { layerEditable, sceneHierarchy } from '../scene/hierarchy.js'
-import { clamp, dist } from './coordinates.js'
+import { clamp, dist, snapLine } from './coordinates.js'
 import { primitivePath } from '../geometry/primitive.js'
 
 export function createDrawing({ state: s, stage, activeLayer, commit, notify, coords }) {
@@ -50,7 +50,7 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
       s.gap,
       s.fillStyle,
       (face) => {
-        if (end && !s.fillFace) s.fillFace = face
+        s.fillFace ??= face
       },
     )
     if (result) {
@@ -154,7 +154,7 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
         const i = {
           id: id(),
           points: [sample(e, p, base.time)],
-          ...(erase ? { size: s.eraser, smoothing: 0.55, tip: 'round' } : s.pen),
+          ...(erase ? { size: s.eraser, smoothing: 0.55, tip: 'round', edge: s.eraserEdge } : s.pen),
           fill: erase ? '#000000' : s.color,
         }
         if (k) i.m = values(m)
@@ -192,14 +192,7 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
           }
         }
         if (drag.items[0].penMode === 'line') {
-          if (e.shiftKey) {
-            const angle =
-              (Math.round((Math.atan2(q.y - pts[0].y, q.x - pts[0].x) * 12) / Math.PI) * Math.PI) / 12
-            const r = dist(q, pts[0])
-            q.x = pts[0].x + r * Math.cos(angle)
-            q.y = pts[0].y + r * Math.sin(angle)
-          }
-          pts[1] = sample(pe, q, drag.time)
+          pts[1] = sample(pe, e.shiftKey ? snapLine(pts[0], q) : q, drag.time)
         } else if (dist(q, pts.at(-1)) > 0.65) pts.push(sample(pe, q, drag.time))
       }
       const head = drag.items[0]

@@ -1,6 +1,7 @@
 import { icon } from '../icons.js'
 import { refresh, bounds, values, matrix, id } from '../../scene/index.js'
-import { fillSettings } from './fill.js'
+import { touchSettings } from './touch.js'
+import { edgeSettings, fillSettings } from './fill.js'
 import { textSettings, textTransform } from './text.js'
 import {
   canBake,
@@ -9,11 +10,13 @@ import {
   previewNodeReduction,
   reduceSelectedNodes,
 } from '../../scene/path-operations.js'
-import { sourceKind, isPen } from '../../scene/source.js'
+import { sourceKind, isPen, removeCut, setCutEdge } from '../../scene/source.js'
 import { geometry } from '../../scene/geometry.js'
+import { edgeScale, hardEdge } from '../../effects/edges.js'
+import { colored } from '../../scene/object.js'
 import { penSettings } from './pen.js'
 import { primitiveSettings } from './primitives.js'
-import { selectionCount, selectedItems } from '../../scene/selection.js'
+import { orderDirections, selectionCount, selectedItems } from '../../scene/selection.js'
 import { canGradient } from './color.js'
 import { nodeEdit, deletionLimit, hasHandles, scaleNodes, setNodeType } from '../../scene/node-edit.js'
 
@@ -103,11 +106,14 @@ export function toolPanel(context, controls) {
       )
     case 'fill':
       return fillSettings(context, controls)
+    case 'touch':
+      return touchSettings(context, controls)
     case 'text':
       return textSettings(context, controls)
     default:
       const item = context.selected()
       const { state: s, input } = context
+      if (s.selectedDivider) return dividerOptions(item, context, controls)
       if (s.mode === 'cuts' && item?.cuts?.length)
         return cutOptions(item, context, controls) + reduceOptions(item, context, controls)
       const editCut =
@@ -124,7 +130,7 @@ export function toolPanel(context, controls) {
             )
           : ''
       const commands = s.mode === 'move' ? selectionCommands(context, controls) : ''
-      if (item?.text) return editCut + textTransform(context, controls) + commands
+      if (item?.text) return orderControls(s) + editCut + textTransform(context, controls) + commands
       const settings = transformSettings(context, controls) + commands
       if ((item && s.mode === 'nodes') || s.ids.size > 1)
         return settings + reduceOptions(item, context, controls)
@@ -132,6 +138,21 @@ export function toolPanel(context, controls) {
         editCut + settings + (item && s.mode === 'move' ? shapeActions(item, context, controls) : '')
       )
   }
+}
+
+export function orderControls(s, items = selectedItems(s)) {
+  if (!items.length) return ''
+  const { forward, backward } = orderDirections(s.doc, items)
+  const button = (direction, symbol, label, shortcut, enabled) =>
+    `<button class="soft" data-action="order:${direction}" title="${label} (${shortcut})" ${enabled ? '' : 'disabled'}>${icon(symbol, 15)}${label}</button>`
+  return (
+    '<section class="order-controls" aria-label="겹침 순서"><div class="line"><h3>겹침 순서</h3><small>같은 레이어 안에서</small></div>' +
+    button('front', 'BringToFront', '맨 앞으로', 'Ctrl+Shift+]', forward) +
+    button('forward', 'ArrowUp', '한 단계 앞으로', 'Ctrl+]', forward) +
+    button('back', 'SendToBack', '맨 뒤로', 'Ctrl+Shift+[', backward) +
+    button('backward', 'ArrowDown', '한 단계 뒤로', 'Ctrl+[', backward) +
+    '</section>'
+  )
 }
 
 function selectionCommands({ state: s, open }, { row, cmd }) {
@@ -208,7 +229,54 @@ function reduceOptions(item, { state, commit, notify }, { cmd, range, note, rule
   )
 }
 
-function nodeOptions(i, context, { note, checkbox, reopen, cmd, row }) {
+function dividerOptions(item, context, controls) {
+  const { state: s, input } = context
+  const { segment, note, row } = controls
+  return (
+    `<h3>밑그림 선 ${item.index + 1}</h3>` +
+    segment({ move: '이동', nodes: '노드 편집' }, s.mode, (mode) => {
+      s.mode = mode
+      s.picking = false
+      input.overlay()
+    }) +
+    note(
+      s.mode === 'move'
+        ? '점선을 끌어 이동하고 모서리로 크기, 위쪽 점으로 회전을 조절하세요.'
+        : '점선을 끌면 선 전체가 이동해요. 노드를 끌어 모양을 바꿔도 이미 칠한 면은 유지됩니다.',
+    ) +
+    row(
+      '<button class="soft grow" data-action="duplicate">' +
+        icon('Copy', 16) +
+        '복제</button>' +
+        '<button class="soft danger grow" data-action="removeDivider">' +
+        icon('Trash2', 16) +
+        '밑그림 선 삭제</button>',
+    ) +
+    (s.mode === 'nodes'
+      ? nodeOptions(item, context, controls) + reduceOptions(item, context, controls)
+      : '')
+  )
+}
+
+function nodeEdgeOptions(item, { paint, commit }, controls) {
+  const scale = edgeScale(item)
+  const stroke = !colored(item.fill) && colored(item.stroke)
+  return edgeSettings(
+    controls,
+    (item.fade ?? 0) * scale,
+    item.edgeAlpha ?? 0,
+    (key, v) => {
+      if (v) item[key] = key === 'fade' ? v / scale : v
+      else delete item[key]
+      paint()
+    },
+    commit,
+    stroke ? Math.floor((item.width * scale) / 2) : undefined,
+  )
+}
+
+function nodeOptions(i, context, controls) {
+  const { note, checkbox, reopen, cmd, row, sel } = controls
   const { state: s, input, close, notify, commit } = context
   const edit = nodeEdit(s, i)
   const editingCut = edit.cutIndex !== undefined
@@ -245,7 +313,21 @@ function nodeOptions(i, context, { note, checkbox, reopen, cmd, row }) {
     commit()
     reopen()
   }
+  const resize = (action, label, symbol, key) =>
+    `<button class="soft grow" data-action="scaleNodes:${action}" title="${label} (${key})" ${adding ? 'disabled' : ''}>${icon(symbol, 15)}${label}</button>`
   return (
+    '<div class="line node-scale"><h3>전체 노드 크기</h3>' +
+    sel(
+      '노드 크기 조절 간격',
+      { '0.1%': '0.1%씩', '1%': '1%씩', '5%': '5%씩' },
+      s.nodeScaleStep + '%',
+      (v) => {
+        s.nodeScaleStep = parseFloat(v)
+      },
+    ) +
+    '</div>' +
+    row(resize('shrink', '좁히기', 'Minus', '[') + resize('grow', '넓히기', 'Plus', ']')) +
+    (editingCut || s.selectedDivider ? '' : nodeEdgeOptions(i, context, controls)) +
     '<div class="line"><h3>선택한 노드</h3><output>' +
     count +
     '개</output></div>' +
@@ -290,12 +372,54 @@ function nodeOptions(i, context, { note, checkbox, reopen, cmd, row }) {
   )
 }
 
+function eraserEdgeSettings({ range, $ }, edge, limit, update, end) {
+  const detail = () => {
+    const percent = Math.round(edge.remaining * 100)
+    if (percent === 100) return '원래 그림이 그대로 남아요.'
+    if (!edge.fade) return `경계 안쪽 전체에 원래 농도의 ${percent}%가 남아요.`
+    return `경계에서 안쪽 ${Math.round(edge.fade)}px까지 원래 농도의 100%에서 ${percent}%로 고르게 줄어들어요.`
+  }
+  const change = (values) => {
+    edge = { ...edge, ...values }
+    update(edge)
+    $('[data-erase-detail]').textContent = detail()
+  }
+  return (
+    '<h3>경계 선명도</h3>' +
+    range('경계 범위', edge.fade, (fade) => change({ fade }), 0, limit, 'px', end) +
+    range(
+      '최종 불투명도',
+      edge.remaining * 100,
+      (v) => change({ remaining: v / 100 }),
+      0,
+      100,
+      '%',
+      end,
+    ) +
+    `<p class="small" data-erase-detail>${detail()}</p>`
+  )
+}
+
 function cutOptions(item, context, controls) {
   const { state: s, input, paint, commit } = context
   const { cmd, sel, range, reopen, $ } = controls
   const edit = nodeEdit(s, item)
   const { x, y, w, h } = geometry({ d: edit.d }).inkBounds
   const { a, b, c, d } = matrix(item)
+  const scale = edgeScale(item)
+  const edge = item.cutEdges?.[s.cutIndex] ?? hardEdge
+  const fade = edge.fade * scale
+  const edgeOptions = eraserEdgeSettings(
+    controls,
+    { ...edge, fade },
+    Math.max(1, Math.ceil(fade), Math.round((Math.min(w, h) * scale) / 2)),
+    (next) => {
+      setCutEdge(item, s.cutIndex, { ...next, fade: next.fade / scale })
+      paint()
+      input.overlay()
+    },
+    commit,
+  )
 
   function size(label, axis, origin, extent) {
     if (extent <= 0) return ''
@@ -303,9 +427,9 @@ function cutOptions(item, context, controls) {
       label,
       Math.max(1, extent),
       (next) => {
-        if (!scaleNodes(edit, axis, origin, next / extent)) return
+        if (!scaleNodes(edit, next / extent, { [axis]: origin })) return
         extent = next
-        paint(true)
+        paint()
         input.overlay()
       },
       1,
@@ -331,6 +455,20 @@ function cutOptions(item, context, controls) {
     'soft',
   )
   const cuts = Object.fromEntries(item.cuts.map((_, index) => [index, `지우개 획 ${index + 1}`]))
+  const remove = cmd(
+    icon('Trash2', 16) + '지운 영역 삭제',
+    () => {
+      removeCut(item, s.cutIndex)
+      s.nodeEdit = null
+      s.picking = false
+      s.cutIndex = Math.min(s.cutIndex, (item.cuts?.length ?? 1) - 1)
+      if (!item.cuts) s.mode = 'move'
+      commit()
+      reopen()
+      context.notify('선택한 지우개 획을 삭제했어요.')
+    },
+    'soft danger',
+  )
   return (
     done +
     sel('지우개 획 선택', cuts, String(s.cutIndex), (v) => {
@@ -339,6 +477,8 @@ function cutOptions(item, context, controls) {
       input.overlay()
       reopen()
     }) +
+    remove +
+    edgeOptions +
     size('지운 영역 너비', 'x', x + w / 2, w * Math.hypot(a, b)) +
     size('지운 영역 높이', 'y', y + h / 2, h * Math.hypot(c, d)) +
     nodeOptions(item, context, controls)
@@ -369,7 +509,7 @@ function ballOptions(i, { state: s, paint, commit, input }, { sel, range, note, 
         if (key === 'r') b.ry ??= b.r
         b[key] = v / 2
         refresh(i)
-        paint(true)
+        paint()
         input.overlay()
       },
       4,
@@ -432,23 +572,33 @@ function shapeActions(item, context, { cmd, row, note, reopen, rule }) {
 }
 
 function strokeSettings(context, controls) {
-  const { state: s, commit, dock } = context
-  const { range, segment, note } = controls
+  const { state: s, dock } = context
+  const { range, segment, note, $, setRange } = controls
   if (s.tool === 'pen') return penSettings(context, controls)
+  const limit = () => Math.max(1, Math.floor(s.eraser / 2))
+  const partial = s.eraseMode === 'stroke'
   return (
     range(
       '굵기',
       s.eraser,
       (v) => {
         s.eraser = v
+        const fade = Math.min(s.eraserEdge.fade, limit())
+        if (partial) {
+          const slider = $('input[aria-label="경계 범위"]')
+          slider.max = $('input[aria-label="경계 범위 값"]').max = limit()
+          setRange(slider, fade, fade !== s.eraserEdge.fade)
+        } else if (fade !== s.eraserEdge.fade) s.eraserEdge = { ...s.eraserEdge, fade }
         dock()
       },
       1,
       180,
       ' px',
-      commit,
     ) +
     segment({ stroke: '부분 지우기', object: '도형 지우기' }, s.eraseMode, (k) => (s.eraseMode = k)) +
+    (partial
+      ? eraserEdgeSettings(controls, s.eraserEdge, limit(), (edge) => (s.eraserEdge = edge))
+      : '') +
     note(
       '자동 모드에서는 처음 닿은 도형의 레이어를 지워요. 부분 지우기로 지운 자리는 도형을 옮겨도 그대로 유지돼요.',
     )
@@ -464,7 +614,7 @@ function blobSettings({ state: s, selected, paint, commit, input }, { range, seg
     if (last && (k === 'blend' || k === 'roundness')) {
       last[k] = v
       refresh(last)
-      paint(true)
+      paint()
     }
     input.overlay()
   }
@@ -489,6 +639,7 @@ function transformSettings(context, controls) {
   const i = selected()
   if (s.ids.size > 1)
     return (
+      orderControls(s) +
       alignmentOptions(s) +
       note(
         '선택한 ' +
@@ -523,7 +674,7 @@ function transformSettings(context, controls) {
         },
       )
   if (i) {
-    if (s.mode === 'nodes') return body + nodeOptions(i, context, controls)
+    if (s.mode === 'nodes') return body + nodeOptions(i, context, controls) + orderControls(s)
     if (s.mode === 'balls' && i.balls) body += ballOptions(i, context, controls)
     if (s.mode === 'balls' && i.balls?.length > 1 && !i.balls.some((b) => b.subtract)) {
       body += cmd(
@@ -542,6 +693,7 @@ function transformSettings(context, controls) {
       )
     }
     if (s.mode === 'balls') return body
+    body += orderControls(s)
     if (isPen(i)) body += penSettings(context, controls, i)
     if (i.stroke && i.stroke !== 'none')
       body += range(
@@ -549,7 +701,7 @@ function transformSettings(context, controls) {
         i.width,
         (v) => {
           i.width = v
-          paint(true)
+          paint()
         },
         0,
         60,

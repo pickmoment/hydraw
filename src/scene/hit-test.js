@@ -13,7 +13,13 @@ function pick(i, q, margin, textBox) {
   const view = evaluate(i)
   const { x, y } = q
   const inside = (shape) => scratch.isPointInPath(path(shape.d), x, y, shape.rule)
-  if (view.geometry.cuts.some((d) => scratch.isPointInPath(path(d), x, y, 'evenodd'))) return
+  if (view.geometry.hardCuts.some((d) => scratch.isPointInPath(path(d), x, y, 'evenodd'))) return
+  // The fringe and any partially erased center are still selectable.
+  for (const cut of view.geometry.softCuts) {
+    if (cut.remaining || !inside(cut)) continue
+    scratch.lineWidth = 2 * cut.fade
+    if (!scratch.isPointInStroke(path(cut.d), x, y)) return
+  }
   for (let n = view.paints.length - 1; n >= 0; n--) {
     const paint = view.paints[n]
     if (paint.clip && !inside(paint.clip)) continue

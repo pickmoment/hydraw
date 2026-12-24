@@ -15,6 +15,7 @@ const symbols = {
   pen: 'PenTool',
   blob: 'Blend',
   fill: 'PaintBucket',
+  touch: 'Brush',
   text: 'Type',
   eraser: 'Eraser',
 }

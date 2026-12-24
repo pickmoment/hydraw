@@ -2,6 +2,7 @@ import { render } from '../scene/index.js'
 import { drawView } from '../scene/canvas.js'
 
 import { evaluate } from '../scene/object.js'
+import { drawBoard } from '../effects/paint.js'
 
 function evenPixels(px) {
   return Math.max(2, Math.round(px / 2) * 2)
@@ -37,10 +38,7 @@ export function painter(canvas, final, longestEdge) {
     }
     if (doc.layers.some((layer) => layer.clip)) {
       clippedCanvas ??= document.createElement('canvas')
-      render(doc, clippedCanvas, {
-        s: scale,
-        fast: true,
-      })
+      render(doc, clippedCanvas, { s: scale })
       ctx.drawImage(clippedCanvas, left, top)
       return
     }
@@ -67,10 +65,13 @@ export function painter(canvas, final, longestEdge) {
         surfaces.set(layer.id, current)
       }
       const views = layer.items.map(evaluate)
-      const append = current.items.every((view, index) => view === views[index])
+      const append =
+        current.board === doc.board && current.items.every((view, index) => view === views[index])
       const start = append ? current.items.length : 0
       if (!append) current.ctx.clearRect(0, 0, sourceWidth, sourceHeight)
-      for (let i = start; i < views.length; i++) drawView(current.ctx, views[i])
+      for (let i = start; i < views.length; i++)
+        drawView(current.ctx, views[i], views[i].paints, doc.board)
+      current.board = doc.board
       current.items = views
       ctx.save()
       ctx.globalAlpha = layer.opacity
@@ -78,6 +79,12 @@ export function painter(canvas, final, longestEdge) {
       ctx.drawImage(current.backing, left, top)
       ctx.restore()
     }
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(left, top, frameWidth, frameHeight)
+    ctx.clip()
+    drawBoard(ctx, doc.board, scale, left, top)
+    ctx.restore()
     for (const id of surfaces.keys()) {
       if (!active.has(id)) surfaces.delete(id)
     }

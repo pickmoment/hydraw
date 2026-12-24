@@ -9,6 +9,7 @@ export function filePanel({ state, preference }, { action, rule, segment, checkb
     action('gallery', 'FilePlus2', '새 그림 · 밑그림') +
     action('rename', 'FilePenLine', '이름 변경') +
     action('resize', 'Scaling', `그림 크기 · ${doc.width} × ${doc.height} px`) +
+    action('panel:board', 'PanelsTopLeft', '그림판 · 재질과 바탕색') +
     action('load', 'FolderOpen', '불러오기 · Hydraw, SVG') +
     action('load:image', 'Images', '사진 밑그림 추가') +
     action('save', 'Save', '프로젝트 저장') +
@@ -52,7 +53,7 @@ export function exportPanel({ state: { doc } }, { action, rule, note }) {
     action('save', 'Save', '프로젝트 · Hydraw') +
     action('movie', 'Film', '타임랩스 · WebM') +
     '</div>' +
-    note('SVG에는 질감과 명암이 제외됩니다. 모든 편집 기록은 프로젝트 파일에 보관하세요.')
+    note('SVG는 그림판과 화풍의 결을 이미지 패턴으로 포함합니다. 편집 기록은 Hydraw 파일에 보관하세요.')
   )
 }
 

@@ -3,11 +3,16 @@ import { clamp, dist } from './coordinates.js'
 import { applyNodes, shiftNodes } from '../scene/node-edit.js'
 import { ballAxes } from './balls.js'
 import { guideTargets } from './smart-guides.js'
+import { transformDivider } from '../scene/model.js'
 
 export function transform(s, drag, p, e) {
   const { t, i, handle: h } = drag
   function apply(transform) {
-    for (const [item, original] of drag.originals) item.m = values(transform.multiply(original))
+    if (drag.dividerPath) {
+      if (t === 'move' && !drag.moved && dist(drag.p, p) * s.view.s < 2) return
+      drag.moved = true
+      i.d = transformDivider(drag.dividerPath, transform)
+    } else for (const [item, original] of drag.originals) item.m = values(transform.multiply(original))
     if (s.smartGuides !== false && (t === 'move' || t === 'scale')) {
       drag.targets ??= guideTargets(s.doc, drag.originals)
       s.transformGuide = {

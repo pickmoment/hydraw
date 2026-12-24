@@ -47,7 +47,6 @@ const drawing = (docId, items) => ({
   name: docId,
   bg: '#ffffff',
   palette: [],
-  style: {},
   layers: [{ id: 'ink', name: 'ink', role: 'ink', visible: true, opacity: 1, items }],
 })
 

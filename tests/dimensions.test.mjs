@@ -19,7 +19,6 @@ test('all legacy frames reopen with default dimensions and invalid redo sizes ar
     name: 'old',
     bg: 'none',
     palette: [],
-    style: {},
     layers: [{ id: 'ink', name: 'Ink', items: [] }],
   }
   const history = new History(drawing)

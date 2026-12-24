@@ -16,17 +16,6 @@ export const layer = (name, role = 'custom', items = []) => ({
   locked: false,
   blend: 'normal',
 })
-export const baseStyle = {
-  preset: 'paper',
-  grain: 0.24,
-  depth: 0.32,
-  angle: 135,
-  shade: 0,
-  softness: 0.45,
-  offset: 0.44,
-  highlight: 0,
-  cel: false,
-}
 export function project(t, size = defaultSize) {
   const layers = [
     layer('밑그림', 'base'),
@@ -50,7 +39,6 @@ export function project(t, size = defaultSize) {
       ink,
     ],
     bg: t?.palette[0] || '#ffffff',
-    style: { ...baseStyle },
   }
   return resizeProject(doc, size)
 }

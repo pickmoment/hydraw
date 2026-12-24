@@ -14,6 +14,7 @@ import { positionToolPanel, showPanels } from './ui/panels/index.js'
 import { createStudio } from './ui/panels/studio.js'
 import { createToolbar } from './ui/toolbar.js'
 import { createDialogs } from './ui/dialogs.js'
+import { managePalettes } from './ui/panels/palettes.js'
 import { $, btn, notify } from './ui/dom.js'
 import { initFonts } from './text/fonts.js'
 import { selectedItems } from './scene/selection.js'
@@ -112,7 +113,9 @@ const studio = createStudio(context, panels)
 $('#inspector').addEventListener('input', summary)
 $('#inspector').addEventListener('focusout', summary)
 const action = createActions({
+  palettes: () => managePalettes({ state, modal, dialog, commit, update }),
   focusMode: studio.focusMode,
+  toggleSketch: studio.toggleSketch,
   state,
   session,
   modal,
@@ -141,15 +144,11 @@ const action = createActions({
 })
 
 function commit() {
-  if (drawings.add(state.doc)) {
-    session.persist()
-    studio.invalidate()
-  }
+  if (drawings.add(state.doc)) session.persist()
   paint()
   input.overlay()
 }
 function update() {
-  studio.invalidate()
   top()
   rails()
   paint()
@@ -189,6 +188,10 @@ function resetTool() {
 }
 function tool(t, explicit = false) {
   if (state.curve && t !== state.tool) input.curve.finish()
+  if (t !== 'pen') {
+    input.sketch.clear()
+    state.eraseDivider = false
+  }
   if (t !== 'fill') input.fill.clear()
   if (state.hand) explicit = false
   state.hand = false
@@ -208,13 +211,12 @@ function tool(t, explicit = false) {
   input.overlay()
 }
 function color(c) {
+  rememberColor(state.color)
   rememberColor(c)
   state.color = c
-  if (
-    state.tool === 'fill' &&
-    (state.fillStyle.type !== 'solid' || state.fillStyle.pattern !== 'none')
-  ) {
-    input.fill.updateStyle(true)
+  if (state.tool === 'fill') {
+    if (state.fillStyle.type === 'solid') state.fillFace = null
+    else input.fill.updateStyle(true)
     if (state.panel !== 'color') panels()
   }
   if (state.curve) input.overlay()
@@ -233,6 +235,7 @@ function step(dir) {
   const refit = !sameSize(doc, state.doc)
   state.doc = doc
   input.fill.clear()
+  input.sketch.clear()
   state.selected = null
   state.mode = 'move'
   if (!doc.layers.some((l) => l.id === state.pin)) state.pin = null
@@ -244,6 +247,7 @@ function step(dir) {
 function displayDoc(doc, nextTool = defaultTool) {
   state.curve = null
   input.fill.clear()
+  input.sketch.clear()
   state.doc = doc
   state.pin = null
   state.color = ink

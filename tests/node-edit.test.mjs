@@ -4,6 +4,70 @@ import { nodeEdit, deleteNodes, deletionLimit, insertNode, setNodeType } from '.
 import { editablePath, nearestSegment } from '../src/geometry/curves.js'
 import paper from 'paper'
 import { editSelection } from '../src/scene/selection.js'
+import { penDefaults } from '../src/geometry/pen-style.js'
+import { refresh } from '../src/scene/source.js'
+
+function nodeState(item, mode = 'nodes') {
+  return {
+    doc: { layers: [{ id: 'l', visible: true, opacity: 1, items: [item] }] },
+    ids: new Set([item.id]),
+    mode,
+    nodeScaleStep: 5,
+    cutIndex: 1,
+  }
+}
+
+test('whole-node steps use the true curve bounds and preserve hole order, selection and handles', () => {
+  const item = {
+    id: 'a',
+    d: 'M0 0C0 -80 100 -80 100 0L100 60L0 60Z M10 10V20H20V10Z',
+    m: [2, 0.4, -1, 1, 30, 70],
+    contourFills: ['red', 'red'],
+    cuts: ['M5 5H7V7Z'],
+  }
+  const s = nodeState(item)
+  const original = structuredClone(item)
+  const edit = nodeEdit(s, item)
+  const before = structuredClone(edit.contours)
+  const chosen = edit.contours[1].nodes[0]
+  edit.selected.add(chosen)
+  assert.ok(editSelection(s, 'scaleNodes', 'grow'))
+  assert.ok(edit.selected.has(chosen))
+  assert.deepEqual({ ...item, d: original.d }, original)
+  assert.equal(chosen.x, 8)
+  assert.equal(chosen.y, 10.5)
+  assert.equal(edit.contours[0].nodes[0].outY, -84)
+  assert.equal(edit.contours[0].nodes[0].x, -2.5)
+  assert.ok(editSelection(s, 'scaleNodes', 'shrink'))
+  for (const [i, c] of before.entries())
+    for (const [j, n] of c.nodes.entries())
+      for (const key of Object.keys(n))
+        assert.ok(Math.abs(edit.contours[i].nodes[j][key] - n[key]) < 1e-9)
+})
+
+test('whole-node steps handle open pen spines and affect only the active cut in cut mode', () => {
+  const item = {
+    ...penDefaults,
+    id: 'a',
+    spine: 'M0 20L200 20',
+    penMode: 'bezier',
+    cuts: ['M0 0H2V2Z', 'M10 10H50V50H10Z'],
+  }
+  refresh(item)
+  const size = item.size
+  const s = nodeState(item)
+  assert.ok(editSelection(s, 'scaleNodes', 'grow'))
+  assert.equal(item.spine, 'M-5 20L205 20')
+  assert.equal(item.size, size)
+  const before = structuredClone(item)
+  s.mode = 'cuts'
+  assert.ok(editSelection(s, 'scaleNodes', 'grow'))
+  assert.equal(item.cuts[1], 'M9 9L51 9L51 51L9 51Z')
+  assert.deepEqual({ ...item, cuts: before.cuts }, before)
+  const dot = { id: 'dot', d: 'M5 5' }
+  assert.equal(editSelection(nodeState(dot), 'scaleNodes', 'shrink'), false)
+  assert.equal(dot.d, 'M5 5')
+})
 
 test('node type conversion gives open endpoints one handle and preserves neighboring nodes', () => {
   const item = { d: 'M0 0L30 0L30 60 M100 100L160 100L160 160Z' }

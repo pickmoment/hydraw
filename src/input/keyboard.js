@@ -24,6 +24,12 @@ export function bindKeyboard({
       }
       return
     }
+    if (e.key === 'Escape' && (s.panel === 'color' || s.picking === 'color')) {
+      e.preventDefault()
+      action(s.picking === 'color' ? 'cancelPick' : 'panel:color')
+      document.querySelector('#art').focus({ preventScroll: true })
+      return
+    }
     if (e.target.matches('input,select,textarea')) return
     if (
       e.key === 'Tab' &&
@@ -44,6 +50,15 @@ export function bindKeyboard({
     }
     const k = /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key.toLowerCase()
     if (e.ctrlKey || e.metaKey) {
+      if (s.tool === 'transform' && s.ids.size && !e.altKey && !s.picking) {
+        const front = e.code === 'BracketRight' || k === ']'
+        if (front || e.code === 'BracketLeft' || k === '[') {
+          e.preventDefault()
+          const direction = front ? (e.shiftKey ? 'front' : 'forward') : e.shiftKey ? 'back' : 'backward'
+          action('order:' + direction)
+          return
+        }
+      }
       const act = {
         z: e.shiftKey ? 'redo' : 'undo',
         y: 'redo',
@@ -61,7 +76,12 @@ export function bindKeyboard({
       }
       return
     }
-    if (s.tool === 'transform' && s.ids.size && k.startsWith('arrow')) {
+    if (s.tool === 'transform' && s.nodeEdit && !s.picking && !e.altKey && (k === '[' || k === ']')) {
+      e.preventDefault()
+      action(k === ']' ? 'scaleNodes:grow' : 'scaleNodes:shrink')
+      return
+    }
+    if (s.tool === 'transform' && (s.ids.size || s.selectedDivider) && k.startsWith('arrow')) {
       const step = e.shiftKey ? 10 : 1
       const delta = {
         arrowleft: [-step, 0],
@@ -87,12 +107,15 @@ export function bindKeyboard({
     if (s.picking === 'node' && (k === 'delete' || k === 'backspace' || k.startsWith('arrow'))) return
     if (k === '0') action('fit')
     if (k === '2' || e.code === 'Digit2') action('fitSelection')
+    if (k === '3' && !e.repeat && !e.altKey) action('toggleSketch')
     if (k === 'i') action('pick')
     if (s.tool === 'transform' && (k === 'delete' || k === 'backspace')) {
       e.preventDefault()
       action('delete')
     }
     const t = Object.keys(s.keys).find((t) => s.keys[t] === k.toUpperCase())
+    if (!t && k === 'c' && !e.altKey && !e.repeat && !document.body.classList.contains('focus-mode'))
+      action('panel:color')
     if (t) {
       tool(t)
       document.querySelector('#art').focus({ preventScroll: true })

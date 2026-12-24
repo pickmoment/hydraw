@@ -2,7 +2,6 @@ export {
   ink,
   id,
   layer,
-  baseStyle,
   project,
   resizeProject,
   matrix,

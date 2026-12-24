@@ -19,6 +19,8 @@ function gradientSettings(items, { commit, paint }, { segment, range, cmd, row, 
     '<h3>선택한 도형 채우기</h3>' +
     segment({ solid: '단색', linear: '선형', radial: '방사형' }, mode, (type) => {
       for (const item of items) {
+        delete item.underpaint
+        delete item.coatOpacity
         if (type === 'solid') delete item.gradient
         else {
           // Keep existing stroke patches and apply the new fill to the entire face.
@@ -86,7 +88,7 @@ function gradientSettings(items, { commit, paint }, { segment, range, cmd, row, 
             }
           }
         $('[data-gradient-preview]').style.background = preview(angle)
-        paint(true)
+        paint()
       },
       0,
       360,
@@ -96,34 +98,23 @@ function gradientSettings(items, { commit, paint }, { segment, range, cmd, row, 
   return body + note('단색으로 돌아가면 시작 색이 남아요. 팔레트에서 색을 고르면 단색으로 바뀌어요.')
 }
 
-const presetColors = [
-  ['#FFF7EB', '#F18071', '#FEC552', '#95C3A0', '#8FB4D8', '#A295DE', '#343157'],
-  ['#FFFCF5', '#AFE475', '#4DC6A1', '#73C7F4', '#FFCE48', '#FF929D', '#29303B'],
-  ['#F8F4FF', '#A7A8F5', '#C6E9FF', '#EFA3BD', '#FF8E57', '#FFBD73', '#35354F'],
-]
-function hsl(hex) {
+function hsv(hex) {
   const [r, g, b] = hex.match(/[0-9a-f]{2}/gi).map((v) => parseInt(v, 16) / 255)
   const max = Math.max(r, g, b),
     min = Math.min(r, g, b),
-    d = max - min,
-    l = (max + min) / 2
+    d = max - min
   let h = !d ? 0 : max === r ? (g - b) / d : max === g ? (b - r) / d + 2 : (r - g) / d + 4
-  return [
-    Math.round((60 * h + 360) % 360),
-    Math.round(100 * (d ? d / (1 - Math.abs(2 * l - 1)) : 0)),
-    Math.round(100 * l),
-  ]
+  return [Math.round((60 * h + 360) % 360), Math.round(max ? (100 * d) / max : 0), Math.round(100 * max)]
 }
-function rgb([h, s, l]) {
-  l /= 100
+function rgb([h, s, v]) {
+  v /= 100
   s /= 100
-  const a = s * Math.min(l, 1 - l)
   return (
     '#' +
-    [0, 8, 4]
+    [5, 3, 1]
       .map((n) => {
-        const k = (n + h / 30) % 12
-        return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))))
+        const k = (n + h / 60) % 6
+        return Math.round(255 * v * (1 - s * Math.max(0, Math.min(k, 4 - k, 1))))
           .toString(16)
           .padStart(2, '0')
       })
@@ -131,59 +122,63 @@ function rgb([h, s, l]) {
   )
 }
 
+function previewColor($, [h, s, v], hex = rgb([h, s, v])) {
+  const styles = $('.color-picker').style
+  styles.setProperty('--hue', rgb([h, 100, 100]))
+  styles.setProperty('--sat', s + '%')
+  styles.setProperty('--dark', 100 - v + '%')
+  styles.setProperty('--tint', rgb([h, s, 100]))
+  styles.setProperty('--gray-end', rgb([h, 0, v]))
+  styles.setProperty('--color-end', rgb([h, 100, v]))
+  $('#hex').value = hex.toUpperCase()
+  $('#custom').value = hex
+}
+
 export function colorPanel(context, controls) {
-  const { state: s, colors, dock, btn, color, notify, commit } = context
-  const { $, range, note, cmd, rule, reopen } = controls
+  const { state: s, btn, color, commit } = context
+  const { $, range, note, cmd, reopen } = controls
   const items = targets(s)
   const gradient = gradientSettings(items, context, controls)
   if (items.some((item) => item.gradient)) return gradient
   const doc = s.doc
   const hex = pickerHex(s.color)
-  const vals = hsl(hex)
-  const set = (c) => {
-    s.color = c
-    colors()
-    dock()
-    $('#hex').value = c
-    $('#custom').value = c
-  }
+  const vals = hsv(hex)
   let body =
     gradient +
-    '<div class="row"><input id="custom" aria-label="색상 선택" type="color" value="' +
+    '<div class="mobile-palette" role="group" aria-label="팔레트와 최근 색상"></div>' +
+    '<div class="row color-inputs"><input id="custom" aria-label="색상 선택" type="color" value="' +
     hex +
     '"><input id="hex" aria-label="HEX" maxlength="7" value="' +
     hex +
     '">' +
     btn('pick', 'Pipette', '스포이트') +
-    '</div>'
-  body += ['색상', '채도', '밝기']
-    .map((name, j) =>
-      range(
-        name,
-        vals[j],
-        (v) => {
-          vals[j] = v
-          set(rgb(vals))
-        },
-        0,
-        j === 0 ? 360 : 100,
-        j === 0 ? '°' : '%',
-        () => color(s.color),
-      ),
-    )
-    .join('')
+    '</div><div class="color-picker"><div class="color-field" aria-hidden="true"><i></i></div>'
   body +=
-    note('바꿀 팔레트 색을 선택하세요.') +
-    '<div class="chips">' +
-    doc.palette
+    ['색상', '채도', '밝기']
+      .map((name, j) =>
+        range(
+          name,
+          vals[j],
+          () => previewColor($, pickerValues($)),
+          0,
+          j === 0 ? 360 : 100,
+          j === 0 ? '°' : '%',
+          () => color($('#hex').value.toLowerCase()),
+        ),
+      )
+      .join('') + '</div>'
+  body +=
+    note('현재 색으로 교체할 팔레트 칸을 누르세요.') +
+    '<div class="chips palette-slots">' +
+    [...doc.palette]
+      .reverse()
       .map((c, j) =>
         cmd(
           '<i style="background:' +
             esc(c) +
             ';border:1px solid #2030471a;border-radius:50%;width:26px;height:26px"></i>',
           () => {
-            doc.palette[j] = s.color
-            color(s.color)
+            doc.palette[doc.palette.length - 1 - j] = s.color
             commit()
             reopen()
           },
@@ -192,57 +187,15 @@ export function colorPanel(context, controls) {
         ),
       )
       .join('') +
-    '</div>' +
-    rule
-  let saved = []
-  try {
-    const palettes = JSON.parse(localStorage.getItem('hydraw-palettes') || '[]')
-    if (Array.isArray(palettes))
-      saved = palettes.filter(
-        (palette) =>
-          Array.isArray(palette) &&
-          palette.length &&
-          palette.every((value) => typeof value === 'string' && CSS.supports('color', value)),
-      )
-  } catch {}
-  body +=
-    '<h3>추천 · 저장한 팔레트</h3>' +
-    [...presetColors, ...saved]
-      .map((set, j) =>
-        cmd(
-          '<span class="colorset">' +
-            set.map((c) => `<i style="background:${esc(c)}"></i>`).join('') +
-            '</span>' +
-            icon('ChevronRight', 16),
-          () => {
-            doc.palette = [...set]
-            color(set.at(-1))
-            commit()
-            reopen()
-          },
-          '',
-          '팔레트 ' + (j + 1),
-        ),
-      )
-      .join('')
-  body += cmd(
-    '현재 팔레트 저장',
-    () => {
-      if (!doc.palette.length) return notify('저장할 팔레트를 먼저 선택하세요.')
-      try {
-        localStorage.setItem('hydraw-palettes', JSON.stringify([...saved, doc.palette]))
-        reopen()
-        notify('이 브라우저에 저장했어요.')
-      } catch {
-        notify('저장 공간을 확인해 주세요.')
-      }
-    },
-    'soft',
-  )
+    '</div>'
   return body
 }
 
-export function bindColorInputs({ state, color, commit }, { $, reopen }) {
+function pickerValues($) {
+  return Array.from($('.color-picker').querySelectorAll('[data-range]'), (el) => el.valueAsNumber)
+}
+
+export function bindColorInputs({ state, color, colors, commit }, { $, reopen, setRange }) {
   if ($('#gradient-start')) {
     const items = targets(state)
     for (const key of ['start', 'end']) {
@@ -259,9 +212,37 @@ export function bindColorInputs({ state, color, commit }, { $, reopen }) {
     return
   }
   if (!$('#hex')) return
+  colors()
+  previewColor($, pickerValues($), pickerHex(state.color))
+  const field = $('.color-field')
+  const [, saturation, brightness] = $('.color-picker').querySelectorAll('[data-range]')
+  function move(e) {
+    if (!field.hasPointerCapture(e.pointerId)) return
+    const box = field.getBoundingClientRect()
+    setRange(saturation, (100 * (e.clientX - box.left)) / box.width)
+    setRange(brightness, (100 * (box.bottom - e.clientY)) / box.height)
+    previewColor($, pickerValues($))
+  }
+  field.onpointerdown = (e) => {
+    if (e.button !== 0 || !e.isPrimary) return
+    field.setPointerCapture(e.pointerId)
+    move(e)
+  }
+  field.onpointermove = move
+  field.onpointerup = (e) => {
+    if (!field.hasPointerCapture(e.pointerId)) return
+    move(e)
+    color($('#hex').value.toLowerCase())
+  }
+  field.onpointercancel = reopen
+  $('#hex').onfocus = (e) => e.target.select()
+  $('#hex').onkeydown = (e) => {
+    if (e.key === 'Enter') e.target.blur()
+  }
   $('#hex').onchange = (e) => {
     const val = e.target.value.replace(/^#/, '')
-    if (/^[a-f0-9]{6}$/i.test(val)) color('#' + val)
+    if (/^[a-f0-9]{3}$/i.test(val)) color('#' + val.replace(/./g, '$&$&'))
+    else if (/^[a-f0-9]{6}$/i.test(val)) color('#' + val)
     reopen()
   }
   $('#custom').onchange = (e) => {

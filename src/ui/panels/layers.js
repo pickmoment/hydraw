@@ -157,7 +157,7 @@ export function layersPanel(
       l.opacity * 100,
       (v) => {
         l.opacity = v / 100
-        paint(true)
+        paint()
       },
       0,
       100,
@@ -255,7 +255,7 @@ export function bindLayersPanel({ panel, state, commit }, { reopen }) {
   list.onpointerup = list.onpointercancel = list.onlostpointercapture = finish
 }
 
-export function drawLayerPreviews({ panel, state, offset = 0 }) {
+function drawLayerPreviews({ panel, state }) {
   const doc = state.doc
   panel.querySelectorAll('canvas').forEach((c, j) => {
     c.width = 120
@@ -267,10 +267,10 @@ export function drawLayerPreviews({ panel, state, offset = 0 }) {
     ctx.beginPath()
     ctx.rect(0, 0, doc.width, doc.height)
     ctx.clip()
-    const items = doc.layers.at(-1 - j - offset).items
+    const items = doc.layers.at(-1 - j).items
     const paint = () => {
       ctx.clearRect(0, 0, doc.width, doc.height)
-      for (const item of items) drawItem(ctx, item)
+      for (const item of items) drawItem(ctx, item, doc.board)
     }
     paint()
     const waiting = pendingImages(items)

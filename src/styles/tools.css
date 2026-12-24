@@ -60,7 +60,7 @@
 #dock button[aria-expanded='true'] .tool-settings-hint svg {
   transform: rotate(180deg);
 }
-#dock [data-action='tool:blob'] span {
+#dock :is([data-action='tool:blob'], [data-action='tool:touch']) span {
   font-size: 0.9em;
 }
 #dock .tool[data-action='tool:transform'] > svg {
@@ -135,23 +135,25 @@ button.rainbow {
   position: relative;
 }
 button.rainbow {
-  border: 1px solid #d4d6df;
-  background: var(--surface);
+  --wheel: conic-gradient(#f56, #ffda47, #57db70, #24d3ed, #5266ff, #e453ee, #f56);
+  border: 0;
+  background: var(--wheel);
 }
 button.rainbow:hover {
-  background: var(--pale);
+  background: var(--wheel);
+  transform: scale(1.07);
 }
 button.swatch:hover {
   transform: scale(1.07);
   background: var(--c);
 }
-button.rainbow.chosen {
+button.rainbow:before {
+  content: '';
+  width: 60%;
+  aspect-ratio: 1;
+  border-radius: 50%;
   background: var(--c);
-  color: white;
-  position: relative;
-}
-button.rainbow.chosen svg {
-  filter: drop-shadow(0 0 2px #111);
+  box-shadow: 0 0 0 1.5px white, inset 0 0 0 1px #18202e20;
 }
 #colors .chosen:after {
   content: '';

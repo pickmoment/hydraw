@@ -1,4 +1,5 @@
 import paper from 'paper'
+import { isSoftCut } from '../effects/edges.js'
 
 const none = Object.freeze([])
 const zero = Object.freeze({ x: 0, y: 0, w: 0, h: 0 })
@@ -45,8 +46,18 @@ function components(outline) {
 
 // Keep only plain data in the cache. Drawing reads the source and masks
 // directly, so a canvas repaint never has to construct a Paper path.
-function snapshot(d, rule, cuts, stroke, textWidth, textHeight) {
-  cuts = cuts.length ? Object.freeze(cuts.slice()) : none
+function snapshot(d, rule, paths, stroke, textWidth, textHeight, edges) {
+  paths = paths.length ? Object.freeze(paths.slice()) : none
+  const cutEdges = edges.length ? Object.freeze(edges.map((e) => Object.freeze({ ...e }))) : none
+  // A partial fade is an opacity mask, not a solid hole. Keep it separate
+  // when computing vector bounds and baking the remaining hard cuts.
+  const softCuts = []
+  const cuts = paths.filter((d, index) => {
+    const edge = cutEdges[index]
+    if (!isSoftCut(edge)) return true
+    softCuts.push(Object.freeze({ d, ...edge, rule: 'evenodd' }))
+    return false
+  })
   const textBox =
     !cuts.length && textWidth != null && Object.freeze({ x: 0, y: 0, w: textWidth, h: textHeight })
   let inkBounds, parts, empty
@@ -93,7 +104,10 @@ function snapshot(d, rule, cuts, stroke, textWidth, textHeight) {
   const shape = Object.freeze({
     d,
     rule,
-    cuts,
+    cuts: paths,
+    cutEdges,
+    hardCuts: Object.freeze(cuts),
+    softCuts: Object.freeze(softCuts),
     get bounds() {
       return textBox || this.inkBounds
     },
@@ -127,6 +141,7 @@ function lookup(item) {
   const d = item.d || ''
   const rule = item.rule === 'evenodd' ? 'evenodd' : 'nonzero'
   const cuts = item.cuts || none
+  const edges = item.cutEdges || none
   const stroke = item.stroke && item.stroke !== 'none' && item.width > 0 ? +item.width : 0
   const { width, height } = item.text ?? {}
   function matches(entry) {
@@ -138,6 +153,11 @@ function lookup(item) {
       entry.textWidth === width &&
       entry.textHeight === height &&
       entry.shape.cuts.length === cuts.length &&
+      entry.shape.cutEdges.length === edges.length &&
+      edges.every(
+        (e, i) =>
+          entry.shape.cutEdges[i].fade === e.fade && entry.shape.cutEdges[i].remaining === e.remaining,
+      ) &&
       cuts.every((cut, i) => entry.shape.cuts[i] === cut)
     )
   }
@@ -145,7 +165,7 @@ function lookup(item) {
   if (matches(previous)) return previous
   let entry = recent.get(d)
   if (!matches(entry)) {
-    entry = snapshot(d, rule, cuts, stroke, width, height)
+    entry = snapshot(d, rule, cuts, stroke, width, height, edges)
     recent.set(d, entry)
     if (recent.size > 64) recent.delete(recent.keys().next().value)
   }

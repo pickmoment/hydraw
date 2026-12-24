@@ -21,6 +21,8 @@ const spines = {
   highlight: 'M10 41 L166 23',
 }
 const samples = new Map()
+const modes = { free: '자유곡선', line: '직선', bezier: '베지어' }
+const bezierHelp = '점을 찍거나 드래그해 굽힙니다. 첫 점을 누르면 닫히고 Enter로 완료합니다.'
 function sample(tip, compact) {
   const key = tip + (compact ? '-compact' : '')
   if (samples.has(key)) return samples.get(key)
@@ -64,7 +66,7 @@ export function penSettings(context, controls, item) {
       item.size ??= penDefaults.size
       refresh(item)
     }
-    paint(true)
+    paint()
     if (item || s.curve) input.overlay()
     else input.updateDrawingCursor()
   }
@@ -91,14 +93,51 @@ export function penSettings(context, controls, item) {
     )
   }
   let body = ''
+  if (drawing) {
+    function switchPen(sketch, mode = s.dividerMode, erase = false) {
+      if (s.curve) input.curve.finish()
+      input.sketch.clear()
+      s.sketchPen = sketch
+      s.dividerMode = mode
+      s.eraseDivider = erase
+      input.overlay()
+    }
+    body += segment({ ink: '일반 선', sketch: '밑그림 선' }, s.sketchPen ? 'sketch' : 'ink', (k) =>
+      switchPen(k === 'sketch'),
+    )
+    if (s.sketchPen) {
+      body += segment(modes, s.eraseDivider ? '' : s.dividerMode, (k) => switchPen(true, k))
+      body += cmd(
+        '밑그림 선 지우기',
+        () => {
+          switchPen(true, s.dividerMode, !s.eraseDivider)
+          reopen()
+        },
+        s.eraseDivider ? 'active' : 'soft',
+        '',
+        !s.showDividers,
+        s.eraseDivider,
+      )
+      if (!s.showDividers)
+        body += note(
+          '밑그림 선이 숨겨져 있어요. 눈 버튼 또는 3을 눌러 표시하면 수정하거나 지울 수 있어요.',
+        )
+      if (s.eraseDivider)
+        return body + note('점선을 누르거나 가로지르면 한 획씩 지워져요. 이미 칠한 색은 유지됩니다.')
+      body += note(
+        '채색할 면을 나누려면 양쪽 윤곽을 이으세요. 파란 점선은 완성 그림에 나오지 않아요. 선택 도구로 점선을 누르면 이동하거나 노드를 편집할 수 있어요.',
+      )
+      if (s.dividerMode === 'bezier') return body + note(bezierHelp)
+      if (s.dividerMode === 'line') body += note('Shift를 누르면 15° 간격으로 맞춥니다.')
+      return body + note('기존 점선을 누르면 조절점을 옮길 수 있어요.')
+    }
+  }
   if (drawing && !compact) {
-    body += segment({ free: '자유곡선', line: '직선', bezier: '베지어' }, s.pen.penMode, (k) => {
+    body += segment(modes, s.pen.penMode, (k) => {
       if (s.curve) input.curve.finish()
       s.pen.penMode = k
     })
-    if (s.pen.penMode === 'bezier')
-      body +=
-        '<p class="small">점을 찍거나 드래그해 굽힙니다. 첫 점을 누르면 닫히고 Enter로 완료합니다.</p>'
+    if (s.pen.penMode === 'bezier') body += note(bezierHelp)
   }
   body +=
     '<div class="pen-kinds" role="group" aria-label="펜 종류">' +

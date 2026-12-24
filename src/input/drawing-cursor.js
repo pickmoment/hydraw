@@ -66,7 +66,7 @@ export function createDrawingCursor({ state, stage, art, coords, blobPreview, is
   }
 
   function update(checkTarget = true) {
-    if (!pointer || (state.tool !== 'pen' && state.tool !== 'blob') || suspended()) {
+    if (!pointer || state.sketching || (state.tool !== 'pen' && state.tool !== 'blob') || suspended()) {
       show(false)
       return
     }

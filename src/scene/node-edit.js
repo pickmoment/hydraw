@@ -1,6 +1,7 @@
 import { editablePath, nodesPath, splitSegment } from '../geometry/curves.js'
 import { length, unit } from '../geometry/common.js'
 import { editPath, setEditPath } from './source.js'
+import { geometry } from './geometry.js'
 
 export const isNodeMode = (mode) => mode === 'nodes' || mode === 'cuts'
 
@@ -46,13 +47,21 @@ export function shiftNodes(edit, dx, dy) {
   return applyNodes(edit)
 }
 
-export function scaleNodes(edit, axis, origin, factor) {
+// Scale all contours about the same center. Keep the anchor objects so the
+// current selection and its tangent handles survive each step.
+export function scaleNodes(edit, factor, origin) {
   if (!Number.isFinite(factor) || factor <= 0 || factor === 1) return false
-  const handleAxis = axis.toUpperCase()
-  for (const { nodes } of edit.contours)
-    for (const node of nodes)
-      for (const key of [axis, 'in' + handleAxis, 'out' + handleAxis])
-        node[key] = origin + (node[key] - origin) * factor
+  if (!origin) {
+    const { x, y, w, h } = geometry({ d: edit.d }).inkBounds
+    if (!w && !h) return false
+    origin = { x: x + w / 2, y: y + h / 2 }
+  }
+  for (const [axis, center] of Object.entries(origin)) {
+    const keys = [axis, 'in' + axis.toUpperCase(), 'out' + axis.toUpperCase()]
+    for (const { nodes } of edit.contours)
+      for (const node of nodes)
+        for (const key of keys) node[key] = center + (node[key] - center) * factor
+  }
   return applyNodes(edit)
 }
 

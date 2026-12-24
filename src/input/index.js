@@ -4,6 +4,8 @@ import { point, mid, dist, clamp } from './coordinates.js'
 import { createGuides } from './guides.js'
 import { createDrawing } from './drawing.js'
 import { createFill } from './fill.js'
+import { createSketch } from './sketch.js'
+import { startTouch, moveTouch } from './touch.js'
 import { createBezier } from './bezier.js'
 import { createBlobPreview } from './blob-preview.js'
 import { createDrawingCursor } from './drawing-cursor.js'
@@ -14,7 +16,7 @@ import { transform } from './transform.js'
 import { bindKeyboard } from './keyboard.js'
 import { createViewport } from './viewport.js'
 import { createTextEditor } from '../text/editor.js'
-import { corners, selectedItems, selectHit, selectBox } from '../scene/selection.js'
+import { corners, selectedItems, selectHit, selectBox, selectDivider } from '../scene/selection.js'
 import { nearestSegment } from '../geometry/curves.js'
 import { insertNode, isNodeMode } from '../scene/node-edit.js'
 
@@ -49,6 +51,7 @@ export function setupInput({
     space = false
   const guides = createGuides({ state: s, guide, art, selected })
   const overlay = () => {
+    if (s.tool !== 'touch' && s.tool !== 'eraser') cursor.style.display = 'none'
     guides.overlay(space)
     text.layout()
     blobPreview.refresh()
@@ -90,7 +93,8 @@ export function setupInput({
     coords,
     suspended: () => space || s.hand || s.picking || pointers.size > 0,
   })
-  const fill = createFill(s, { drawing, curve, overlay, panels, paint, commit, notify, refreshPalette })
+  const fill = createFill(s, { drawing, overlay, panels, paint, commit, notify, refreshPalette })
+  const sketch = createSketch(s, { drawing, curve, overlay, commit })
   const brushDragging = () =>
     (s.tool === 'pen' && (drag?.t === 'pen' || drag?.t === 'bezier')) ||
     (s.tool === 'blob' && drag?.t === 'blob')
@@ -223,12 +227,21 @@ export function setupInput({
       const y = clamp(Math.floor((p.y * art.height) / s.doc.height), 0, art.height - 1)
       const [r, g, b] = art.getContext('2d').getImageData(x, y, 1, 1).data
       s.picking = false
+      notify('')
       color('#' + [r, g, b].map((c) => c.toString(16).padStart(2, '0')).join(''))
       overlay()
       return
     }
     if (s.tool === 'text') {
       drag = { ...base, t: 'text' }
+      return
+    }
+    if (s.tool === 'touch') {
+      drag = startTouch(s, p, notify)
+      return
+    }
+    if (s.sketching) {
+      drag = sketch.down(base)
       return
     }
     if (s.tool === 'pen' && s.pen.penMode === 'bezier') {
@@ -267,7 +280,14 @@ export function setupInput({
           panels()
         }
       }
-      if (!handle) {
+      const dividerIndex =
+        !handle && !e.shiftKey ? sketch.hit(p, e.pointerType === 'touch' ? 15 : 7) : -1
+      if (dividerIndex >= 0) {
+        if (s.selectedDivider?.index !== dividerIndex) selectDivider(s, dividerIndex)
+        else s.nodeEdit?.selected.clear()
+        overlay()
+        panels()
+      } else if (!handle) {
         const found = hit(s.doc, p, s.pin, false, 4 / view.s, true)
         if (
           !e.shiftKey &&
@@ -283,7 +303,7 @@ export function setupInput({
         if (!e.shiftKey && s.mode === 'balls' && found?.i === current && current) return
         if (!found) {
           const previous = new Set(s.ids)
-          if (!e.shiftKey) s.selected = null
+          if (!e.shiftKey || s.selectedDivider) s.selected = null
           s.mode = 'move'
           drag = { ...base, t: 'marquee', previous, baseIds: new Set(s.ids) }
           overlay()
@@ -310,6 +330,7 @@ export function setupInput({
         i,
         handle,
         originals: items.map((item) => [item, matrix(item)]),
+        dividerPath: s.selectedDivider?.d,
         ballOrigin: handle?.t === 'ball' ? { ...i.balls[handle.j] } : null,
       }
       return
@@ -321,17 +342,23 @@ export function setupInput({
     if (s.tool === 'eraser' && s.eraseMode === 'object') {
       drag = { ...base, before, t: 'delete' }
       drawing.removeAt(p)
-      paint(true)
+      paint()
       return
     }
 
     drag = drawing.begin(e, base, before)
-    if (drag) paint(true)
+    if (drag) paint()
   }
   function move(e) {
     const p = coords(e)
-    if (e.target === art && s.tool === 'eraser' && !space && !s.hand && !s.picking) {
-      const size = s.eraser * view.s
+    if (
+      (e.target === art || drag?.t === 'touch') &&
+      (s.tool === 'eraser' || s.tool === 'touch') &&
+      !space &&
+      !s.hand &&
+      !s.picking
+    ) {
+      const size = (s.tool === 'touch' ? s.touchSize : s.eraser) * view.s
       Object.assign(cursor.style, {
         display: 'block',
         width: size + 'px',
@@ -373,6 +400,12 @@ export function setupInput({
       layout()
       return
     }
+    if (t === 'touch') {
+      moveTouch(drag, p)
+      paint()
+      return
+    }
+    if (t === 'sketch') return sketch.move(drag, p, e.shiftKey)
     if (t === 'fill') return fill.move(drag, p)
     if (t === 'insert') return
     if (t === 'marquee' || t === 'area') {
@@ -384,11 +417,12 @@ export function setupInput({
 
     if (t === 'delete' || t === 'pen' || t === 'blob') drawing.move(drag, e, p)
     else transform(s, drag, p, e)
-    paint(true)
+    if (!drag.dividerPath) paint()
     if (s.tool === 'transform') overlay()
   }
   function cancel() {
     if (drag?.t === 'fill') fill.clear()
+    if (drag?.t === 'sketch') sketch.clear()
     s.transformGuide = null
     if (drag?.t === 'bezier' && s.curve) curve.undo()
     if (drag?.t === 'area') {
@@ -447,8 +481,12 @@ export function setupInput({
       overlay()
       panels()
     } else if (drag.t === 'text') text.place(drag.p, coords(e))
+    else if (drag.t === 'sketch') sketch.up(drag, coords(e), e.shiftKey)
     else if (drag.t === 'fill') fill.up(drag, coords(e))
-    else {
+    else if (drag.t === 'touch') {
+      moveTouch(drag, coords(e))
+      commit()
+    } else {
       if (drag.t === 'node' && !drag.lastNodePoint) {
         // Dragging keeps the whole selection. A plain click singles out this anchor.
         s.nodeEdit.selected.clear()
@@ -530,6 +568,7 @@ export function setupInput({
     text,
     curve,
     fill,
+    sketch,
     reflow,
     updateDrawingCursor: drawingCursor.update,
   }

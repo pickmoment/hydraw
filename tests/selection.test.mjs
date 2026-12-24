@@ -8,6 +8,7 @@ import {
   selectBox,
   editSelection,
   selectedItems,
+  orderDirections,
   oneGroup,
 } from '../src/scene/selection.js'
 
@@ -40,6 +41,57 @@ function useDOMMatrix(t) {
   }
   t.after(() => delete globalThis.DOMMatrix)
 }
+
+test('order moves multiple runs stably and ignores attempts beyond the layer ends', () => {
+  const s = scene()
+  const layer = s.doc.layers[0]
+  const original = Array.from('abcdefg', (id) => ({ id }))
+  layer.items = [...original]
+  s.ids = new Set(['f', 'b', 'a', 'd'])
+  const order = () => layer.items.map((i) => i.id).join('')
+  const directions = () => orderDirections(s.doc, selectedItems(s))
+  assert.deepEqual(directions(), { forward: true, backward: true })
+  assert.ok(editSelection(s, 'order', 'forward'))
+  assert.equal(order(), 'cabedgf')
+  assert.ok(editSelection(s, 'order', 'backward'))
+  assert.equal(order(), 'abcdefg')
+  assert.ok(editSelection(s, 'order', 'front'))
+  assert.equal(order(), 'cegabdf')
+  assert.deepEqual(directions(), { forward: false, backward: true })
+  assert.equal(editSelection(s, 'order', 'forward'), false)
+  assert.equal(editSelection(s, 'order', 'front'), false)
+  assert.ok(editSelection(s, 'order', 'back'))
+  assert.equal(order(), 'abdfceg')
+  assert.deepEqual(directions(), { forward: true, backward: false })
+  assert.equal(editSelection(s, 'order', 'backward'), false)
+  assert.equal(editSelection(s, 'order', 'back'), false)
+  assert.deepEqual(selectedItems(s), [original[0], original[1], original[3], original[5]])
+})
+
+test('order crosses a neighboring group as a unit and keeps cross-layer members in their layers', () => {
+  const s = scene()
+  const [a, b, c, d] = selectable(s)
+  const [first, second] = s.doc.layers
+  const extra = { id: 'extra', groups: ['neighbors'] }
+  b.groups = ['neighbors']
+  first.items.push(extra)
+  a.groups = c.groups = ['pair']
+  selectHit(s, a, false)
+  assert.ok(editSelection(s, 'order', 'forward'))
+  assert.deepEqual(first.items, [b, extra, a])
+  assert.deepEqual(second.items, [d, c])
+  assert.deepEqual(selectedItems(s), [a, c])
+  assert.ok(editSelection(s, 'order', 'backward'))
+  assert.deepEqual(first.items, [a, b, extra])
+  assert.deepEqual(second.items, [c, d])
+  second.locked = true
+  assert.equal(editSelection(s, 'order', 'front'), false)
+  second.locked = false
+  s.pin = first.id
+  assert.equal(editSelection(s, 'order', 'front'), false)
+  assert.deepEqual(first.items, [a, b, extra])
+  assert.deepEqual(second.items, [c, d])
+})
 
 test('groups preserve layer order and ungroup one level at a time', () => {
   const s = scene()

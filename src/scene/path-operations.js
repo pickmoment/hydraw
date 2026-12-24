@@ -86,7 +86,7 @@ export function pathPieces(item, split) {
   for (const paint of paints) {
     if (paint.index != null) continue
     const components = materialize(
-      item.contourFills ? { d: paint.d, rule: paint.rule, cuts: geometry.cuts } : item,
+      item.contourFills ? { d: paint.d, rule: paint.rule, cuts: geometry.hardCuts } : item,
     )
     if (!components) return null
     for (const { d } of components) parts.push({ d, fill: paint.color })
@@ -95,7 +95,15 @@ export function pathPieces(item, split) {
   const build = (group) => {
     const piece = { id: split ? id() : item.id, d: group.map((p) => p.d).join(''), fill: group[0].fill }
     if (item.m) piece.m = item.m.slice()
+    if (geometry.softCuts.length) {
+      piece.cuts = geometry.softCuts.map((c) => c.d)
+      piece.cutEdges = geometry.softCuts.map(({ fade, remaining }) => ({ fade, remaining }))
+    }
     if (item.gradient) piece.gradient = { ...item.gradient }
+    for (const key of ['medium', 'strength', 'offset', 'fade', 'edgeAlpha', 'coatOpacity'])
+      if (item[key] != null) piece[key] = item[key]
+    if (item.touches) piece.touches = structuredClone(item.touches)
+    if (item.underpaint) piece.underpaint = structuredClone(item.underpaint)
     if (item.opacity != null) piece.opacity = item.opacity
     if (texture) piece.texture = texture
     if (item.groups) piece.groups = item.groups.slice()

@@ -2,9 +2,7 @@ import { $, btn } from '../dom.js'
 import { icon } from '../icons.js'
 import { createControls } from './controls.js'
 import { penSettings } from './pen.js'
-import { toolPanel } from './tools.js'
-import { drawLayerPreviews } from './layers.js'
-import { escape as esc } from '../../shared/escape.js'
+import { orderControls, toolPanel } from './tools.js'
 import { frame, selectedItems } from '../../scene/selection.js'
 import { pickerHex } from '../../scene/gradient.js'
 
@@ -13,21 +11,17 @@ const desktop = matchMedia('(min-width: 900px) and (min-height: 600px)')
 const systemDark = matchMedia('(prefers-color-scheme: dark)')
 
 export function createStudio(context, panels) {
-  const { state: s, input, tools, activeLayer, close, commit, summary } = context
+  const { state: s, input, tools, close, commit, summary } = context
   const root = document.documentElement
   const inspector = $('#inspector')
   const body = $('#inspector-body')
   const properties = $('#properties')
-  const layers = $('#quick-layers')
   const split = $('#splitter')
   const min = 280
   const max = () => Math.max(min, Math.min(420, Math.floor(innerWidth * 0.35)))
   const clamp = (v) => Math.max(min, Math.min(max(), Math.round(v)))
   let width = 300
-  let dirty = true
   let lastTool
-  let lastLayer
-  let previewFrame
   let drag
   s.theme = 'system'
   s.dots = false
@@ -38,12 +32,40 @@ export function createStudio(context, panels) {
     if (Number.isFinite(saved.width)) width = Math.min(420, Math.max(min, saved.width))
     s.dots = saved.dots === true
     s.smartGuides = saved.smartGuides !== false
+    s.showDividers = saved.showDividers !== false
   } catch {}
+  const sketchButton = $('#zoom [data-action=toggleSketch]')
+  function sketchStatus() {
+    sketchButton.setAttribute('aria-pressed', String(s.showDividers))
+    sketchButton.innerHTML = icon(s.showDividers ? 'Eye' : 'EyeOff', 17)
+  }
+  sketchStatus()
+  function toggleSketch() {
+    s.showDividers = !s.showDividers
+    if (!s.showDividers) {
+      input.sketch.clear()
+      s.eraseDivider = false
+      if (s.selectedDivider) {
+        s.selected = null
+        s.mode = 'move'
+      }
+    }
+    sketchStatus()
+    save()
+    input.overlay()
+    if (s.sketching || s.tool === 'transform') panels()
+  }
   function save() {
     try {
       localStorage.setItem(
         storageKey,
-        JSON.stringify({ width, theme: s.theme, dots: s.dots, smartGuides: s.smartGuides }),
+        JSON.stringify({
+          width,
+          theme: s.theme,
+          dots: s.dots,
+          smartGuides: s.smartGuides,
+          showDividers: s.showDividers,
+        }),
       )
     } catch {}
   }
@@ -115,6 +137,7 @@ export function createStudio(context, panels) {
   desktop.addEventListener('change', panels)
 
   function selection(controls) {
+    if (s.selectedDivider) return toolPanel(context, controls)
     const { cmd, row, checkbox } = controls
     const { width: w, height: h, bg } = s.doc
     const items = selectedItems(s)
@@ -140,6 +163,7 @@ export function createStudio(context, panels) {
           btn('delete', 'Trash2', '선택 삭제', 'soft danger grow', 16) +
           cmd(icon('ScanSearch', 16), input.fitSelection, 'soft grow', '선택 확대'),
       ) +
+      orderControls(s, items) +
       guides
     )
   }
@@ -166,36 +190,9 @@ export function createStudio(context, panels) {
         commit()
       }
   }
-  function drawLayers() {
-    const current = activeLayer()
-    if (!dirty && lastLayer === current && layers.childElementCount) return
-    lastLayer = current
-    dirty = false
-    const list = [...s.doc.layers].reverse()
-    const offset = Math.max(0, list.indexOf(current) - 5)
-    layers.innerHTML =
-      `<div class="line"><button data-action="layerList">레이어 ${icon('ChevronRight', 14)}</button><small>${list.length}</small></div>` +
-      list
-        .slice(offset, offset + 6)
-        .map(
-          (layer, index) =>
-            `<button data-action="pinLayer:${index + offset}" class="mini-layer ${layer === current ? 'active' : ''}" aria-pressed="${layer === current}"><canvas></canvas><span>${esc(layer.name)}</span>${!layer.visible ? icon('EyeOff', 15) : layer.locked ? icon('Lock', 14) : layer === current ? '<i></i>' : ''}</button>`,
-        )
-        .join('') +
-      (list.length > 6 ? '<button data-action="layerList" class="soft">모든 레이어 보기</button>' : '')
-    drawLayerPreviews({ panel: layers, state: s, offset })
-  }
-  function invalidate() {
-    dirty = true
-    if (previewFrame) return
-    previewFrame = requestAnimationFrame(() => {
-      previewFrame = null
-      if (!layers.hidden) drawLayers()
-    })
-  }
   function render() {
     summary()
-    const detail = ['tool', 'color', 'layers', 'style', 'sym'].includes(s.panel)
+    const detail = ['tool', 'color', 'layers', 'board', 'sym'].includes(s.panel)
     const quick = desktop.matches && !detail && !document.body.classList.contains('focus-mode')
     for (const button of $('#inspector-tabs').children) {
       const active = (button.dataset.action === 'layerList') === (s.panel === 'layers')
@@ -205,14 +202,9 @@ export function createStudio(context, panels) {
     body.classList.toggle('detail', detail)
     if (lastTool !== s.tool || detail) body.scrollTop = 0
     lastTool = s.tool
-    layers.hidden = properties.hidden = !quick
-    if (!quick) {
-      properties.replaceChildren()
-      layers.replaceChildren()
-      return
-    }
-    drawProperties()
-    drawLayers()
+    properties.hidden = !quick
+    if (quick) drawProperties()
+    else properties.replaceChildren()
   }
   function focusMode() {
     document.body.classList.toggle('focus-mode')
@@ -220,5 +212,5 @@ export function createStudio(context, panels) {
     if (!input.text.active) $('#art').focus({ preventScroll: true })
     input.reflow()
   }
-  return { render, invalidate, focusMode, preference }
+  return { render, focusMode, preference, toggleSketch }
 }

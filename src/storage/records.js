@@ -3,22 +3,11 @@ import { penStyleFields } from '../geometry/pen-style.js'
 // Version 1 stores scene items. The path is the portable outline, even
 // when an editable source is also present. Runtime caches live off-record.
 const documentFields = ['docId', 'name', 'width', 'height', 'bg']
-const styleFields = [
-  'preset',
-  'grain',
-  'depth',
-  'angle',
-  'shade',
-  'softness',
-  'offset',
-  'highlight',
-  'cel',
-]
+const boardFields = ['kind', 'strength', 'scale', 'angle', 'shadow']
 const layerFields = ['id', 'name', 'role', 'opacity', 'visible', 'locked', 'blend', 'clip']
 const itemFields = [
   'id',
   'd',
-  'fill',
   'stroke',
   'width',
   'rule',
@@ -30,8 +19,6 @@ const itemFields = [
   'opacity',
   ...penStyleFields,
   'texture',
-  'pattern',
-  'strength',
   'blend',
   'roundness',
   'blobOutline',
@@ -42,6 +29,7 @@ const itemFields = [
 ]
 const gradientFields = ['type', 'angle', 'end', 'startAlpha', 'endAlpha', 'x1', 'y1', 'x2', 'y2']
 const itemLists = ['contourFills', 'cuts', 'm', 'groups']
+const cutFields = ['fade', 'remaining']
 const pointFields = ['x', 'y', 'p', 'tiltX', 'tiltY', 't']
 const ballFields = ['x', 'y', 'r', 'ry', 'angle', 'shape', 'subtract']
 const textFields = [
@@ -56,7 +44,14 @@ const textFields = [
   'width',
   'height',
 ]
-const patchFields = ['d', 'fill', 'stroke', 'pattern', 'strength']
+const coatFields = ['fill', 'medium', 'strength', 'offset', 'fade', 'edgeAlpha', 'coatOpacity']
+const patchFields = ['d', 'stroke']
+const touchFields = ['strength', 'width', 'clip']
+const touchPointFields = ['x', 'y']
+const touchRecord = (t) => ({
+  ...fields(t, touchFields),
+  points: t.points.map((p) => fields(p, touchPointFields)),
+})
 
 function fields(record, keys) {
   const result = {}
@@ -64,21 +59,34 @@ function fields(record, keys) {
   return result
 }
 
+function coatRecord(coat) {
+  const record = fields(coat, coatFields)
+  if (coat.touches) record.touches = coat.touches.map(touchRecord)
+  if (coat.gradient) record.gradient = fields(coat.gradient, gradientFields)
+  return record
+}
+
+function faceRecord(face) {
+  const record = coatRecord(face)
+  if (face.underpaint) record.underpaint = face.underpaint.map(coatRecord)
+  return record
+}
+
 export function itemRecord(item) {
-  const record = fields(item, itemFields)
+  const record = { ...fields(item, itemFields), ...faceRecord(item) }
   for (const key of itemLists) {
     const value = item[key]
     if (value !== undefined) record[key] = value?.slice() ?? value
   }
+  if (item.cutEdges) record.cutEdges = item.cutEdges.map((edge) => fields(edge, cutFields))
   if (item.points) record.points = item.points.map((point) => fields(point, pointFields))
   if (item.penStyle) record.penStyle = fields(item.penStyle, penStyleFields)
-  if (item.gradient) record.gradient = fields(item.gradient, gradientFields)
   if (item.balls) record.balls = item.balls.map((ball) => fields(ball, ballFields))
   if (item.text) record.text = { ...fields(item.text, textFields), ends: item.text.ends.slice() }
   if (item.patches)
     record.patches = item.patches.map((patch) => ({
       ...fields(patch, patchFields),
-      ...(patch.gradient && { gradient: fields(patch.gradient, gradientFields) }),
+      ...faceRecord(patch),
     }))
   return record
 }
@@ -87,21 +95,30 @@ const equal = (a, b) => a === b
 const sameFields = (a, b, keys) => a === b || (!!a && !!b && keys.every((key) => equal(a[key], b[key])))
 const sameList = (a, b, compare = equal) =>
   a === b || (!!a && !!b && a.length === b.length && a.every((value, i) => compare(value, b[i])))
+const sameTouches = (a, b) =>
+  sameList(
+    a.touches,
+    b.touches,
+    (x, y) =>
+      sameFields(x, y, touchFields) &&
+      sameList(x.points, y.points, (p, q) => sameFields(p, q, touchPointFields)),
+  )
+
+const sameCoat = (a, b) =>
+  sameFields(a, b, coatFields) && sameTouches(a, b) && sameFields(a.gradient, b.gradient, gradientFields)
+const sameFace = (a, b) => sameCoat(a, b) && sameList(a.underpaint, b.underpaint, sameCoat)
 
 // Compare the stored fields in place so pen samples are copied only when edited.
 export function sameItem(a, b) {
   return (
     sameFields(a, b, itemFields) &&
+    sameFace(a, b) &&
     sameFields(a.penStyle, b.penStyle, penStyleFields) &&
-    sameFields(a.gradient, b.gradient, gradientFields) &&
     itemLists.every((key) => sameList(a[key], b[key])) &&
+    sameList(a.cutEdges, b.cutEdges, (x, y) => sameFields(x, y, cutFields)) &&
     sameList(a.points, b.points, (x, y) => sameFields(x, y, pointFields)) &&
     sameList(a.balls, b.balls, (x, y) => sameFields(x, y, ballFields)) &&
-    sameList(
-      a.patches,
-      b.patches,
-      (x, y) => sameFields(x, y, patchFields) && sameFields(x.gradient, y.gradient, gradientFields),
-    ) &&
+    sameList(a.patches, b.patches, (x, y) => sameFields(x, y, patchFields) && sameFace(x, y)) &&
     sameFields(a.text, b.text, textFields) &&
     sameList(a.text?.ends, b.text?.ends)
   )
@@ -111,7 +128,7 @@ export function frameRecord(doc, reference) {
   const frame = fields(doc, documentFields)
   if (doc.dividers?.length) frame.dividers = doc.dividers.slice()
   if (doc.palette) frame.palette = doc.palette.slice()
-  if (doc.style) frame.style = fields(doc.style, styleFields)
+  if (doc.board) frame.board = fields(doc.board, boardFields)
   frame.layers = doc.layers.map((layer) => ({
     ...fields(layer, layerFields),
     items: layer.items.map(reference),

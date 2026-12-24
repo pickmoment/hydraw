@@ -1,0 +1,135 @@
+import { test, expect } from '@playwright/test'
+import { setup, save } from './canvas-helpers.js'
+
+test('named palettes can be edited, saved and reused without recoloring a selection', async ({
+  page,
+}, info) => {
+  const { color } = await setup(
+    page,
+    '<rect x="200" y="200" width="800" height="500" fill="#556677"/>',
+    true,
+  )
+  const manage = page.getByRole('button', { name: '팔레트 관리' })
+  const modal = page.locator('#modal')
+  const press = (name) => modal.getByRole('button', { name, exact: true }).click()
+  const current = () => page.locator('#colors .swatch').evaluateAll((els) => els.map((e) => e.title))
+  const original = await current()
+  await color(2)
+  await manage.click()
+  await press('현재 색 추가')
+  await expect(modal.locator('.palette-editor button')).toHaveCount(8)
+  await press('왼쪽으로 이동')
+  await modal.getByLabel('선택한 칸 색상').fill('#21aacc')
+  const edited = await current()
+  expect(edited[6]).toBe('#21aacc')
+  await modal.getByLabel('팔레트 이름').fill('파도')
+  await press('현재 팔레트 저장')
+  await press('파도 이름 변경')
+  await modal.getByLabel('새 팔레트 이름').fill('여름 바다')
+  await press('변경')
+  await press('선택한 칸 삭제')
+  expect(await current()).toEqual(original)
+  await press('여름 바다 덮어쓰기')
+  await press('취소')
+  await press('노을 불러오기')
+  const sunset = await current()
+  expect(sunset).not.toEqual(edited)
+  await page.waitForSelector('#status[title*=저장됨]')
+  await page.reload()
+  await page.locator('#properties').getByRole('button', { name: '전체 선택' }).click()
+  await expect(page.locator('#properties')).toContainText('1개 선택')
+  await manage.click()
+  await press('여름 바다 불러오기')
+  expect(await current()).toEqual(edited)
+  await expect(page.locator('#colors .swatch').last()).toBeInViewport({ ratio: 1 })
+  expect((await save(page))[0].fill).toBe('#556677')
+  await page.keyboard.press('Control+z')
+  expect(await current()).toEqual(sunset)
+  await manage.click()
+  await press('여름 바다 덮어쓰기')
+  await press('덮어쓰기')
+  await expect(modal.getByRole('button', { name: '여름 바다 불러오기' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await page.screenshot({ path: info.outputPath('palettes.png') })
+  await press('여름 바다 삭제')
+  await press('삭제')
+  await expect(modal.locator('.saved-palettes')).toHaveCount(0)
+  expect(await current()).toEqual(sunset)
+})
+
+test('mobile palette manager fits a narrow viewport and rejects repeated names', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await setup(page)
+  await page.locator('#colors .rainbow').click()
+  await page.getByRole('button', { name: '팔레트 관리' }).click()
+  const modal = page.locator('#modal')
+  const name = modal.getByLabel('팔레트 이름')
+  const label = '여름 바닷가의 해질녘'
+  await name.fill(label)
+  await name.press('Enter')
+  await expect(modal.locator('.palette-row')).toHaveCount(1)
+  await page.screenshot({ path: info.outputPath('palettes-mobile.png') })
+  expect(await modal.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await name.fill(label)
+  await name.press('Enter')
+  await expect(modal.locator('.palette-row')).toHaveCount(1)
+  expect(await name.evaluate((el) => el.validity.valid)).toBe(false)
+})
+
+test('palette stays visible while scrolling fill settings and the eyedropper keeps the tool', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 960, height: 600 })
+  const { click } = await setup(page, '<rect x="200" y="200" width="800" height="500" fill="#556677"/>')
+  await page.keyboard.press('f')
+  const bar = page.locator('#colors')
+  const initial = await bar.boundingBox()
+  await page.locator('#properties').getByText('현재 색을 배경에 적용').scrollIntoViewIfNeeded()
+  expect(await page.locator('#inspector-body').evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  expect(await bar.boundingBox()).toEqual(initial)
+  await page.getByRole('button', { name: '스포이트', exact: true }).click()
+  await click(400, 400)
+  await expect(page.locator('#current-color')).toHaveText('#556677')
+  await expect(page.locator('#dock .active')).toHaveText('채우기')
+  await page.keyboard.press('c')
+  await expect(page.locator('#hex')).toHaveValue('#556677')
+  await page.screenshot({ path: info.outputPath('color-desktop.png') })
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#panel')).toBeHidden()
+  await expect(page.locator('#dock .active')).toHaveText('채우기')
+})
+
+test('mobile wheel exposes all swatches, recent colors and a two-dimensional picker', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { drag } = await setup(page, '', true)
+  await page.keyboard.press('p')
+  await page.locator('#colors .rainbow').click()
+  const choices = page.locator('.mobile-palette .swatches button')
+  await expect(choices).toHaveCount(7)
+  await expect(choices.last()).toBeInViewport({ ratio: 1 })
+  await choices.nth(1).click()
+  await choices.last().click()
+  await page.locator('.mobile-palette .previous button').first().click()
+  await expect(choices.nth(1)).toHaveAttribute('aria-pressed', 'true')
+  await page.locator('#hex').fill('0f0')
+  await page.locator('#hex').press('Enter')
+  await expect(page.locator('#hex')).toHaveValue('#00FF00')
+  const square = await page.locator('.color-field').boundingBox()
+  await page.mouse.move(square.x + 5, square.y + 5)
+  await page.mouse.down()
+  await page.mouse.move(square.x + square.width / 2, square.y + square.height / 2, { steps: 5 })
+  await page.mouse.up()
+  await expect(page.locator('#hex')).toHaveValue('#408040')
+  await expect(page.getByLabel('채도 값')).toHaveValue('50')
+  await expect(page.getByLabel('밝기 값')).toHaveValue('50')
+  await page.screenshot({ path: info.outputPath('color-mobile.png') })
+  await page.locator('#panel').getByTitle('닫기').click()
+  await drag(270, 250, 850, 470)
+  expect((await save(page))[0].fill).toBe('#408040')
+})

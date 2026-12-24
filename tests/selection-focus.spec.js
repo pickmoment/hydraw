@@ -6,6 +6,58 @@ const anchors = (page) => page.locator('#overlay [data-handle=node]')
 const curve =
   '<path transform="translate(100 100) scale(2 1)" fill="#6c80fa" d="M100 400C100 200 300 200 300 400L300 550L100 550Z"/>'
 
+test('whole-node sizing keeps the center, selection, handles and an undo step per press', async ({
+  page,
+}, info) => {
+  const { click } = await setup(page, curve, true)
+  const original = await save(page)
+  await click(500, 500)
+  await toolOptions(page)
+  await button(page, '노드 편집').click()
+  const step = page.getByLabel('노드 크기 조절 간격')
+  await expect(step).toHaveValue('1%')
+  await button(page, '넓히기').click()
+  const enlarged = await save(page)
+  expect(enlarged[0].m).toEqual(original[0].m)
+  await expect(anchors(page).first()).toHaveAttribute('cx', '298')
+  await expect(anchors(page).nth(1)).toHaveAttribute('cx', '702')
+  await click(298, 500)
+  const chosen = page.locator('#overlay [data-selected]')
+  await expect(chosen).toHaveCount(1)
+  await step.selectOption('0.1%')
+  await button(page, '좁히기').click()
+  expect(Number(await chosen.getAttribute('cx'))).toBeCloseTo(500 - 202 / 1.001, 4)
+  await expect(page.locator('[data-handle=tangent]')).toHaveCount(1)
+  const fine = await save(page)
+  await page.keyboard.press(']')
+  expect(Number(await chosen.getAttribute('cx'))).toBeCloseTo(298, 5)
+  await page.keyboard.press('[')
+  expect(Number(await chosen.getAttribute('cx'))).toBeCloseTo(500 - 202 / 1.001, 4)
+  await page.screenshot({ path: info.outputPath('node-sizing.png') })
+  await page.keyboard.press('Control+z')
+  await page.keyboard.press('Control+z')
+  expect(await save(page)).toEqual(fine)
+  await page.keyboard.press('Control+z')
+  expect(await save(page)).toEqual(enlarged)
+  await page.keyboard.press('Control+z')
+  expect(await save(page)).toEqual(original)
+})
+
+test('mobile node sizing can be repeated with the panel open', async ({ page }, info) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  const { click } = await setup(page, curve)
+  await click(500, 500)
+  await toolOptions(page)
+  await button(page, '노드 편집').click()
+  await page.getByLabel('노드 크기 조절 간격').selectOption('5%')
+  await button(page, '넓히기').click()
+  await button(page, '넓히기').click()
+  expect(Number(await anchors(page).first().getAttribute('cx'))).toBeCloseTo(279.5)
+  const panel = page.locator('#panel')
+  expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await page.screenshot({ path: info.outputPath('mobile-node-sizing.png') })
+})
+
 test('insert via double click on a transformed cubic, then tap its closing segment with the add button', async ({
   page,
 }, info) => {

@@ -6,6 +6,7 @@ import { mid, dist } from './coordinates.js'
 import { ballAxes, ballPath } from './balls.js'
 import { curveGuide } from './bezier.js'
 import { fillGuide } from './fill.js'
+import { sketchGuide } from './sketch.js'
 import { transformOverlay } from './smart-guides.js'
 import { frame, selectedItems, oneGroup, corners as itemCorners } from '../scene/selection.js'
 export function createGuides({ state: s, guide, art, selected }) {
@@ -18,7 +19,9 @@ export function createGuides({ state: s, guide, art, selected }) {
   function overlay(space) {
     areaButton.setAttribute('aria-pressed', String(s.picking === 'area'))
     areaButton.title =
-      s.tool === 'transform' && s.ids.size ? '선택 영역 맞춤 (2)' : '선택 영역 맞춤 · 드래그로 지정 (2)'
+      s.tool === 'transform' && (s.ids.size || s.selectedDivider)
+        ? '선택 영역 맞춤 (2)'
+        : '선택 영역 맞춤 · 드래그로 지정 (2)'
     const px = 1 / view.s
     const { width, height } = s.doc
     const viewBox = `0 0 ${width} ${height}`
@@ -44,6 +47,7 @@ export function createGuides({ state: s, guide, art, selected }) {
       }
     }
     const i = selected()
+    if (s.showDividers || s.dividerDraft) html += sketchGuide(s, px)
     if (s.tool === 'fill') html += fillGuide(s, px)
     curveBar.hidden = !s.curve
     if (s.curve) {
@@ -72,6 +76,15 @@ export function createGuides({ state: s, guide, art, selected }) {
         map = (p) => m.transformPoint(p)
       if (multi || s.mode === 'move' || (s.mode === 'balls' && !i.balls)) {
         const corners = multi ? frame(multi) : itemCorners(i)
+        // Leave a grip on a horizontal or vertical guide, even at low zoom.
+        if (s.selectedDivider) {
+          const padX = Math.max(0, 14 * px - (corners[2].x - corners[0].x) / 2)
+          const padY = Math.max(0, 14 * px - (corners[2].y - corners[0].y) / 2)
+          corners.forEach((p, k) => {
+            p.x += k === 0 || k === 3 ? -padX : padX
+            p.y += k < 2 ? -padY : padY
+          })
+        }
         if (multi) {
           bar.classList.toggle('lower', view.y + corners[0].y * view.s < 100)
           for (const [index, member] of multi.entries()) {
@@ -130,7 +143,8 @@ export function createGuides({ state: s, guide, art, selected }) {
           s.mode === 'cuts'
             ? 'data-cut-outline stroke="#ae3f67" stroke-dasharray="5 3" fill="#ae3f6722" fill-rule="evenodd"'
             : 'stroke="#5362ee" fill="none"'
-        html += `<path d="${edit.d.replace(/[^a-zA-Z0-9+,. eE\s-]/g, '')}" transform="matrix(${values(m)})" ${outline} stroke-width="1.2" vector-effect="non-scaling-stroke"/>`
+        if (!s.selectedDivider)
+          html += `<path d="${edit.d.replace(/[^a-zA-Z0-9+,. eE\s-]/g, '')}" transform="matrix(${values(m)})" ${outline} stroke-width="1.2" vector-effect="non-scaling-stroke"/>`
         const active = []
         for (const c of edit.contours)
           for (const n of c.nodes) {
@@ -171,7 +185,7 @@ export function createGuides({ state: s, guide, art, selected }) {
               ? 'grab'
               : s.tool === 'transform'
                 ? 'default'
-                : s.tool === 'eraser'
+                : s.tool === 'eraser' || s.tool === 'touch'
                   ? 'none'
                   : s.tool === 'text'
                     ? 'text'

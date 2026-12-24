@@ -28,7 +28,7 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
           if (!isIntersecting || !target.isConnected || !modal.open) continue
           observer.unobserve(target)
           const doc = drawings.get(decodeURIComponent(target.dataset.drawing))
-          if (doc) render(doc, target, { s: Math.min(192 / doc.width, 144 / doc.height), fast: true })
+          if (doc) render(doc, target, { s: Math.min(192 / doc.width, 144 / doc.height) })
         }
       },
       { root: modal },
@@ -196,7 +196,6 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
       canvases.forEach((c, i) => {
         render(project(templates[i - 1], size), c, {
           s: Math.min(384 / size.width, 240 / size.height),
-          fast: true,
         })
       })
     })
@@ -223,7 +222,6 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
       const preview = resizeProject(structuredClone(state.doc), size, mode)
       render(preview, modal.querySelector('canvas'), {
         s: Math.min(900 / size.width, 420 / size.height),
-        fast: true,
       })
     })
   }
@@ -272,11 +270,16 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
    ['전체 선택', 'Ctrl A'],
    ['도형 복사 · 붙여넣기', 'Ctrl C · Ctrl V'],
    ['그룹화 · 그룹 해제', 'Ctrl G · Ctrl Shift G'],
+   ['한 단계 뒤로 · 앞으로', 'Ctrl [ · Ctrl ]'],
+   ['맨 뒤로 · 맨 앞으로', 'Ctrl Shift [ · Ctrl Shift ]'],
    ['도구 설정', '선택한 도구 다시 클릭'],
    ['집중 모드', '캔버스에서 Tab'],
    ['이동 · 확대와 축소', 'Space + 드래그 · 휠'],
    ['그림 전체 · 선택 영역 맞춤', '0 · 2'],
+   ['밑그림 선 표시 전환', '3'],
+   ['전체 노드 좁히기 · 넓히기', '[ · ]'],
    ['실행 취소 · 다시 실행', 'Ctrl Z · Ctrl Shift Z'],
+   ...(!Object.values(state.keys).includes('C') ? [['색상 패널 열기 · 닫기', 'C']] : []),
    ['색상 추출', 'I'],
    ['복제 · 삭제', 'Ctrl D · Delete'],
    ['프로젝트 저장 · 불러오기', 'Ctrl S · Ctrl O'],

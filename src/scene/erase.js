@@ -3,6 +3,7 @@ import { bitmap, drawView, path } from './canvas.js'
 import { evaluate } from './object.js'
 import { geometry } from './geometry.js'
 import { matrix, values } from './model.js'
+import { edgeScale, hardEdge, isSoftCut } from '../effects/edges.js'
 
 // Only use pixels to reject misses inside the two bounding boxes (e.g. a
 // hollow outline or an existing hole). The stored cut stays a vector path.
@@ -32,7 +33,8 @@ export function eraserOutline(stroke) {
   return outline.resolveCrossings()
 }
 
-export function cutItem(item, outline) {
+export function cutItem(item, outline, edge = hardEdge) {
+  if (edge.remaining === 1) return item
   const { x, y, w, h } = geometry(item).inkBounds
   const box = new paper.Rectangle(x, y, w, h)
   const inverse = values(matrix(item).inverse())
@@ -47,8 +49,15 @@ export function cutItem(item, outline) {
   const overlap = box.intersect(cut.bounds)
   if (overlap.isEmpty()) return item
   const d = cut.pathData
-  if (item.cuts?.includes(d) || !touches(item, d, overlap)) return item
-  const next = { ...item, cuts: [...(item.cuts ?? []), d] }
+  if (geometry(item).hardCuts.includes(d) || !touches(item, d, overlap)) return item
+  const cuts = item.cuts ?? []
+  const next = { ...item, cuts: [...cuts, d] }
+  if (isSoftCut(edge) || item.cutEdges) {
+    next.cutEdges = [
+      ...(item.cutEdges ?? cuts.map(() => hardEdge)),
+      { ...edge, fade: edge.fade / edgeScale(item) },
+    ]
+  }
   return geometry(next).empty ? null : next
 }
 
@@ -56,8 +65,8 @@ export function finishErase(layer, strokes) {
   const cuts = strokes.map(eraserOutline)
   layer.items = layer.items
     .map((item) => {
-      for (const cut of cuts) {
-        item = cutItem(item, cut)
+      for (const [index, cut] of cuts.entries()) {
+        item = cutItem(item, cut, strokes[index].edge)
         if (!item) break
       }
       return item

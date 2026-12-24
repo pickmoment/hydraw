@@ -23,7 +23,7 @@ const scene = (...items) => ({
   height: 300,
   bg: 'none',
   palette: [blue],
-  style: { preset: 'none', grain: 0.24, cel: false },
+  board: { kind: 'canvas', strength: 0.6, scale: 1, angle: 315, shadow: 0.45 },
   layers: [
     {
       id: 'ink',
@@ -53,6 +53,71 @@ function withColors(run) {
     else delete globalThis.CSS
   }
 }
+
+test('eraser edges keep one width and opacity per cut across history', () =>
+  withColors(() => {
+    const edge = { fade: 8, remaining: 0.2 }
+    const drawing = scene({ ...shape(), cuts: [square], cutEdges: [edge] })
+    const history = new History(drawing)
+    edge.remaining = 0.6
+    assert.equal(history.add(drawing), true)
+    const reopened = openProject(save(history))
+    assert.deepEqual(reopened.get(), drawing)
+    assert.equal(reopened.step(-1).layers[0].items[0].cutEdges[0].remaining, 0.2)
+    for (const cutEdges of [[], [edge, edge], [{ ...edge, fade: -1 }], [{ ...edge, remaining: 1.1 }]]) {
+      const data = save(history)
+      data.items[0][1].cutEdges = cutEdges
+      assert.throws(() => openProject(data), /도형 정보를 확인해 주세요/)
+    }
+  }))
+
+test('brush strokes and fill edges are validated and restored on both shapes and patches', () =>
+  withColors(() => {
+    const settings = {
+      offset: -12,
+      fade: 14,
+      edgeAlpha: 0.42,
+      touches: [
+        {
+          points: [
+            { x: 2, y: 3 },
+            { x: 6, y: 4 },
+          ],
+          width: 5,
+          strength: 0.33,
+          clip: square,
+        },
+      ],
+    }
+    const drawing = scene({
+      ...shape(),
+      ...settings,
+      patches: [{ d: square, fill: blue, ...structuredClone(settings) }],
+    })
+    const history = new History(drawing)
+    const original = structuredClone(drawing)
+    drawing.layers[0].items[0].patches[0].touches[0].strength = 0.55
+    assert.equal(history.add(drawing), true)
+    const reopened = openProject(save(history))
+    assert.deepEqual(reopened.get(), drawing)
+    assert.deepEqual(reopened.step(-1), original)
+    for (const change of [
+      { fade: -1 },
+      { edgeAlpha: 2 },
+      { offset: 33 },
+      { coatOpacity: 0 },
+      { underpaint: [{ fill: blue, coatOpacity: 1.2 }] },
+      { underpaint: [{ fill: blue, medium: 'watercolor' }] },
+      { touches: [{ ...settings.touches[0], width: 0 }] },
+      { touches: [{ ...settings.touches[0], strength: 2 }] },
+      { touches: [{ ...settings.touches[0], points: [{ x: 1, y: 2 }] }] },
+      { touches: [{ ...settings.touches[0], points: [] }] },
+    ]) {
+      const data = save(history)
+      Object.assign(data.items[0][1].patches[0], change)
+      assert.throws(() => openProject(data), /도형 정보를 확인해 주세요/)
+    }
+  }))
 
 test('v1 undo and redo retain editable source, outline, appearance, cuts, groups and transform', () =>
   withColors(() => {
@@ -126,7 +191,7 @@ test('derived state cannot create a revision or discard the redo branch', () =>
     stored.patches[0].probe = () => {}
     draft.palette.memo = { colors: [] }
     draft.layers[0].preview = { pixels: [] }
-    draft.style.lookup = new Map()
+    draft.board.lookup = new Map()
     draft.view = { scale: 2 }
     assert.equal(history.add(draft), false)
     assert.equal(history.step(1).layers[0].items[0].d, 'M0 0H30V30H0Z')
@@ -137,6 +202,35 @@ test('derived state cannot create a revision or discard the redo branch', () =>
     assert.equal(history.items.size, 1)
     assert.equal(history.step(1), undefined)
     assert.deepEqual(openProject(save(history)).get(), { ...scene(item), name: 'new branch' })
+  }))
+
+test('board and individual face media are validated through the undo history', () =>
+  withColors(() => {
+    const doc = scene({
+      ...shape(),
+      medium: 'marker',
+      strength: 0.8,
+      patches: [{ d: square, fill: blue, medium: 'watercolor', strength: 0.7 }],
+    })
+    const history = new History(doc)
+    doc.board.scale = 1.5
+    doc.layers[0].items[0].patches[0].strength = 0.25
+    history.add(doc)
+    const reopened = openProject(save(history))
+    assert.deepEqual(reopened.get(), doc)
+    const prior = reopened.step(-1)
+    assert.equal(prior.board.scale, 1)
+    assert.equal(prior.layers[0].items[0].patches[0].strength, 0.7)
+    for (const edit of [
+      (data) => (data.frames[0].board.kind = 'bad'),
+      (data) => (data.frames[0].board.scale = 0),
+      (data) => (data.items[0][1].medium = 'bad'),
+      (data) => (data.items[0][1].patches[0].strength = 2),
+    ]) {
+      const data = save(history)
+      edit(data)
+      assert.throws(() => openProject(data))
+    }
   }))
 
 test('invalid revisions and attempts to reuse item identity are rejected before history loads', () =>

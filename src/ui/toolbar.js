@@ -56,18 +56,25 @@ export function createToolbar({ state, session, tools, activeLayer }) {
     $('[data-action=redo]').disabled = !drawings.canStep(1)
   }
   const recents = []
+  $('.color-heading [data-action=pick]').innerHTML = icon('Pipette', 17)
+  $('.color-heading [data-action=palettes]').innerHTML = icon('Palette', 18)
   function rememberColor(c) {
     const hex = pickerHex(c).toUpperCase()
     const index = recents.indexOf(hex)
     if (index >= 0) recents.splice(index, 1)
     recents.unshift(hex)
-    recents.length = Math.min(recents.length, 6)
+    recents.length = Math.min(recents.length, 7)
   }
   function colors() {
     const hex = pickerHex(state.color).toUpperCase()
-    $('.color-heading button').textContent = hex
-    const recent = recents.filter((c) => c !== hex)
-    $('#recent-colors').innerHTML = recent.length
+    const button = $('#current-color')
+    const expanded = state.panel === 'color'
+    button.innerHTML = `<i style="background:${hex}"></i>${hex}${icon('ChevronDown', 14)}`
+    button.title = Object.values(state.keys).includes('C') ? '색상 편집' : '색상 편집 (C)'
+    button.setAttribute('aria-label', '현재 색상 ' + hex + ' 편집')
+    button.setAttribute('aria-expanded', expanded)
+    const recent = recents.filter((c) => c !== hex).slice(0, 6)
+    const previous = recent.length
       ? '<small>최근</small>' +
         recent
           .map(
@@ -80,27 +87,47 @@ export function createToolbar({ state, session, tools, activeLayer }) {
     const current = state.color.toLowerCase()
     const custom = !all.some((c) => c.toLowerCase() === current)
     const palette = $('#colors')
-    const scroll = palette.querySelector('.swatches')?.scrollLeft ?? 0
+    const focus = $('#workspace-controls').contains(document.activeElement)
+      ? document.activeElement.dataset.action
+      : null
+    const { scrollLeft = 0, scrollTop = 0 } = palette.querySelector('.swatches') ?? {}
+    const swatches = all
+      .map((c) => {
+        const active = c.toLowerCase() === current
+        return `<button aria-label="색상 ${esc(c)}" aria-pressed="${active}" title="${esc(c)}" class="swatch ${active ? 'chosen' : ''}" style="--c:${esc(c)}" data-action="color:${esc(c)}"></button>`
+      })
+      .join('')
+    $('#recent-colors').innerHTML = previous
     palette.innerHTML =
       '<div class="swatches">' +
-      all
-        .map((c) => {
-          const active = c.toLowerCase() === current
-          return `<button aria-label="색상 ${esc(c)}" aria-pressed="${active}" title="${esc(c)}" class="swatch ${active ? 'chosen' : ''}" style="--c:${esc(c)}" data-action="color:${esc(c)}"></button>`
-        })
-        .join('') +
+      swatches +
       '</div>' +
-      btn('panel:color', 'Plus', '색상 만들기', custom ? 'rainbow chosen' : 'rainbow', 16)
-    palette.querySelector('.swatches').scrollLeft = scroll
-    if (custom) palette.querySelector('.rainbow').style.setProperty('--c', state.color)
+      `<button data-action="panel:color" class="rainbow ${custom ? 'chosen' : ''}" style="--c:${hex}"
+        aria-label="색상 만들기" title="색상 만들기 · ${hex}" aria-controls="panel" aria-expanded="${expanded}"></button>`
+    Object.assign(palette.querySelector('.swatches'), { scrollLeft, scrollTop })
+    const mobile = $('.mobile-palette')
+    if (mobile)
+      mobile.innerHTML = `<div class="swatches">${swatches}</div><div class="previous">${previous}</div>`
+    if (focus && !document.activeElement.closest('#workspace-controls')) {
+      const match = [...palette.querySelectorAll('button')].find((b) => b.dataset.action === focus)
+      ;(match ?? button).focus({ preventScroll: true })
+    }
   }
   function summary() {
     const t = state.tool
-    const size = { pen: state.pen.size, eraser: state.eraser, blob: state.blob, text: state.text.size }[
-      t
-    ]
+    const size = {
+      pen: state.pen.size,
+      touch: state.touchSize,
+      eraser: state.eraser,
+      blob: state.blob,
+      text: state.text.size,
+    }[t]
     const label = t === 'pen' ? penPresets[state.pen.tip]?.label : tools[t]
-    const value = `${label ?? tools[t]}${size ? '  ' + Math.round(size) + ' px' : ''}`
+    const value = state.sketching
+      ? state.eraseDivider
+        ? '밑그림 선 지우기'
+        : '밑그림 선'
+      : `${label ?? tools[t]}${size ? '  ' + Math.round(size) + ' px' : ''}`
     for (const button of document.querySelectorAll('#quick-tool, #tool-summary')) {
       if (!button.childElementCount)
         button.innerHTML = icon('SlidersHorizontal', 15) + '<span></span>' + icon('ChevronDown', 13)
@@ -114,7 +141,7 @@ export function createToolbar({ state, session, tools, activeLayer }) {
     const t = state.tool
     const bar = $('#dock')
     const focused = bar.contains(document.activeElement) ? document.activeElement.dataset.action : ''
-    bar.innerHTML = ['transform', 'pen', 'blob', 'fill', 'text', 'eraser']
+    bar.innerHTML = ['transform', 'pen', 'blob', 'fill', 'touch', 'text', 'eraser']
       .map((k) => {
         const active = k === t
         const settings = active ? ` aria-controls="panel" aria-expanded="${state.panel === 'tool'}"` : ''
@@ -134,7 +161,7 @@ export function createToolbar({ state, session, tools, activeLayer }) {
     const focused = side.contains(document.activeElement) ? document.activeElement.dataset.action : ''
     side.innerHTML = [
       ['layers', 'Layers', '레이어'],
-      ['style', 'Sparkles', '스타일'],
+      ['board', 'PanelsTopLeft', '그림판'],
       ['sym', 'FlipHorizontal2', '대칭'],
     ]
       .map(([k, i, n]) => {
@@ -146,7 +173,12 @@ export function createToolbar({ state, session, tools, activeLayer }) {
           layers ? 'layer-button' : '',
           layers && state.pin ? 'pinned' : '',
         ].join(' ')
-        return `<button data-action="panel:${k}" title="${title}" aria-label="${label}" aria-controls="panel" aria-expanded="${state.panel === k}" class="${cls}">${icon(i, 18)}${layers ? `<span>${esc(layer.name)}</span>` : ''}</button>`
+        const caption = layers
+          ? `<span>${esc(layer.name)}</span>`
+          : k === 'board'
+            ? '<span class="board-label">그림판</span>'
+            : ''
+        return `<button data-action="panel:${k}" title="${title}" aria-label="${label}" aria-controls="panel" aria-expanded="${state.panel === k}" class="${cls}">${icon(i, 18)}${caption}</button>`
       })
       .join('')
     $('#utility').innerHTML =
@@ -162,6 +194,7 @@ export function createToolbar({ state, session, tools, activeLayer }) {
   }
   $('#zoom').innerHTML =
     '<button class="doc-size" data-action="resize:header" title="그림 크기 변경"></button><div class="sep"></div><button id="tool-summary" data-action="panel:tool"></button><div class="grow"></div><div id="footer-side"></div><div class="sep"></div>' +
+    btn('toggleSketch', 'Eye', '밑그림 선 표시 (3)', '', 17) +
     btn('hand', 'Hand', '화면 이동 (Space)', 'hand', 17) +
     '<div class="sep"></div>' +
     btn('minus', 'Minus', '축소', '', 16) +

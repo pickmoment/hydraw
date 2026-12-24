@@ -17,19 +17,39 @@ function contours(item) {
 // Every consumer visits these local paint operations in the same order.
 // A patch adds paint only where it intersects the channel it belongs to.
 function styled(paint, source, shape) {
+  if (source.underpaint)
+    paint.underpaint = source.underpaint.map((coat) =>
+      styled({ ...paint, color: coat.fill }, coat, shape),
+    )
+  if (source.coatOpacity != null) paint.coatOpacity = source.coatOpacity
+  if (source.touches) {
+    paint.touches = source.touches
+    paint.bounds = shape.inkBounds
+  }
+  if (source.fade) paint.fade = source.fade
+  if (source.edgeAlpha) paint.edgeAlpha = source.edgeAlpha
+  if (source.offset) paint.offset = source.offset
   if (source.gradient)
     paint.gradient = { ...source.gradient, line: gradientLine(shape.inkBounds, source.gradient) }
-  if (source.pattern) {
-    paint.pattern = source.pattern
-    paint.strength = source.strength ?? 0.5
+  if (source.medium) {
+    paint.medium = source.medium
+    paint.strength = source.strength
   }
   return paint
+}
+
+// All coats share one hit target and one boundary in the fill solver.
+export function* paintPasses(paints) {
+  for (const paint of paints) {
+    if (paint.underpaint) yield* paint.underpaint
+    yield paint
+  }
 }
 
 function appearance(i, shape) {
   const { d, rule } = shape
   const paints = []
-  if (i.contourFills) paints.push(...contours(i))
+  if (i.contourFills) paints.push(...contours(i).map((p) => styled(p, i, shape)))
   else if (colored(i.fill)) {
     const paint = { d, rule, color: i.fill }
     paints.push(styled(paint, i, shape))
@@ -41,7 +61,12 @@ function appearance(i, shape) {
   }
   if (stroke) {
     const line = { d, rule, width: i.width, stroke: true }
-    paints.push({ ...line, color: i.stroke })
+    const base = { ...line, color: i.stroke }
+    if (!colored(i.fill) && i.fade) {
+      base.fade = i.fade
+      base.edgeAlpha = i.edgeAlpha
+    }
+    paints.push(base)
     for (const [index, p] of (i.patches ?? []).entries()) {
       if (p.stroke)
         paints.push(
@@ -52,7 +77,7 @@ function appearance(i, shape) {
   return paints
 }
 
-// Serialized records remain compatible with v1. Derived local geometry and
+// Derived local geometry and
 // paint operations are shared by canvas, SVG, picking and region labeling.
 // Writers replace appearance arrays and matrices instead of mutating them.
 const cache = new WeakMap()
@@ -68,8 +93,14 @@ export function evaluate(item) {
     old.view.texture === texture &&
     old.fill === item.fill &&
     old.gradient === item.gradient &&
-    old.pattern === item.pattern &&
+    old.medium === item.medium &&
     old.strength === item.strength &&
+    old.fade === item.fade &&
+    old.edgeAlpha === item.edgeAlpha &&
+    old.offset === item.offset &&
+    old.touches === item.touches &&
+    old.underpaint === item.underpaint &&
+    old.coatOpacity === item.coatOpacity &&
     old.stroke === item.stroke &&
     old.width === item.width &&
     old.contourFills === item.contourFills &&
@@ -92,8 +123,14 @@ export function evaluate(item) {
     width,
     contourFills,
     patches,
-    pattern: item.pattern,
+    medium: item.medium,
     strength: item.strength,
+    fade: item.fade,
+    edgeAlpha: item.edgeAlpha,
+    offset: item.offset,
+    touches: item.touches,
+    underpaint: item.underpaint,
+    coatOpacity: item.coatOpacity,
   })
   return view
 }
@@ -103,8 +140,14 @@ export function recolor(item, color) {
   if (colored(item.fill)) item.fill = color
   else item.stroke = color
   delete item.gradient
-  delete item.pattern
+  delete item.medium
   delete item.strength
+  delete item.fade
+  delete item.edgeAlpha
+  delete item.offset
+  delete item.touches
+  delete item.underpaint
+  delete item.coatOpacity
   delete item.contourFills
   delete item.patches
 }
@@ -115,6 +158,7 @@ export function editableContours(item) {
   const kind = sourceKind(item)
   return (
     !item.gradient &&
+    !item.underpaint &&
     !item.raster &&
     (kind === 'path' || kind === 'text') &&
     !colored(item.stroke) &&

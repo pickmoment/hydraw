@@ -6,6 +6,11 @@ export function createControls(panel, reopen) {
   const $ = (q) => panel.querySelector(q)
   const commands = [],
     inputs = []
+  const previews = []
+  const preview = (draw, width, height) => {
+    const index = previews.push(draw) - 1
+    return `<canvas aria-hidden="true" width="${width}" height="${height}" data-preview="${index}"></canvas>`
+  }
   function cmd(label, fn, cls = '', title = '', disabled = false, pressed) {
     const index = commands.push(fn) - 1
     const toggle = pressed === undefined ? '' : `aria-pressed="${pressed}"`
@@ -59,7 +64,22 @@ export function createControls(panel, reopen) {
   const advanced = (key, html) =>
     `<details class="advanced-settings ${key}"${$('.' + key)?.open ? ' open' : ''}><summary>세부 설정</summary><div class="stack">${html}</div></details>`
 
+  function drawPreviews() {
+    for (const c of panel.querySelectorAll('[data-preview]')) previews[c.dataset.preview](c)
+  }
+  function setRange(slider, value, notify = false) {
+    slider.value = value
+    const control = inputs[slider.dataset.range]
+    control.value = slider.valueAsNumber
+    slider.closest('.range-control').querySelector('[data-number]').value = slider.value
+    slider.style.setProperty(
+      '--p',
+      (100 * (slider.value - slider.min)) / (slider.max - slider.min) + '%',
+    )
+    if (notify) control.fn(control.value)
+  }
   function bind() {
+    drawPreviews()
     function preview(slider, control) {
       slider.style.setProperty(
         '--p',
@@ -118,6 +138,9 @@ export function createControls(panel, reopen) {
   }
 
   return {
+    drawPreviews,
+    setRange,
+    preview,
     cmd,
     range,
     segment,

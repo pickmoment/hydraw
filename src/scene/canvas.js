@@ -1,6 +1,8 @@
-import { evaluate } from './object.js'
+import { evaluate, paintPasses } from './object.js'
 import { rasterImage } from './raster.js'
-import { pencilTile, fillTiles } from './pencil.js'
+import { pencilTile } from './pencil.js'
+import { paintLayers, tilePattern } from '../effects/paint.js'
+import { edgeBands } from '../effects/edges.js'
 export { colored } from './object.js'
 
 export function pixelSize(s, doc) {
@@ -29,11 +31,11 @@ export function path(d) {
 // Clip in item coordinates. Intersect the complements one at a time so
 // overlapping passes never toggle a previously erased area back on.
 function clipCuts(ctx, item) {
-  if (!item.cuts?.length) return
+  if (!item.hardCuts.length) return
   const screen = new Path2D()
   screen.rect(-1, -1, ctx.canvas.width + 2, ctx.canvas.height + 2)
   const inverse = ctx.getTransform().inverse()
-  for (const d of item.cuts) {
+  for (const d of item.hardCuts) {
     const outside = new Path2D(path(d))
     outside.addPath(screen, inverse)
     ctx.clip(outside, 'evenodd')
@@ -70,21 +72,7 @@ function gradientFill(ctx, { color, gradient: { type, line, end, startAlpha = 1,
   return fill
 }
 
-function fillPattern(ctx, name) {
-  if (!textures.has(name)) {
-    const tile = bitmap(1, { width: 32, height: 32 })
-    const t = tile.getContext('2d')
-    for (const { d, color, alpha } of fillTiles[name]) {
-      t.fillStyle = color
-      t.globalAlpha = alpha
-      t.fill(path(d))
-    }
-    textures.set(name, ctx.createPattern(tile, 'repeat'))
-  }
-  return textures.get(name)
-}
-
-function drawPaint(ctx, view, p) {
+function drawPaint(ctx, view, p, board) {
   const mark = (style) => {
     if (p.stroke) {
       ctx.strokeStyle = style
@@ -93,6 +81,11 @@ function drawPaint(ctx, view, p) {
     } else {
       ctx.fillStyle = style
       ctx.fill(path(p.d), p.rule)
+      if (p.offset > 0) {
+        ctx.strokeStyle = style
+        ctx.lineWidth = p.offset * 2
+        ctx.stroke(path(p.d))
+      }
     }
   }
   mark(
@@ -102,31 +95,79 @@ function drawPaint(ctx, view, p) {
         ? pencil(ctx, p.color, view.texture)
         : p.color,
   )
-  if (p.pattern) {
+  if (p.medium && p.strength) {
     ctx.save()
-    ctx.globalAlpha *= p.strength
-    mark(fillPattern(ctx, p.pattern))
+    const alpha = ctx.globalAlpha
+    for (const layer of paintLayers(p, board, view.transform)) {
+      ctx.globalAlpha = alpha * layer.strength
+      if (layer.clip) {
+        ctx.save()
+        ctx.clip(path(layer.clip), 'evenodd')
+      }
+      mark(tilePattern(ctx, layer))
+      if (layer.clip) ctx.restore()
+    }
+    if (p.medium === 'watercolor' && !p.stroke) {
+      ctx.clip(path(p.d), p.rule)
+      ctx.strokeStyle = '#332044'
+      for (const width of [10, 4, 1.5]) {
+        ctx.globalAlpha = alpha * p.strength * 0.12
+        ctx.lineWidth = width
+        ctx.stroke(path(p.d))
+      }
+    }
     ctx.restore()
   }
 }
 
-// Composite the texture within a translucent gradient before layering it
-// over artwork. Otherwise dots would remain visible at the transparent end.
-function texturedGradient(ctx, view, p) {
+function edgeMask(ctx, p) {
+  const { outer, inner } = edgeBands(p)
+  const shape = p.stroke && p.clip ? p.clip : p
+  const outline = path(shape.d)
+  const mask = bitmap(1, ctx.canvas)
+  const g = mask.getContext('2d')
+  g.setTransform(ctx.getTransform())
+  g.lineCap = g.lineJoin = 'round'
+  function bands(list) {
+    for (const { width, opacity } of list) {
+      g.globalAlpha = opacity
+      g.lineWidth = width
+      g.stroke(outline)
+    }
+  }
+  bands(outer)
+  if (p.stroke && !p.clip) return mask
+  g.globalAlpha = 1
+  g.fill(outline, shape.rule)
+  if (outer.length) g.clip(outline, shape.rule)
+  g.globalCompositeOperation = 'destination-out'
+  bands(inner)
+  return mask
+}
+
+// Composite pigment and grain together before applying the face alpha.
+function compositePaint(ctx, view, p, board) {
   const tile = bitmap(1, ctx.canvas)
   const g = tile.getContext('2d')
   g.setTransform(ctx.getTransform())
   g.lineJoin = g.lineCap = 'round'
-  drawPaint(g, view, { ...p, pattern: null })
-  g.globalCompositeOperation = 'source-atop'
-  g.globalAlpha = p.strength
-  g.fillStyle = fillPattern(g, p.pattern)
-  const inverse = g.getTransform().inverse()
-  const area = new Path2D()
-  area.rect(0, 0, tile.width, tile.height)
-  const local = new Path2D()
-  local.addPath(area, inverse)
-  g.fill(local)
+  const fade = p.gradient?.startAlpha < 1 || p.gradient?.endAlpha < 1
+  drawPaint(g, view, fade ? { ...p, gradient: { ...p.gradient, startAlpha: 1, endAlpha: 1 } } : p, board)
+  if (fade) {
+    g.globalCompositeOperation = 'destination-in'
+    const screen = new Path2D()
+    screen.rect(-1, -1, tile.width + 2, tile.height + 2)
+    const mask = new Path2D()
+    mask.addPath(screen, g.getTransform().inverse())
+    g.fillStyle = gradientFill(g, p)
+    g.fill(mask)
+  }
+  if (p.fade || p.offset) {
+    const mask = edgeMask(g, p)
+    g.resetTransform()
+    g.globalCompositeOperation = 'destination-in'
+    g.drawImage(mask, 0, 0)
+  }
   ctx.save()
   ctx.resetTransform()
   ctx.drawImage(tile, 0, 0)
@@ -134,7 +175,7 @@ function texturedGradient(ctx, view, p) {
 }
 
 // A region and the main canvas use the same clipping, stroke caps and joins.
-export function drawView(ctx, view, paints = view.paints) {
+function drawContent(ctx, view, paints, board) {
   if (!view.geometry.d) return
   ctx.save()
   ctx.globalAlpha *= view.opacity ?? 1
@@ -148,19 +189,79 @@ export function drawView(ctx, view, paints = view.paints) {
     return
   }
   ctx.lineJoin = ctx.lineCap = 'round'
-  for (const p of paints) {
-    if (p.clip) {
-      ctx.save()
-      ctx.clip(path(p.clip.d), p.clip.rule)
-    }
-    if (p.pattern && (p.gradient?.startAlpha < 1 || p.gradient?.endAlpha < 1))
-      texturedGradient(ctx, view, p)
-    else drawPaint(ctx, view, p)
-    if (p.clip) ctx.restore()
+  for (const p of paintPasses(paints)) {
+    const translucent = p.coatOpacity < 1
+    if (p.clip || translucent) ctx.save()
+    if (p.clip) ctx.clip(path(p.clip.d), p.clip.rule)
+    if (translucent) ctx.globalAlpha *= p.coatOpacity
+    if (
+      (translucent && p.medium && p.strength) ||
+      p.fade ||
+      p.offset ||
+      (p.medium && (p.gradient?.startAlpha < 1 || p.gradient?.endAlpha < 1))
+    )
+      compositePaint(ctx, view, p, board)
+    else drawPaint(ctx, view, p, board)
+    if (p.clip || translucent) ctx.restore()
   }
   ctx.restore()
 }
 
-export function drawItem(ctx, item) {
-  drawView(ctx, evaluate(item))
+function applyCut(ctx, cut, operation) {
+  if (cut.remaining === 1) return
+  ctx.save()
+  ctx.globalCompositeOperation = operation
+  ctx.globalAlpha = 1 - cut.remaining
+  if (cut.fade) {
+    const mask = edgeMask(ctx, cut)
+    ctx.resetTransform()
+    ctx.drawImage(mask, 0, 0)
+  } else {
+    ctx.fillStyle = '#000'
+    ctx.fill(path(cut.d), 'evenodd')
+  }
+  ctx.restore()
+}
+
+// Build the live mask once per pointer move, including symmetry copies.
+export function previewCuts(ctx, strokes) {
+  const mask = bitmap(1, ctx.canvas)
+  const g = mask.getContext('2d')
+  for (const stroke of strokes) {
+    g.setTransform(ctx.getTransform())
+    if (stroke.m) g.transform(...stroke.m)
+    applyCut(g, { ...stroke.edge, d: stroke.d, rule: 'evenodd' }, 'source-over')
+  }
+  return { mask, tile: bitmap(1, ctx.canvas) }
+}
+
+// Isolate the item's paint passes so a cut never erases its neighbors.
+export function drawView(ctx, view, paints = view.paints, board, preview) {
+  const { softCuts } = view.geometry
+  if (!softCuts.length && !preview) return drawContent(ctx, view, paints, board)
+  const tile = preview?.tile ?? bitmap(1, ctx.canvas)
+  const g = tile.getContext('2d')
+  if (preview) {
+    g.resetTransform()
+    g.clearRect(0, 0, tile.width, tile.height)
+  }
+  g.setTransform(ctx.getTransform())
+  drawContent(g, view, paints, board)
+  if (view.transform) g.transform(...view.transform)
+  for (const cut of softCuts) applyCut(g, cut, 'destination-out')
+  if (preview) {
+    g.save()
+    g.resetTransform()
+    g.globalCompositeOperation = 'destination-out'
+    g.drawImage(preview.mask, 0, 0)
+    g.restore()
+  }
+  ctx.save()
+  ctx.resetTransform()
+  ctx.drawImage(tile, 0, 0)
+  ctx.restore()
+}
+
+export function drawItem(ctx, item, board) {
+  drawView(ctx, evaluate(item), undefined, board)
 }

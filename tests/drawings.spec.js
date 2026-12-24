@@ -99,7 +99,6 @@ test('v1 autosave drawings survive editing after undoing a document creation', a
         const frame = {
           bg: '#ffffff',
           palette: ['#ffffff'],
-          style: { preset: 'none' },
           layers: [
             {
               id: 'ink',

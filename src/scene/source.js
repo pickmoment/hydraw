@@ -1,5 +1,6 @@
 import { strokePath, blobPath } from '../geometry/index.js'
 import { penLine, penOutline } from '../geometry/pen.js'
+import { hardEdge, isSoftCut } from '../effects/edges.js'
 
 export const isPen = (i) => !!(i.spine || i.points?.length)
 export const sourceKind = (i) => (i.text ? 'text' : i.balls ? 'blob' : isPen(i) ? 'pen' : 'path')
@@ -19,6 +20,27 @@ export function setEditPath(i, d, cutIndex) {
     detachSource(i)
     i.d = d
   }
+}
+
+function storeEdges(item, edges) {
+  if (edges.some(isSoftCut)) item.cutEdges = edges
+  else delete item.cutEdges
+}
+
+export function setCutEdge(item, index, edge) {
+  const edges = item.cutEdges ?? item.cuts.map(() => hardEdge)
+  storeEdges(item, edges.with(index, edge))
+}
+
+export function removeCut(item, index) {
+  if (!item.cuts?.[index]) return
+  if (item.cuts.length === 1) {
+    delete item.cuts
+    delete item.cutEdges
+    return
+  }
+  item.cuts = item.cuts.toSpliced(index, 1)
+  if (item.cutEdges) storeEdges(item, item.cutEdges.toSpliced(index, 1))
 }
 
 // Text shaping is asynchronous. Its producer supplies the same portable
@@ -53,7 +75,20 @@ export function detachSource(i) {
 // Keep that editing capability through a canvas resize when it has no
 // attached local paint or cuts. All other sources use the object matrix.
 export function resizeLiveBlob(i, { x, y, scale }) {
-  if (!i.balls || i.m || i.patches || i.cuts || i.gradient?.x1 != null || i.pattern) return false
+  if (
+    !i.balls ||
+    i.m ||
+    i.patches ||
+    i.cuts ||
+    i.gradient?.x1 != null ||
+    i.medium ||
+    i.touches ||
+    i.underpaint ||
+    i.fade ||
+    i.edgeAlpha ||
+    i.offset
+  )
+    return false
   i.balls = i.balls.map((b) => ({
     ...b,
     x: x + b.x * scale,

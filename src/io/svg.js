@@ -1,10 +1,12 @@
 import paper from 'paper'
 import { id, values, layer } from '../scene/model.js'
-import { evaluate } from '../scene/object.js'
+import { evaluate, paintPasses } from '../scene/object.js'
 import { pickerHex } from '../scene/gradient.js'
-import { cutMask } from '../scene/cut-mask.js'
+import { cutMask, svgEdgeMask } from '../scene/cut-mask.js'
 import { escape } from '../shared/escape.js'
-import { grainPattern, fillTiles } from '../scene/pencil.js'
+import { grainPattern } from '../scene/pencil.js'
+import { boardTile } from '../effects/tiles.js'
+import { paintLayers } from '../effects/paint.js'
 import { lineStyle } from '../geometry/pen.js'
 import { getPenStyle, variableWidth } from '../geometry/pen-style.js'
 
@@ -21,6 +23,24 @@ export function exportSVG(doc) {
   let defs = '',
     n = 0,
     below = ''
+  const images = new Map(),
+    patterns = new Map()
+  function pattern(tile, matrix) {
+    if (!images.has(tile)) {
+      const key = 'surface' + ++n
+      images.set(tile, key)
+      defs += `<image id="${key}" width="${tile.width}" height="${tile.height}" href="${tile.toDataURL()}"/>`
+    }
+    const transform = matrix ? ` patternTransform="matrix(${values(matrix).join(' ')})"` : ''
+    const image = images.get(tile)
+    const id = image + transform
+    if (!patterns.has(id)) {
+      const key = 'grainTile' + ++n
+      patterns.set(id, key)
+      defs += `<pattern id="${key}" width="${tile.width}" height="${tile.height}" patternUnits="userSpaceOnUse"${transform}><use href="#${image}"/></pattern>`
+    }
+    return 'url(#' + patterns.get(id) + ')'
+  }
   const groups = doc.layers
     .map((l, j) => {
       if (!l.visible || !l.opacity || !l.items.length || (l.clip && !below)) {
@@ -35,23 +55,29 @@ export function exportSVG(doc) {
         let body = i.raster
           ? `<image width="${i.rasterWidth}" height="${i.rasterHeight}" href="${escape(i.raster)}"/>`
           : ''
-        for (const p of i.raster ? [] : paints) {
+        for (const p of i.raster ? [] : paintPasses(paints)) {
           const color = escape(p.color)
           const paintStyle = (value) =>
             p.stroke
               ? `fill="none" stroke="${value}" stroke-width="${+p.width}"`
-              : `fill="${value}" fill-rule="${p.rule}"`
+              : `fill="${value}" fill-rule="${p.rule}"` +
+                (p.offset > 0 ? ` stroke="${value}" stroke-width="${p.offset * 2}"` : '')
           let style = paintStyle(color)
+          const fade = p.gradient?.startAlpha < 1 || p.gradient?.endAlpha < 1
+          let gradientKey
           let d = p.d
           if (p.gradient) {
-            const key = 'gradient' + ++n
-            defs += svgGradient(key, color, p.gradient)
-            style = paintStyle(`url(#${key})`)
+            gradientKey = 'gradient' + ++n
+            defs += svgGradient(gradientKey, color, p.gradient)
+            style = paintStyle(`url(#${gradientKey})`)
           } else if (
             pen?.aspect === 1 &&
             !variableWidth(pen) &&
             !texture &&
-            !p.pattern &&
+            !p.medium &&
+            !p.touches &&
+            !p.offset &&
+            !p.fade &&
             !i.patches?.length &&
             /[lLhHvVcCsSqQ]/.test(i.spine)
           ) {
@@ -66,25 +92,52 @@ export function exportSVG(doc) {
             style = `fill="url(#${key})" fill-rule="${p.rule}"`
           }
           let mark = `<path d="${escape(d)}" ${style}/>`
-          if (p.pattern) {
-            const key = 'texture' + ++n
-            const tile = fillTiles[p.pattern]
-              .map(({ d, color, alpha }) => `<path d="${d}" fill="${color}" opacity="${alpha}"/>`)
+          if ((p.medium && p.strength) || (fade && p.offset > 0)) {
+            let overlay = (p.medium && p.strength ? paintLayers(p, doc.board, m) : [])
+              .map(({ tile, matrix, strength, clip }) => {
+                const path = `<path d="${escape(d)}" ${paintStyle(pattern(tile, matrix))} opacity="${strength}"/>`
+                if (!clip) return path
+                const key = 'brush' + ++n
+                defs += `<clipPath id="${key}"><path d="${escape(clip)}" clip-rule="evenodd"/></clipPath>`
+                return `<g clip-path="url(#${key})">${path}</g>`
+              })
               .join('')
-            defs += `<pattern id="${key}" width="32" height="32" patternUnits="userSpaceOnUse">${tile}</pattern>`
-            const overlay = `<path d="${escape(d)}" ${paintStyle('url(#' + key + ')')} opacity="${p.strength}"/>`
-            if (p.gradient?.startAlpha < 1 || p.gradient?.endAlpha < 1) {
-              defs += `<mask id="fade${n}" style="mask-type:alpha">${mark}</mask>`
+            if (p.medium === 'watercolor' && !p.stroke) {
+              const key = 'rim' + ++n
+              defs += `<clipPath id="${key}"><path d="${escape(d)}" clip-rule="${p.rule}"/></clipPath>`
+              overlay += [10, 4, 1.5]
+                .map(
+                  (width) =>
+                    `<path clip-path="url(#${key})" d="${escape(d)}" fill="none" stroke="#332044" stroke-width="${width}" opacity="${p.strength * 0.12}"/>`,
+                )
+                .join('')
+            }
+            if (fade) {
+              n++
+              // Apply alpha once across the union of fill and expanded stroke.
+              // Using both as the mask would double the opacity where they overlap.
+              let alpha = mark
+              if (p.offset > 0) {
+                const { x, y, w, h } = geometry.inkBounds
+                const pad = p.offset + 1
+                alpha = `<rect x="${x - pad}" y="${y - pad}" width="${w + 2 * pad}" height="${h + 2 * pad}" fill="url(#${gradientKey})"/>`
+              }
+              defs += `<mask id="fade${n}" style="mask-type:alpha">${alpha}</mask>`
               defs += svgGradient('opaque' + n, color, { ...p.gradient, startAlpha: 1, endAlpha: 1 })
               mark = `<g mask="url(#fade${n})"><path d="${escape(d)}" ${paintStyle('url(#opaque' + n + ')')}/>${overlay}</g>`
             } else mark += overlay
+          }
+          if (p.offset || p.fade) {
+            const key = 'edge' + ++n
+            defs += svgEdgeMask(key, p, geometry.inkBounds)
+            mark = `<g mask="url(#${key})">${mark}</g>`
           }
           if (p.clip) {
             const key = 'paint' + ++n
             defs += `<clipPath id="${key}"><path d="${escape(p.clip.d)}" clip-rule="${p.clip.rule}"/></clipPath>`
             mark = `<g clip-path="url(#${key})">${mark}</g>`
           }
-          body += mark
+          body += p.coatOpacity < 1 ? `<g opacity="${p.coatOpacity}">${mark}</g>` : mark
         }
         if (transform) body = `<g${transform}>${body}</g>`
         if (opacity < 1) body = `<g opacity="${opacity}">${body}</g>`
@@ -102,7 +155,12 @@ export function exportSVG(doc) {
       return `<g data-name="${escape(l.name)}" opacity="${+l.opacity}" style="mix-blend-mode:${escape(l.blend)}"><g id="${below}">${g}</g></g>`
     })
     .join('')
-  return `<svg xmlns="http://www.w3.org/2000/svg" ${size} viewBox="0 0 ${doc.width} ${doc.height}" stroke-linecap="round" stroke-linejoin="round"><defs>${defs}</defs><rect ${size} fill="${escape(doc.bg)}"/>${groups}</svg>`
+  const board = doc.board
+  const surface =
+    board && board.kind !== 'plain' && board.strength
+      ? `<rect ${size} fill="${pattern(boardTile(board), new DOMMatrix().scale(board.scale))}" opacity="${board.strength}"/>`
+      : ''
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${size} viewBox="0 0 ${doc.width} ${doc.height}" stroke-linecap="round" stroke-linejoin="round"><defs>${defs}</defs><rect ${size} fill="${escape(doc.bg)}"/>${groups}${surface}</svg>`
 }
 // Read only local two-stop references. Hydraw fits the gradient to each
 // shape, so a linear gradient retains its direction through later edits.

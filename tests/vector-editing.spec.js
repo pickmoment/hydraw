@@ -7,6 +7,85 @@ async function blankDrawing(page) {
   await page.locator('[data-action="new:0"]').click()
 }
 
+const overlapping =
+  '<rect x="100" y="200" width="550" height="400" fill="#ff0000"/>' +
+  '<rect x="300" y="250" width="550" height="400" fill="#00ff00"/>' +
+  '<rect x="500" y="300" width="550" height="400" fill="#0000ff"/>'
+
+test('overlap order drives rendering, picking, history, offline reload and SVG export', async ({
+  page,
+}, info) => {
+  const { click } = await setup(page, overlapping, true)
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const order = async () => (await save(page)).map((i) => i.fill)
+  const [red, green, blue] = await order()
+  const pixel = (x) =>
+    page.locator('#art').evaluate((canvas, x) => {
+      const rgb = canvas
+        .getContext('2d')
+        .getImageData((x * canvas.width) / 1200, (420 * canvas.height) / 900, 1, 1).data
+      return Array.from(rgb).slice(0, 3)
+    }, x)
+  await click(180, 420)
+  await expect(button('맨 뒤로')).toBeDisabled()
+  await expect(button('한 단계 뒤로')).toBeDisabled()
+  expect(await pixel(400)).toEqual([0, 255, 0])
+  await button('한 단계 앞으로').click()
+  expect(await order()).toEqual([green, red, blue])
+  expect(await pixel(400)).toEqual([255, 0, 0])
+  expect(await pixel(550)).toEqual([0, 0, 255])
+  await page.screenshot({ path: info.outputPath('order.png') })
+  await button('맨 앞으로').click()
+  await expect(button('한 단계 앞으로')).toBeDisabled()
+  expect(await pixel(550)).toEqual([255, 0, 0])
+  await click(80, 80)
+  await click(550, 420)
+  await button('한 단계 뒤로').click()
+  expect(await order()).toEqual([green, red, blue])
+  await button('맨 뒤로').click()
+  expect(await order()).toEqual([red, green, blue])
+  await page.keyboard.press('Control+Shift+]')
+  expect(await order()).toEqual([green, blue, red])
+  await page.keyboard.press('Control+z')
+  expect(await order()).toEqual([red, green, blue])
+  await page.keyboard.press('Control+y')
+  await page.waitForSelector('#status[title*=저장됨]')
+  await page.reload()
+  await expect.poll(() => pixel(550)).toEqual([255, 0, 0])
+  expect(await order()).toEqual([green, blue, red])
+  await page.locator('[data-action="panel:export"]').click()
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('[data-action="svg"]').click(),
+  ])
+  const svg = await readFile(await download.path(), 'utf8')
+  const positions = [green, blue, red].map((c) => svg.indexOf('fill="' + c + '"'))
+  expect(positions[0]).toBeGreaterThan(-1)
+  expect(positions[1]).toBeGreaterThan(positions[0])
+  expect(positions[2]).toBeGreaterThan(positions[1])
+})
+
+test('mobile selection settings reorder objects without losing node editing', async ({ page }, info) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  const { click } = await setup(page, overlapping)
+  await click(180, 420)
+  await toolOptions(page)
+  const panel = page.locator('#panel')
+  const button = (name) => panel.getByRole('button', { name, exact: true })
+  await button('한 단계 앞으로').click()
+  await expect(button('한 단계 뒤로')).toBeEnabled()
+  expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await page.screenshot({ path: info.outputPath('order-mobile.png') })
+  await button('노드 편집').click()
+  await button('맨 앞으로').click()
+  await expect(page.locator('[data-handle=node]')).toHaveCount(4)
+  await expect(button('맨 앞으로')).toBeDisabled()
+  await page.keyboard.press('Control+[')
+  await expect(button('맨 앞으로')).toBeEnabled()
+  await expect(page.locator('[data-handle=node]')).toHaveCount(4)
+  expect((await save(page)).map((i) => i.fill)).toEqual(['#00ff00', '#ff0000', '#0000ff'])
+})
+
 test('align, distribute and paste an independent group into another drawing', async ({ page }) => {
   await setup(
     page,
@@ -74,11 +153,9 @@ test('gradient controls, canvas, project reopen and SVG re-import retain both co
   const buffer = await readFile(await svg.path())
   expect(buffer.toString()).toContain('<radialGradient')
   await blankDrawing(page)
-  const imported = page.locator('#quick-layers').getByText('가져온 SVG', { exact: true })
-  await expect(imported).toHaveCount(0)
   await page.locator('#file').setInputFiles({ name: 'gradient.svg', mimeType: 'image/svg+xml', buffer })
-  // The toast may still describe the first import. Wait for this document's layer.
-  await expect(imported).toBeVisible()
   await expect.poll(pixels).toEqual([-1, 1, -1])
+  await page.locator('#side .layer-button').click()
+  await expect(page.locator('.layerRow .grow').getByText('가져온 SVG', { exact: true })).toBeVisible()
   expect((await save(page)).at(-1)).toMatchObject({ fill: item.fill, gradient: item.gradient })
 })

@@ -5,6 +5,7 @@ import { readSize } from '../ui/size.js'
 import { pendingImages } from '../scene/raster.js'
 
 export function createActions({
+  palettes,
   state,
   session,
   modal,
@@ -20,6 +21,7 @@ export function createActions({
   renameDrawing,
   canvasView,
   focusMode,
+  toggleSketch,
   commit,
   update,
   notify,
@@ -35,6 +37,7 @@ export function createActions({
   const { drawings } = session
   return async function action(key) {
     const [a, v] = key.split(':')
+    if (a === 'toggleSketch') return toggleSketch()
     if (state.curve) {
       if (a === 'curveCancel') return input.curve.cancel()
       if (a === 'curveFinish') return input.curve.finish()
@@ -43,6 +46,10 @@ export function createActions({
         ![
           'hand',
           'color',
+          'pick',
+          'editColor',
+          'palettes',
+          'dismiss',
           'fit',
           'plus',
           'minus',
@@ -67,6 +74,8 @@ export function createActions({
         'focusMode',
         'properties',
         'editColor',
+        'palettes',
+        'dismiss',
       ].includes(a) &&
       !['panel:color', 'tool:text'].includes(key)
     ) {
@@ -84,18 +93,11 @@ export function createActions({
         else open(state.tool === 'text' ? 'tool' : '')
         break
       case 'editColor':
-        open('color')
+        open(state.panel === 'color' ? '' : 'color')
         break
-      case 'pinLayer': {
-        const layer = state.doc.layers.at(-1 - Number(v))
-        if (!layer) return
-        state.pin = state.pin === layer.id ? null : layer.id
-        state.selected = null
-        state.mode = 'move'
-        close()
-        input.overlay()
+      case 'palettes':
+        palettes()
         break
-      }
       case 'hand':
         state.hand = !state.hand
         state.picking = false
@@ -276,6 +278,7 @@ export function createActions({
         break
       case 'selectAll':
         if (state.tool !== 'transform') tool('transform')
+        state.selected = null
         state.ids = new Set(selectable(state).map((i) => i.id))
         state.mode = 'move'
         input.overlay()
@@ -299,11 +302,17 @@ export function createActions({
       case 'group':
       case 'ungroup':
       case 'nudge':
+      case 'scaleNodes':
+      case 'order':
       case 'duplicate':
+      case 'removeDivider':
       case 'delete':
         if (editSelection(state, a, v)) {
+          const refocus =
+            (a === 'scaleNodes' || a === 'order') && document.activeElement.dataset.action === key
           commit()
           panels()
+          if (refocus) document.querySelector(`[data-action="${key}"]`)?.focus({ preventScroll: true })
         }
         break
       case 'pick':

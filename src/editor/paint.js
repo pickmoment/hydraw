@@ -1,9 +1,8 @@
 import { render } from '../scene/index.js'
 import { maxSide } from '../shared/dimensions.js'
 export function createPainter(state, art) {
-  let scheduled, slow, latestFast
-  function paint(fast = false) {
-    latestFast = fast
+  let scheduled
+  function paint() {
     if (scheduled) return
     scheduled = requestAnimationFrame(() => {
       scheduled = null
@@ -24,9 +23,7 @@ export function createPainter(state, art) {
             })),
           }
         : state.doc
-      render(doc, art, { s, keep: true, fast: latestFast, eraser: state.eraserPreview })
-      clearTimeout(slow)
-      if (latestFast) slow = setTimeout(() => paint(), 180)
+      render(doc, art, { s, keep: true, eraser: state.eraserPreview })
     })
   }
 

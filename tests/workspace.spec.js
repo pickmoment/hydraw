@@ -6,7 +6,7 @@ test('empty workspace clicks clear the selection while a drag preserves the tool
   const { drag, click } = await setup(page)
   const active = page.locator('#dock .tool.active')
   await expect(active).toHaveText('선택')
-  await expect(page.locator('#dock button')).toHaveCount(6)
+  await expect(page.locator('#dock button')).toHaveCount(7)
   await page.keyboard.press('p')
   await drag(300, 400, 600, 400)
   const box = await page.locator('#paper').boundingBox()

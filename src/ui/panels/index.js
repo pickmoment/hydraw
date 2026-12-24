@@ -3,7 +3,7 @@ import { createControls } from './controls.js'
 import { filePanel, exportPanel, soundPanel } from './file.js'
 import { toolPanel, symmetryPanel } from './tools.js'
 import { layersPanel, bindLayersPanel } from './layers.js'
-import { stylePanel, drawStylePreviews } from './style.js'
+import { boardPanel } from './board.js'
 import { colorPanel, bindColorInputs } from './color.js'
 import { bindTextPanel } from './text.js'
 
@@ -14,7 +14,7 @@ const panels = {
   tool: { title: '도구 설정', render: toolPanel, mount: bindTextPanel },
   sym: { title: '대칭', render: symmetryPanel, position: 'right' },
   layers: { title: '레이어', render: layersPanel, mount: bindLayersPanel, position: 'right' },
-  style: { title: '스타일', render: stylePanel, mount: drawStylePreviews, position: 'right' },
+  board: { title: '그림판', render: boardPanel, position: 'right' },
   color: { title: '색상', render: colorPanel, mount: bindColorInputs, position: 'left' },
 }
 
@@ -44,9 +44,11 @@ export function showPanels(context) {
     panel.dataset.settings === settingsKey &&
     panel.classList.contains('settings-collapsed')
   const toggle =
-    key === 'tool'
-      ? `<button class="settings-toggle" type="button" aria-controls="panel-body">${icon('ChevronDown', 17)}</button>`
-      : ''
+    key === 'color'
+      ? `<button class="mobile-palettes" data-action="palettes" aria-label="팔레트 관리" aria-haspopup="dialog">${icon('Palette', 17)}팔레트 관리</button>`
+      : key === 'tool'
+        ? `<button class="settings-toggle" type="button" aria-controls="panel-body">${icon('ChevronDown', 17)}</button>`
+        : ''
   panel.hidden = false
   panel.dataset.settings = settingsKey
   panel.dataset.pos = isText ? 'text' : (position ?? key)

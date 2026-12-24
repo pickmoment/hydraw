@@ -49,7 +49,7 @@ export function createBezier(s, { activeLayer, matrices, overlay, panels, notify
     const { p } = base
     if (!s.curve) {
       const l = activeLayer()
-      const divider = s.tool === 'fill'
+      const divider = s.sketching
       if (!divider && !layerEditable(l)) {
         notify('레이어를 표시하고 잠금을 해제하세요.')
         return

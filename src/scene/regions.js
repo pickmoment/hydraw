@@ -1,10 +1,11 @@
 import paper from 'paper'
 import { bitmap, drawView } from './canvas.js'
-import { evaluate } from './object.js'
-import { editableContours } from './object.js'
-import { layerEditable } from './hierarchy.js'
+import { editableContours, evaluate } from './object.js'
+import { layerEditable, layerVisible } from './hierarchy.js'
 import { hit } from './hit-test.js'
+import { isPen } from './source.js'
 import { id, matrix, values, local } from './model.js'
+import { edgeScale } from '../effects/edges.js'
 import { pickerHex } from './gradient.js'
 import { connectedGlyphContours } from '../geometry/glyph.js'
 import { traceFill } from '../geometry/fill.js'
@@ -31,7 +32,17 @@ function surface(sources, p) {
 function boundaryMask(doc, sources, subject, ctx) {
   const { width, height } = doc
   // A fade and its texture do not change the geometry of a painted region.
-  const opaque = (p) => ({ ...p, color: '#000', gradient: undefined, pattern: undefined })
+  const opaque = (p) => ({
+    ...p,
+    color: '#000',
+    gradient: undefined,
+    medium: undefined,
+    fade: 0,
+    offset: 0,
+    touches: undefined,
+    underpaint: undefined,
+    coatOpacity: undefined,
+  })
   let labels
   if (subject) {
     const { view, paint, n } = subject
@@ -78,14 +89,67 @@ function localPath(item, d) {
   return outline.pathData
 }
 
-export function setFaceStyle({ i, index }, color, style, a, b) {
+// Freeze the connected area at pointer down, before any brush marks are applied.
+export function touchFace(doc, pin, p) {
+  const sources = doc.layers.filter(layerVisible)
+  const subject = hit({ layers: sources }, p, null, true, 0)
+  if (
+    !subject ||
+    !layerEditable(subject.l, pin) ||
+    subject.i.raster ||
+    isPen(subject.i) ||
+    !subject.paint.medium ||
+    !subject.paint.strength ||
+    subject.paint.stroke ||
+    !subject.view.opacity
+  )
+    return
+  // Test the pigment in isolation. A background or a lower layer may show
+  // through a transparent stop or a margin left by a negative edge offset.
+  const sample = bitmap(1, { width: 1, height: 1 }).getContext('2d')
+  sample.translate(0.5 - p.x, 0.5 - p.y)
+  drawView(sample, subject.view, [{ ...subject.paint, touches: undefined, medium: undefined }])
+  if (!sample.getImageData(0, 0, 1, 1).data[3]) return
+  const ctx = bitmap(1, doc).getContext('2d', { willReadFrequently: true })
+  const region = traceFill(boundaryMask(doc, sources, subject, ctx), p.x, p.y, 0, true)
+  if (!region) return
+  const {
+    i,
+    paint: { index },
+  } = subject
+  const target = index == null ? i : i.patches[index]
+  const clip = region.d ? localPath(i, region.d) : i.contourFills ? subject.paint.d : undefined
+  return { i, index, previous: target.touches ?? [], clip }
+}
+
+// Only a new application adds a coat. Sliders and gradient handles edit
+// the current paint in place, without copying geometry or accumulating color.
+export function setFaceStyle({ i, index }, color, style, a, b, apply = false) {
   const target = index == null ? i : { ...i.patches[index] }
+  if (apply) {
+    if (style?.overpaint && target.fill) {
+      const { fill, gradient, medium, strength, offset, fade, edgeAlpha, touches, coatOpacity } = target
+      target.underpaint = [
+        ...(target.underpaint ?? []),
+        { fill, gradient, medium, strength, offset, fade, edgeAlpha, touches, coatOpacity },
+      ]
+    } else delete target.underpaint
+    delete target.touches
+  }
+  if (style?.overpaint) target.coatOpacity = style.coatOpacity
+  else delete target.coatOpacity
   target.fill = color
   delete target.gradient
-  delete target.pattern
+  delete target.medium
   delete target.strength
-  if (style?.pattern && style.pattern !== 'none' && style.strength > 0) {
-    target.pattern = style.pattern
+  if (style?.fade) target.fade = style.fade / edgeScale(i)
+  else delete target.fade
+  if (style?.edgeAlpha) target.edgeAlpha = style.edgeAlpha
+  else delete target.edgeAlpha
+  if (style?.offset) target.offset = style.offset
+  else delete target.offset
+  if (style?.medium && style.medium !== 'plain') {
+    target.medium = style.medium
     target.strength = style.strength
   }
   if (style && style.type !== 'solid') {
@@ -99,18 +163,18 @@ export function setFaceStyle({ i, index }, color, style, a, b) {
   if (index != null) i.patches = i.patches.with(index, target)
 }
 
-function paintSurface(subject, region, color) {
+function paintSurface(subject, region, color, overpaint) {
   const {
     i,
     part,
     count,
     paint: { index, stroke },
   } = subject
-  if (!region.wholeLabel) {
+  if (!region.wholeLabel || (overpaint && region.d)) {
     const d = localPath(i, region.d)
     const patches = i.patches ?? []
     if (patches.at(-1)?.d !== d || !!patches.at(-1).stroke !== !!stroke)
-      i.patches = [...patches, { d, fill: color, ...(stroke ? { stroke: true } : {}) }]
+      i.patches = [...patches, { d, ...(stroke ? { stroke: true } : {}) }]
     return { i, index: i.patches.length - 1 }
   } else if (index != null) return { i, index }
   else if (stroke) i.stroke = color
@@ -128,6 +192,7 @@ export function fillAt(doc, sources, destination, mode, pin, points, color, gap,
   const ctx = bitmap(1, doc).getContext('2d', { willReadFrequently: true })
   let applied = false,
     locked = false
+  const coated = new Set()
   for (const p of points) {
     ctx.clearRect(0, 0, doc.width, doc.height)
     const subject = surface(sources, p)
@@ -143,7 +208,13 @@ export function fillAt(doc, sources, destination, mode, pin, points, color, gap,
     }
     const boundaries = boundaryMask(doc, sources, subject, ctx)
     if (subject && !boundaries.labels[Math.floor(p.y) * doc.width + Math.floor(p.x)]) continue
-    const styled = style && (style.type !== 'solid' || style.pattern !== 'none')
+    const styled =
+      style &&
+      (style.overpaint ||
+        style.type !== 'solid' ||
+        style.medium !== 'plain' ||
+        style.fade ||
+        style.offset)
     const reusable =
       direct &&
       (subject.paint.index != null ||
@@ -153,7 +224,7 @@ export function fillAt(doc, sources, destination, mode, pin, points, color, gap,
     const region = traceFill(boundaries, p.x, p.y, gap, !!reusable)
     if (!region) continue
     let face
-    if (direct) face = paintSurface(subject, region, color)
+    if (direct) face = paintSurface(subject, region, color, style?.overpaint)
     else {
       const previous = hit(doc, p, destination.id, false, 0)?.i
       if (
@@ -165,13 +236,17 @@ export function fillAt(doc, sources, destination, mode, pin, points, color, gap,
       )
         face = { i: previous }
       else {
-        const i = { id: id(), d: region.d, fill: color, rule: 'evenodd' }
+        const i = { id: id(), d: region.d, rule: 'evenodd' }
         destination.items.push(i)
         face = { i }
       }
     }
     if (face) {
-      setFaceStyle(face, color, style, p, p.end)
+      // Several symmetry copies can land on the same connected face.
+      const key = face.i.id + ':' + (face.index ?? 'base')
+      if (style?.overpaint && coated.has(key)) continue
+      setFaceStyle(face, color, style, p, p.end, true)
+      if (style?.overpaint) coated.add(key)
       onPaint?.(face)
     }
     applied = true

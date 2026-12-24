@@ -1,7 +1,7 @@
 import { bounds } from './hit-test.js'
-import { id, matrix, values } from './model.js'
+import { id, matrix, values, transformDivider } from './model.js'
 import { refresh } from './source.js'
-import { nodeEdit, shiftNodes, deleteNodes, isNodeMode } from './node-edit.js'
+import { nodeEdit, shiftNodes, deleteNodes, isNodeMode, scaleNodes } from './node-edit.js'
 import {
   groupAncestors,
   groupPath,
@@ -36,7 +36,27 @@ function selectedNodes(hierarchy, ids) {
 }
 
 export const selectedItems = (s) =>
-  s.ids.size ? selectedNodes(hierarchyOf(s), s.ids).map(({ item }) => item) : []
+  s.selectedDivider
+    ? [s.selectedDivider]
+    : s.ids.size
+      ? selectedNodes(hierarchyOf(s), s.ids).map(({ item }) => item)
+      : []
+
+// Expose just the editable path to the node tools. A divider never joins
+// a layer, receives paint, or becomes an exported drawing object.
+export function selectDivider(s, index) {
+  s.selected = null
+  s.mode = 'nodes'
+  s.selectedDivider = {
+    index,
+    get d() {
+      return s.doc.dividers[index]
+    },
+    set d(value) {
+      s.doc.dividers = s.doc.dividers.with(index, value)
+    },
+  }
+}
 
 const rootsOf = (nodes) => [...new Set(nodes.map((node) => node.root))]
 export const selectionCount = (s) => rootsOf(selectedNodes(hierarchyOf(s), s.ids)).length
@@ -49,6 +69,7 @@ export const selectable = (s) =>
 export function selectHit(s, item, add) {
   const root = hierarchyOf(s).byId.get(item.id)?.root
   if (!root?.editable) return false
+  s.selectedDivider = null
   const members = membersOf(root)
   const remove = add && members.every(({ item }) => s.ids.has(item.id))
   if (!add) s.ids.clear()
@@ -165,6 +186,7 @@ export function pasteSelection(s) {
   clip.target = docId
   clip.step = step
   s.ids = new Set(copies.map((item) => item.id))
+  s.selectedDivider = null
   s.mode = 'move'
   s.ball = s.nodeEdit = null
   s.picking = s.hand = false
@@ -203,20 +225,112 @@ function arrange(nodes, op, arg) {
   return true
 }
 
+// Items are painted from back to front. Only a boundary between selected
+// and unselected items in the same layer permits a change in that direction.
+export function orderDirections(doc, items) {
+  const selected = new Set(items)
+  let forward = false,
+    backward = false
+  for (const layer of doc.layers) {
+    let previous
+    for (const item of layer.items) {
+      const current = selected.has(item)
+      if (previous === true && !current) forward = true
+      if (previous === false && current) backward = true
+      previous = current
+    }
+  }
+  return { forward, backward }
+}
+
+function reorder(hierarchy, nodes, direction) {
+  if (!['front', 'forward', 'backward', 'back'].includes(direction)) return false
+  const selected = new Set(nodes)
+  const forward = direction === 'front' || direction === 'forward'
+  const toEdge = direction === 'front' || direction === 'back'
+  let changed = false
+  for (const { layer, objects } of hierarchy.layers) {
+    if (!objects.some((n) => selected.has(n))) continue
+    // Treat adjacent members of the same group as one step. Never regroup
+    // interleaved objects or move members across a layer boundary.
+    const runs = []
+    for (const node of objects) {
+      if (runs.at(-1)?.root !== node.root)
+        runs.push({ root: node.root, moving: selected.has(node), items: [] })
+      runs.at(-1).items.push(node.item)
+    }
+    if (toEdge) {
+      const moving = runs.filter((r) => r.moving)
+      const rest = runs.filter((r) => !r.moving)
+      if (!rest.length) continue
+      const ordered = forward ? rest.concat(moving) : moving.concat(rest)
+      if (ordered.every((run, i) => run === runs[i])) continue
+      layer.items = ordered.flatMap((r) => r.items)
+    } else {
+      // Walk from the destination edge so a consecutive selection moves
+      // together and no member advances twice.
+      const step = forward ? 1 : -1
+      let moved = false
+      for (let i = forward ? runs.length - 2 : 1; i >= 0 && i < runs.length; i -= step) {
+        if (!runs[i].moving || runs[i + step].moving) continue
+        ;[runs[i], runs[i + step]] = [runs[i + step], runs[i]]
+        moved = true
+      }
+      if (!moved) continue
+      layer.items = runs.flatMap((r) => r.items)
+    }
+    changed = true
+  }
+  return changed
+}
+
+function editNodes(s, item, op, arg) {
+  const edit = nodeEdit(s, item)
+  if (op === 'delete') return deleteNodes(edit)
+  if (op === 'scaleNodes') {
+    if (s.picking || (arg !== 'grow' && arg !== 'shrink')) return false
+    // Inverse steps let the user go back and forth without drifting.
+    const ratio = 1 + s.nodeScaleStep / 100
+    return scaleNodes(edit, arg === 'grow' ? ratio : 1 / ratio)
+  }
+  const [x, y] = arg.split(',').map(Number)
+  const m = matrix(item).inverse()
+  return shiftNodes(edit, m.a * x + m.c * y, m.b * x + m.d * y)
+}
+
 export function editSelection(s, op, arg) {
+  const editPath = isNodeMode(s.mode) && ['delete', 'nudge', 'scaleNodes'].includes(op)
+  const divider = s.selectedDivider
+  if (divider) {
+    if (op === 'removeDivider' || (op === 'delete' && !s.nodeEdit?.selected.size)) {
+      s.doc.dividers = s.doc.dividers.toSpliced(divider.index, 1)
+      s.selected = null
+      s.mode = 'move'
+      return true
+    }
+    if (op === 'nudge' && !s.nodeEdit?.selected.size) {
+      const [x, y] = arg.split(',').map(Number)
+      divider.d = transformDivider(divider.d, new DOMMatrix().translate(x, y))
+      return true
+    }
+    if (op === 'duplicate') {
+      const copy = transformDivider(divider.d, new DOMMatrix().translate(28, 28))
+      s.doc.dividers = [...s.doc.dividers, copy]
+      selectDivider(s, s.doc.dividers.length - 1)
+      return true
+    }
+    return editPath && editNodes(s, divider, op, arg)
+  }
   if (!s.ids.size) return false
   const hierarchy = hierarchyOf(s)
   const nodes = selectedNodes(hierarchy, s.ids)
   if (!nodes.length) return false
-  if (isNodeMode(s.mode) && (op === 'delete' || op === 'nudge')) {
+  if (op === 'order') return reorder(hierarchy, nodes, arg)
+  if (editPath) {
     if (nodes.length !== 1) return false
     const item = nodes[0].item
     if (s.mode === 'cuts' ? !item.cuts?.[s.cutIndex] : item.text || item.raster) return false
-    const edit = nodeEdit(s, item)
-    if (op === 'delete') return deleteNodes(edit)
-    const [x, y] = arg.split(',').map(Number)
-    const m = matrix(item).inverse()
-    return shiftNodes(edit, m.a * x + m.c * y, m.b * x + m.d * y)
+    return editNodes(s, item, op, arg)
   }
   if (s.mode === 'balls' && nodes.length === 1 && (op === 'delete' || op === 'nudge')) {
     const item = nodes[0].item

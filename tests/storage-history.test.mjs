@@ -11,7 +11,6 @@ const scene = (docId) => ({
   height: 600,
   bg: 'none',
   palette: [],
-  style: {},
   layers: [{ id: 'ink', name: '잉크', items: [] }],
 })
 const stroke = (id) => ({ id: String(id), d: 'M0 0L' + id + ' 1' })

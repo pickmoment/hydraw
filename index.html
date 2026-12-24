@@ -38,6 +38,18 @@
           aria-orientation="vertical"
           aria-label="속성 패널 너비"
         ></div>
+        <div id="workspace-controls" class="float">
+          <button id="quick-tool" data-action="panel:tool"></button>
+          <div class="line color-heading">
+            <h3>색상</h3>
+            <button id="current-color" data-action="editColor" aria-controls="panel"></button>
+            <button data-action="pick" title="스포이트 (I)" aria-label="스포이트"></button>
+            <button data-action="palettes" title="팔레트 관리" aria-label="팔레트 관리" aria-haspopup="dialog"></button>
+          </div>
+          <div id="colors" role="group" aria-label="빠른 색상"></div>
+          <div id="recent-colors" role="group" aria-label="최근 색상"></div>
+          <nav id="side" aria-label="그림 설정"></nav>
+        </div>
         <div id="inspector-tabs" class="segment">
           <button data-action="properties">도구 속성</button>
           <button data-action="layerList">레이어</button>
@@ -45,17 +57,6 @@
         <div id="inspector-body">
           <section id="properties" class="stack"></section>
           <section id="panel" hidden></section>
-          <div id="workspace-controls" class="float">
-            <button id="quick-tool" data-action="panel:tool"></button>
-            <div class="line color-heading">
-              <h3>색상</h3>
-              <button data-action="editColor"></button>
-            </div>
-            <div id="colors" role="group" aria-label="빠른 색상"></div>
-            <div id="recent-colors" role="group" aria-label="최근 색상"></div>
-            <nav id="side" aria-label="그림 설정"></nav>
-          </div>
-          <section id="quick-layers"></section>
         </div>
       </aside>
       <div id="zoom" class="float"></div>

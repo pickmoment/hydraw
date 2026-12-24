@@ -2,17 +2,7 @@ import { resolveFillReference, exclusionReason } from '../../scene/index.js'
 import { escape as esc } from '../../shared/escape.js'
 import { icon } from '../icons.js'
 import { pickerHex } from '../../scene/gradient.js'
-import { fillTiles } from '../../scene/pencil.js'
-
-function textureSample(style, color) {
-  if (style.pattern === 'none') return ''
-  const marks = fillTiles[style.pattern]
-    .map(({ d, color, alpha }) => `<path d="${d}" fill="${color}" opacity="${alpha}"/>`)
-    .join('')
-  return `<svg class="fill-sample" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
-    <rect width="32" height="32" fill="${pickerHex(color)}"/>
-    <g opacity="${style.strength}">${marks}</g></svg>`
-}
+import { mediumChoices } from './board.js'
 
 const scopes = {
   all: '전체 표시 레이어',
@@ -48,10 +38,25 @@ function layerChoices(layers, ids, { checkbox, reopen, $ }) {
     .join('')
 }
 
-function faceSettings(
-  { state: s, input, color },
-  { segment, range, sel, note, colorWell, reopen, cmd, $ },
-) {
+export function edgeSettings({ range, note }, fade, alpha, change, end, limit = 96) {
+  return (
+    '<h3>경계 선명도</h3>' +
+    range(
+      '경계 범위',
+      fade,
+      (v) => change('fade', v),
+      0,
+      Math.max(1, limit, Math.ceil(fade)),
+      'px',
+      end,
+    ) +
+    range('최종 불투명도', alpha * 100, (v) => change('edgeAlpha', v / 100), 0, 100, '%', end) +
+    note('지정한 폭만큼 가장자리로 갈수록 색이 옅어져요. 범위가 0px이면 경계가 또렷해요.')
+  )
+}
+
+function faceSettings({ state: s, input, color }, controls) {
+  const { segment, range, note, colorWell, reopen, cmd, $ } = controls
   const style = s.fillStyle
   const refresh = () => input.fill.updateStyle(true)
   const preview = () => {
@@ -65,26 +70,40 @@ function faceSettings(
       ? `linear-gradient(to right,${stops})`
       : `radial-gradient(circle,${stops})`
   }
-  const slider = (title, key) =>
+  const slider = (title, key, min = 0) =>
     range(
       title,
       style[key] * 100,
       (v) => {
         style[key] = v / 100
+        if (key === 'strength') controls.drawPreviews()
         const bar = $('[data-fill-preview]')
         if (bar) bar.style.background = preview()
-        $('.fill-sample g')?.setAttribute('opacity', style.strength)
         input.fill.updateStyle()
       },
-      0,
+      min,
       100,
       '%',
       refresh,
     )
-  let body =
+  let body = segment(
+    { replace: '덮어칠하기', over: '덧칠하기' },
+    style.overpaint ? 'over' : 'replace',
+    (k) => {
+      if (style.overpaint === (k === 'over')) return
+      input.fill.clear()
+      style.overpaint = k === 'over'
+      input.overlay()
+    },
+  )
+  if (style.overpaint)
+    body +=
+      slider('덧칠 농도', 'coatOpacity', 1) +
+      note('같은 면에 다시 칠하면 색이 쌓여요. 농도는 마지막 한 겹에만 적용됩니다.')
+  body +=
     '<h3>채색 방식</h3>' +
     segment({ solid: '단색', linear: '선형', radial: '방사형' }, style.type, (k) => {
-      if (k === 'solid') input.fill.clear()
+      if (k === 'solid' || style.type === 'solid') input.fill.clear()
       style.type = k
       refresh()
       input.overlay()
@@ -118,65 +137,48 @@ function faceSettings(
               : '중심에서 바깥으로 드래그하세요.') + ' 칠한 면을 누르면 조절점이 나타나요.',
           ))
   }
+  body += mediumChoices(s, controls, refresh)
+  if (style.medium !== 'plain') body += slider('화풍 강도', 'strength')
   body +=
-    '<label class="line fill-pattern"><h3>질감</h3>' +
-    sel('질감', { none: '없음', paper: '종이결', dots: '점묘', hatch: '빗금' }, style.pattern, (v) => {
-      style.pattern = v
-      refresh()
-      reopen()
-    }) +
-    textureSample(style, s.color) +
-    '</label>'
-  if (style.pattern !== 'none') body += slider('질감 강도', 'strength')
+    edgeSettings(
+      controls,
+      style.fade,
+      style.edgeAlpha,
+      (key, v) => {
+        style[key] = v
+        input.fill.updateStyle()
+      },
+      refresh,
+    ) +
+    range(
+      '경계 확장',
+      style.offset,
+      (v) => {
+        style.offset = v
+        input.fill.updateStyle()
+      },
+      -32,
+      32,
+      ' px',
+      refresh,
+    ) +
+    note('확장이 음수면 안쪽으로, 양수면 바깥쪽으로 경계를 옮겨요.')
+  if (style.type === 'solid' && s.fillFace)
+    body += cmd(
+      '채색 편집 완료',
+      () => {
+        input.fill.clear()
+        reopen()
+      },
+      'soft',
+    )
   return body
 }
 
 export function fillSettings(context, controls) {
-  const { state, activeLayer, commit, input } = context
+  const { state, activeLayer, commit } = context
   const { sel, reopen, range, cmd, note, rule } = controls
-  const finish = () => {
-    if (state.curve) input.curve.finish()
-    input.fill.clear()
-  }
-  let body =
-    '<div class="fill-modes">' +
-    controls.segment(
-      { paint: '채우기', divide: '면 나누기', erase: '경계선 지우기' },
-      state.fillMode,
-      (k) => {
-        finish()
-        state.fillMode = k
-        input.overlay()
-      },
-    ) +
-    '</div>'
-  if (state.fillMode === 'divide') {
-    return (
-      body +
-      controls.segment({ free: '자유곡선', line: '직선', bezier: '베지어' }, state.dividerMode, (k) => {
-        finish()
-        state.dividerMode = k
-        input.overlay()
-      }) +
-      note(
-        state.dividerMode === 'bezier'
-          ? '점을 찍거나 드래그해 굽힙니다. 첫 점을 누르면 닫히고 Enter로 완료합니다.'
-          : '경계선을 양쪽 윤곽에 닿게 그리세요. 그린 선을 누르면 점을 옮길 수 있어요.',
-      ) +
-      note('채색 경계선은 채우기 도구에서만 보이며 완성 이미지에는 포함되지 않아요.')
-    )
-  }
-  if (state.fillMode === 'erase')
-    return (
-      body + note('점선을 누르거나 가로질러 드래그하면 경계선이 한 획씩 지워져요. 칠한 색은 유지됩니다.')
-    )
-  body +=
-    faceSettings(context, controls) +
-    `<label class="line option">채색 경계선 표시${controls.checkbox(state.showDividers, (on) => {
-      state.showDividers = on
-      input.overlay()
-    })}</label>` +
-    rule
+  let body = faceSettings(context, controls) + rule
   const { layers } = state.doc
   const destination = activeLayer()
   const reference = state.fillReference
