@@ -120,7 +120,6 @@ export function sameFrame(a, b) {
     sameFields(a, b, documentFields) &&
     sameFields(a.board, b.board, boardFields) &&
     sameList(a.dividers, b.dividers) &&
-    sameList(a.figures, b.figures, (x, y) => JSON.stringify(x) === JSON.stringify(y)) &&
     sameList(a.palette, b.palette) &&
     sameList(a.layers, b.layers, (x, y) => sameFields(x, y, layerFields) && sameList(x.items, y.items))
   )
@@ -129,7 +128,6 @@ export function sameFrame(a, b) {
 export function frameRecord(doc, reference) {
   const frame = fields(doc, documentFields)
   if (doc.dividers?.length) frame.dividers = doc.dividers.slice()
-  if (doc.figures?.length) frame.figures = structuredClone(doc.figures)
   if (doc.palette) frame.palette = doc.palette.slice()
   if (doc.board) frame.board = fields(doc.board, boardFields)
   frame.layers = doc.layers.map((layer) => ({

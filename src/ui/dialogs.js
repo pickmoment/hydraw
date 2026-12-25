@@ -298,7 +298,7 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
       '그리기 가이드',
       `<div class="stack guide">
         <h3>밑그림으로 시작하기</h3>
-        <p class="small">밑그림 → 인체 모형 추가에서 손발의 점을 끌어 포즈를 만들고 빈 곳을 끌어 시점을 돌려 보세요. 캔버스에 추가한 모형은 선택 도구로 두 번 눌러 다시 편집할 수 있어요.</p>
+        <p class="small">밑그림 → 인체 모형 추가에서 손발의 점을 끌어 포즈를 만들고 빈 곳을 끌어 시점을 돌려 보세요. 캔버스에 추가하면 일반 밑그림 선이 되어 각 선을 따로 편집할 수 있어요.</p>
         <p class="small">밑그림에서 꽃이나 구름 같은 요소를 추가해 보세요. 스마트 펜에서 따라 그리기를 체크하고 점선을 누르면 그 선을 따라 획이 생겨요. 채우기로 선 안쪽을 색칠할 수 있어요.</p>
         <button class="primary" data-action="gallery:templates">도안으로 새 그림</button>
         <div class="line"><h3>도구 단축키</h3><button data-action="keys" class="soft">도구 단축키 변경</button></div>

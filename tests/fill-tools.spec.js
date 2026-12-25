@@ -285,8 +285,20 @@ test('offline guide nodes move independently and solid medium strength survives 
   await button(page, '밑그림 선')
   await button(page, '밑그림 선 지우기')
   await drag(400, 450, 900, 450)
-  await expect(page.locator('[data-divider]')).toHaveCount(0)
+  await expect(page.locator('[data-divider]')).toHaveCount(2)
+  const ends = await page.locator('[data-divider]').evaluateAll((lines) =>
+    lines.map((line) => {
+      const b = line.getBBox()
+      return [b.y, b.y + b.height]
+    }),
+  )
+  expect(ends[0][0]).toBeCloseTo(150, -1)
+  expect(ends[0][1]).toBeLessThan(450)
+  expect(ends[1][0]).toBeGreaterThan(450)
+  expect(ends[1][1]).toBeCloseTo(750, -1)
   expect(await save(page)).toEqual([saved])
+  await page.keyboard.press('Control+z')
+  await expect(page.locator('[data-divider]')).toHaveCount(1)
 })
 
 test('freehand and bezier guides bound a radial watercolor fill without visible ink', async ({

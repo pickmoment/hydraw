@@ -88,13 +88,13 @@ export function sketchSettings(context, controls) {
     return (
       body +
       note(
-        '점선을 누르거나 가로지르면 한 획씩 지워져요. 인체 모형은 통째로 지워집니다. 이미 칠한 색은 유지됩니다.',
+        '점선을 짧게 누르면 한 획이 지워져요. 일부만 지우려면 그 부분을 문지르세요. 이미 칠한 색은 유지됩니다.',
       )
     )
   body += segment(modes, s.dividerMode, (k) => change(k))
   body += dividerSnapOption(context, controls)
   body += note(
-    '파란 점선은 채색 영역을 나눠요. 보라색 인체 보조선은 채색에 영향을 주지 않아요. 스마트 펜에서 따라 그리기를 켜면 실제 선을 그릴 수 있어요.',
+    '파란 점선은 채색 영역을 나눠요. 실제 선으로 그리려면 스마트 펜에서 따라 그리기를 켜세요.',
   )
   if (s.dividerMode === 'bezier') return body + note(bezierHelp)
   if (s.dividerMode === 'line') body += note('Shift를 누르면 15° 간격으로 맞춥니다.')

@@ -8,8 +8,7 @@ import {
   pasteSelection,
   selectDividers,
 } from '../scene/selection.js'
-import { placeDividers, placeFigure } from '../scene/model.js'
-import { selectedFigure, figureAt } from '../scene/figures.js'
+import { placeDividers } from '../scene/model.js'
 import { openFigure } from '../ui/figure.js'
 import { readSize } from '../ui/size.js'
 import { hintOnce } from '../ui/dom.js'
@@ -49,6 +48,25 @@ export function createActions({
   shortcuts,
 }) {
   const { drawings } = session
+  function insertGuides({ dividers, size, id }, ratio = 1) {
+    const { doc } = state
+    const start = doc.dividers?.length ?? 0
+    const paths = placeDividers(dividers, doc, ratio, size)
+    doc.dividers = [...(doc.dividers ?? []), ...paths]
+    if (id) doc.sketchId = id
+    modal.close()
+    if (!state.showDividers) toggleSketch()
+    tool('transform')
+    selectDividers(
+      state,
+      paths.map((_, i) => start + i),
+    )
+    commit()
+    panels()
+    document.querySelector('#art').focus({ preventScroll: true })
+    notify('추가한 점선을 끌어 옮기거나 모서리로 크기를 조절하세요.')
+  }
+
   return async function action(key) {
     const [a, v] = key.split(':')
     if (a === 'toggleSketch') return toggleSketch()
@@ -228,59 +246,12 @@ export function createActions({
         break
       }
       case 'addFigure':
-      case 'editFigure': {
-        const { doc } = state
-        const previous = a === 'editFigure' ? selectedFigure(state) : null
-        if (a === 'editFigure' && !previous) return
         close()
-        openFigure({
-          modal,
-          dialog,
-          initial: previous,
-          onApply: ({ rig, mode, paths }) => {
-            const indices = placeFigure(doc, previous, { rig, mode }, paths)
-            selectDividers(state, indices)
-            if (!state.showDividers) toggleSketch()
-            tool('transform')
-            commit()
-            panels()
-            notify('밑그림 선을 끌어 옮기거나 두 번 눌러 포즈를 바꾸세요.')
-          },
-        })
+        openFigure({ modal, dialog, onApply: insertGuides })
         break
-      }
-      case 'detachFigure': {
-        const figure = selectedFigure(state)
-        if (!figure) return
-        state.doc.figures = state.doc.figures.filter((f) => f !== figure)
-        if (!state.doc.figures.length) delete state.doc.figures
-        commit()
-        panels()
-        notify('개별 밑그림 선으로 분리했어요. 실행 취소하면 모형이 복원됩니다.')
-        break
-      }
       case 'insertSketch': {
         const sketch = findSketch(v)
-        if (!sketch) return
-        modal.close()
-        const { doc } = state
-        const start = doc.dividers?.length ?? 0
-        const dividers = placeDividers(
-          sketch.dividers,
-          doc,
-          Number(modal.querySelector('#sketchSize').value),
-        )
-        doc.dividers = [...(doc.dividers ?? []), ...dividers]
-        doc.sketchId = sketch.id
-        if (!state.showDividers) toggleSketch()
-        tool('transform')
-        selectDividers(
-          state,
-          dividers.map((_, i) => start + i),
-        )
-        commit()
-        panels()
-        notify('추가한 점선을 끌어 옮기거나 모서리로 크기를 조절하세요.')
+        if (sketch) insertGuides(sketch, Number(modal.querySelector('#sketchSize').value))
         break
       }
       case 'sketch': {
@@ -365,9 +336,7 @@ export function createActions({
         break
       case 'alignEndpoints': {
         if (!state.dividerSelection.length) break
-        const indices = state.dividerSelection
-          .map((item) => item.index)
-          .filter((i) => !figureAt(state.doc, i))
+        const indices = state.dividerSelection.map((item) => item.index)
         const { paths, changed } = alignEndpoints(state.doc.dividers, indices, 9 / state.view.s)
         if (changed) {
           state.doc.dividers = paths

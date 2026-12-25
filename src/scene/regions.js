@@ -9,7 +9,6 @@ import { edgeScale } from '../effects/edges.js'
 import { pickerHex } from './gradient.js'
 import { connectedGlyphContours } from '../geometry/glyph.js'
 import { traceFill } from '../geometry/fill.js'
-import { fillDividers } from './figures.js'
 
 // Connectivity always comes from the label plane. When a complete component
 // has stable contour indices we can recolor the curves without tracing them.
@@ -78,7 +77,7 @@ function boundaryMask(doc, sources, subject, ctx) {
     width,
     height,
     labels,
-    dividers: fillDividers(doc),
+    dividers: doc.dividers,
     data: ctx.getImageData(0, 0, width, height).data,
   }
 }

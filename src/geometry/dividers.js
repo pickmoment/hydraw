@@ -1,4 +1,33 @@
 import paper from 'paper'
+import { eraserPath } from './stroke.js'
+
+// Keep the original outlines intact until release. Subtract each swept tip
+// from the surviving centerlines, without adding edges around the eraser.
+export function dividerEraser(paths, radius) {
+  const pieces = paths.map((d) => [new paper.Path({ pathData: d, insert: false })])
+  const cuts = new Map()
+  return (from, to) => {
+    const tip = new paper.Path({ pathData: eraserPath([from, to], radius * 2), insert: false })
+    for (const [index, group] of pieces.entries()) {
+      let changed = false
+      const next = group.flatMap((path) => {
+        if (!path.bounds.intersects(tip.bounds)) return path
+        const result = path.subtract(tip, { trace: false, insert: false })
+        if (result.length >= path.length - 1e-6) return path
+        changed = true
+        return (result.children ?? [result]).filter((p) => p.length > 1e-4)
+      })
+      if (changed) {
+        pieces[index] = next
+        cuts.set(
+          index,
+          next.map((p) => p.pathData),
+        )
+      }
+    }
+    return cuts
+  }
+}
 
 // A divider cuts connections between neighbouring pixel centres. It never
 // occupies a pixel, so both sides can be painted right up to the same edge.

@@ -4,8 +4,6 @@ import { presetPen } from '../src/geometry/pen-style.js'
 import { History } from '../src/storage/history.js'
 import { openProject } from '../src/storage/project.js'
 import { textGeometry } from '../src/text/model.js'
-import { createRig } from '../src/figure/rig.js'
-import { fillDividers, includeFigures, removeDividers, replaceFigure } from '../src/scene/figures.js'
 
 const square = 'M0 0H20V20H0Z'
 const blue = '#00f'
@@ -57,42 +55,21 @@ function withColors(run) {
   }
 }
 
-test('figure ranges survive mixed guide edits, undo, reload and input validation', () =>
+test('older figure projects retain only their placed curves through undo and resave', () =>
   withColors(() => {
     const drawing = scene()
-    drawing.dividers = [square]
-    const pose = { rig: createRig(), mode: 'volume', m: [1, 0, 0, 1, 30, 50] }
-    const first = replaceFigure(drawing, null, pose, ['M1 1L3 4', 'M2 2L6 6'])
-    replaceFigure(drawing, null, { ...pose, mode: 'outline' }, [square])
     const history = new History(drawing)
-    assert.deepEqual(fillDividers(drawing), [square, square])
-    assert.deepEqual(includeFigures(drawing, [0, 2]), [0, 1, 2])
-    replaceFigure(drawing, first, { ...pose, mode: 'skeleton' }, ['M0 1H10'])
-    assert.equal(drawing.figures[1].start, 2)
-    removeDividers(drawing, new Set([0]))
-    assert.deepEqual(
-      drawing.figures.map((f) => f.start),
-      [0, 1],
-    )
+    drawing.dividers = [square, 'M1 1L3 4']
     history.add(drawing)
-    drawing.figures[0].rig.yaw = 45
-    assert.equal(history.add(drawing), true)
-    const restored = openProject(save(history))
+    const data = save(history)
+    data.records[1].frame.figures = [
+      { start: 1, count: 1, m: [1, 0, 0, 1, 30, 50], mode: 'volume', rig: { preset: 'standing' } },
+    ]
+    const restored = openProject(data)
     assert.deepEqual(restored.get(), drawing)
-    assert.equal(restored.step(-1).figures[0].rig.yaw, 0)
-    assert.equal(restored.step(-1).figures[1].start, 3)
-    for (const patch of [
-      { count: 99 },
-      { count: 0 },
-      { start: 1 },
-      { m: [1] },
-      { mode: 'bad' },
-      { rig: {} },
-    ]) {
-      const data = save(history)
-      Object.assign(data.records[0].frame.figures[1], patch)
-      assert.throws(() => openProject(data), /인체 모형/)
-    }
+    assert.equal(restored.step(-1).dividers, undefined)
+    assert.deepEqual(restored.step(1).dividers, drawing.dividers)
+    assert.equal(save(restored).records[1].frame.figures, undefined)
   }))
 
 test('eraser edges keep one width and opacity per cut across history', () =>

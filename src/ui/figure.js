@@ -3,7 +3,8 @@ import { figurePaths, figurePreview } from '../figure/render.js'
 import { escape as esc } from '../shared/escape.js'
 import { icon } from './icons.js'
 
-const viewBox = '0 0 520 600'
+const size = { width: 520, height: 600 }
+const viewBox = `0 0 ${size.width} ${size.height}`
 const modes = { skeleton: '골격', volume: '덩어리', outline: '윤곽' }
 const joints = {
   head: '머리 방향',
@@ -60,9 +61,9 @@ function presetCards() {
     .join('')
 }
 
-export function openFigure({ modal, dialog, initial, onApply }) {
-  let rig = initial ? structuredClone(initial.rig) : createRig()
-  let mode = Object.hasOwn(modes, initial?.mode) ? initial.mode : 'volume'
+export function openFigure({ modal, dialog, onApply }) {
+  let rig = createRig()
+  let mode = 'volume'
   let depthJoint = depthJoints[0]
   let drag
   let frame
@@ -118,7 +119,7 @@ export function openFigure({ modal, dialog, initial, onApply }) {
               <svg viewBox="${viewBox}" role="img" aria-label="밑그림 미리보기" fill="none"
                 stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"></svg>
             </div>
-            <p class="figure-result-hint">윤곽만 채우기 경계로 쓰여요.</p>
+            <p class="figure-result-hint"></p>
           </section>
           <section class="figure-adjustments" aria-labelledby="figure-camera-title">
             <h3 id="figure-camera-title">${icon('Focus', 15)}시점</h3>
@@ -143,7 +144,7 @@ export function openFigure({ modal, dialog, initial, onApply }) {
       <footer class="figure-footer">
         <button type="button" class="figure-reset" data-figure-reset>${icon('RotateCcw', 16)}포즈 초기화</button>
         <button type="button" class="primary figure-apply" data-figure-apply>
-          ${initial ? '포즈 적용' : '캔버스에 추가'}${icon(initial ? 'Check' : 'ArrowRight', 17)}
+          캔버스에 추가${icon('ArrowRight', 17)}
         </button>
       </footer>
     </div>`,
@@ -172,7 +173,9 @@ export function openFigure({ modal, dialog, initial, onApply }) {
     }
     paths = figurePaths(points, rig.build, mode)
     apply.disabled = !paths.length
-    hint.textContent = paths.length ? '윤곽만 채우기 경계로 쓰여요.' : '자세나 시점을 조금 바꿔 보세요.'
+    hint.textContent = !paths.length
+      ? '자세나 시점을 조금 바꿔 보세요.'
+      : '캔버스에 추가하면 일반 밑그림 선으로 바뀌어요.'
     preview.innerHTML = pathMarkup(paths)
     preview.setAttribute('aria-label', `${modes[mode]} 밑그림 미리보기`)
     for (const range of ranges) {
@@ -312,8 +315,7 @@ export function openFigure({ modal, dialog, initial, onApply }) {
       paint()
     }
     if (!paths.length) return
-    onApply({ rig, mode, paths })
-    modal.close()
+    onApply({ dividers: paths, size })
   }
   paint()
 }

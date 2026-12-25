@@ -2,7 +2,7 @@ import { values, local } from '../scene/index.js'
 import { clamp, dist } from './coordinates.js'
 import { applyNodes, shiftNodes } from '../scene/node-edit.js'
 import { guideTargets } from './smart-guides.js'
-import { transformDivider, transformFigures } from '../scene/model.js'
+import { transformDivider } from '../scene/model.js'
 import { endpoint, snapPoint } from '../geometry/divider-snap.js'
 
 export function transform(s, drag, p, e) {
@@ -15,14 +15,6 @@ export function transform(s, drag, p, e) {
       for (const [item] of drag.originals)
         paths[item.index] = transformDivider(drag.dividerPaths[item.index], transform)
       s.doc.dividers = paths
-      if (s.doc.figures) {
-        drag.figures ??= s.doc.figures
-        s.doc.figures = transformFigures(
-          drag.figures,
-          transform,
-          new Set(drag.originals.map(([item]) => item.index)),
-        )
-      }
     } else for (const [item, original] of drag.originals) item.m = values(transform.multiply(original))
     if (s.smartGuides !== false && (t === 'move' || t === 'scale')) {
       drag.targets ??= guideTargets(s.doc, drag.originals)

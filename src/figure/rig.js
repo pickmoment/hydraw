@@ -68,25 +68,6 @@ export function createRig(id = 'standing') {
   }
 }
 
-const limits = { yaw: 180, pitch: 70, heads: 9, build: 1.4, headYaw: 80, headPitch: 50 }
-export function normalizeRig(input) {
-  if (!presets.some((p) => p.id === input?.preset)) return null
-  const rig = createRig(input.preset)
-  for (const [key, max] of Object.entries(limits)) {
-    const min = key === 'heads' ? 4 : key === 'build' ? 0.7 : -max
-    if (!Number.isFinite(input[key]) || input[key] < min || input[key] > max) return null
-    rig[key] = input[key]
-  }
-  for (const key of joints) {
-    const v = input.targets?.[key]
-    if (!Array.isArray(v) || v.length !== 3 || ![...v].every(Number.isFinite)) return null
-    const length = Math.hypot(...v)
-    if (length > 1.000001 || length < 0.001) return null
-    rig.targets[key] = [...v]
-  }
-  return rig
-}
-
 const rad = Math.PI / 180
 const add = (a, b) => a.map((v, i) => v + b[i])
 const mul = (a, t) => a.map((v) => v * t)

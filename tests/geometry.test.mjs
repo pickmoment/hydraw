@@ -2,6 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import paper from 'paper'
+import { dividerEraser } from '../src/geometry/dividers.js'
 import { eraserPath, fillRegion, traceFill, editablePath, nodesPath } from '../src/geometry/index.js'
 
 paper.setup([1200, 900])
@@ -24,6 +25,28 @@ test('eraser pressure, tilt, dots and degenerate input', () => {
   assert.ok(draw(line.map((p) => ({ ...p, tiltY: 60 }))).area > round.area)
   close(draw([line[0], line[0]]).area, Math.PI * 25)
   assert.equal(eraserPath([], 10), '')
+})
+
+test('erasing part of a guide opens loops and preserves the curves on both sides', () => {
+  const erase = dividerEraser(
+    ['M0 0H100V100H0Z', 'M0 40C0 60 100 60 100 40', 'M0 10H15', 'M48 20H52'],
+    5,
+  )
+  const cuts = erase({ x: 50, y: -10 }, { x: 50, y: 64 })
+  assert.equal(cuts.get(0).length, 1)
+  const loop = parse(cuts.get(0)[0]).firstChild
+  assert.equal(loop.closed, false)
+  close(loop.length, 390)
+  const curves = cuts.get(1).map((d) => parse(d).firstChild)
+  assert.equal(curves.length, 2)
+  assert.ok(curves.every((p) => !p.firstCurve.isStraight()))
+  close(curves[0].bounds.right, 45)
+  close(curves[1].bounds.left, 55)
+  assert.equal(cuts.has(2), false)
+  assert.deepEqual(cuts.get(3), [])
+  const next = erase({ x: 50, y: 64 }, { x: 50, y: 110 })
+  assert.equal(next.get(0).length, 2)
+  close(next.get(0).reduce((sum, d) => sum + parse(d).length, 0), 380)
 })
 
 test('stroke smoothing dampens jitter while preserving the pen endpoints', () => {

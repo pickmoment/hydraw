@@ -1,21 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  createRig,
-  presets,
-  projectRig,
-  moveJoint,
-  getDepth,
-  setDepth,
-  normalizeRig,
-} from '../src/figure/rig.js'
+import { createRig, presets, projectRig, moveJoint, getDepth, setDepth } from '../src/figure/rig.js'
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-5, a + ' ≠ ' + b)
 
 test('pose presets stay within the stage at extreme views and proportions', () => {
   for (const { id } of presets) {
     const rig = createRig(id)
-    assert.deepEqual(normalizeRig(JSON.parse(JSON.stringify(rig))), rig)
+
     for (const yaw of [-180, -90, 0, 90, 180]) {
       for (const pitch of [-70, 0, 70]) {
         for (const heads of [4, 9]) {
@@ -90,13 +82,12 @@ test('lifting a wrist raises its shoulder and the rear foot clears the shin in a
   assert.ok(running.rightToe.y > running.rightAnkle.y + 20)
 })
 
-test('camera depth works at either slider limit and survives a project round trip', () => {
+test('camera depth works at either slider limit', () => {
   const rig = createRig('running')
   for (const key of Object.keys(rig.targets)) {
     for (const value of [-100, 0, 100, 42]) {
       setDepth(rig, key, value)
       near(getDepth(rig, key), value)
-      assert.deepEqual(normalizeRig(JSON.parse(JSON.stringify(rig))), rig)
     }
   }
 })
@@ -110,19 +101,4 @@ test('turning the head follows the nose target without moving the body', () => {
   near(p.nose.y, head.y + 6)
   assert.deepEqual(p.pelvis, pelvis)
   assert.deepEqual(p.head, head)
-})
-
-test('rig import rejects invalid angles and unreachable or malformed targets', () => {
-  const rig = createRig()
-  for (const bad of [
-    null,
-    {},
-    { ...rig, yaw: NaN },
-    { ...rig, pitch: -100 },
-    { ...rig, preset: '__proto__' },
-  ])
-    assert.equal(normalizeRig(bad), null)
-  for (const leftWrist of [null, [0, 0], [2, 0, 0], [0, 0, 0], [0, '0', 1]]) {
-    assert.equal(normalizeRig({ ...rig, targets: { ...rig.targets, leftWrist } }), null)
-  }
 })
