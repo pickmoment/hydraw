@@ -1,5 +1,5 @@
 import { bounds } from './hit-test.js'
-import { id, matrix, values, transformDivider } from './model.js'
+import { id, matrix, values, transformDivider, insertLayer } from './model.js'
 import { nodeEdit, shiftNodes, deleteNodes, isNodeMode, scaleNodes } from './node-edit.js'
 import {
   groupAncestors,
@@ -11,7 +11,11 @@ import {
   writeGroups,
 } from './hierarchy.js'
 
-const hierarchyOf = (s) => sceneHierarchy(s.doc, { pin: s.pin })
+// Legacy groups may span layers. Select only their members on the active layer.
+const hierarchyOf = (s) => {
+  const pin = s.pin
+  return sceneHierarchy(pin ? { layers: s.doc.layers.filter((l) => l.id === pin) } : s.doc)
+}
 export const groupOf = (item) => groupPath(item).at(-1)
 
 export function oneGroup(items, s) {
@@ -26,6 +30,7 @@ export function oneGroup(items, s) {
 }
 
 function selectedNodes(hierarchy, ids) {
+  if (ids.size && [...ids].some((id) => !hierarchy.byId.has(id))) return []
   const roots = new Set(
     hierarchy.roots.filter(
       (node) => node.editable && membersOf(node).every(({ item }) => ids.has(item.id)),
@@ -41,18 +46,17 @@ export const selectedItems = (s) =>
       ? selectedNodes(hierarchyOf(s), s.ids).map(({ item }) => item)
       : []
 
-// Expose just the editable path to the node tools. A divider never joins
-// a layer, receives paint, or becomes an exported drawing object.
+// Node tools edit paths on the current layer without adding painted objects.
 export function selectDividers(s, indices, mode = 'move') {
   s.selected = null
   s.mode = indices.length === 1 ? mode : 'move'
   s.dividerSelection = indices.map((index) => ({
     index,
     get d() {
-      return s.doc.dividers[index]
+      return s.currentLayer.dividers[index]
     },
     set d(value) {
-      s.doc.dividers = s.doc.dividers.with(index, value)
+      s.currentLayer.dividers = s.currentLayer.dividers.with(index, value)
     },
   }))
 }
@@ -118,9 +122,9 @@ export function selectBox(s, a, b, base, baseDividers = [], guidesOnly = false) 
     bottom = Math.max(a.y, b.y)
   const contains = (item) =>
     corners(item).every((p) => p.x >= left && p.x <= right && p.y >= top && p.y <= bottom)
-  if (s.showDividers && !base.size && s.doc.dividers?.length) {
+  if (s.showDividers && !base.size && s.currentLayer.dividers?.length && layerEditable(s.currentLayer)) {
     const indices = new Set(baseDividers.map((item) => item.index))
-    s.doc.dividers.forEach((d, index) => {
+    s.currentLayer.dividers.forEach((d, index) => {
       if (contains({ d })) indices.add(index)
     })
     if (indices.size || guidesOnly) {
@@ -165,38 +169,91 @@ function translate(items, dx, dy) {
 
 export function copySelection(s) {
   if (s.tool !== 'transform') return false
+  if (s.dividerSelection?.length) {
+    if (!layerEditable(s.currentLayer)) return false
+    s.clipboard = { dividers: s.dividerSelection.map((item) => item.d), source: s.doc.docId }
+    return true
+  }
   const nodes = selectedNodes(hierarchyOf(s), s.ids)
   if (!nodes.length) return false
   s.clipboard = { items: cloneNodes(nodes), source: s.doc.docId }
   return true
 }
 
-export function pasteSelection(s) {
+function placeSelection(s, destination, items, dividers) {
+  s.pin = destination.id
+  s.selected = null
+  s.mode = 'move'
+  s.picking = s.hand = false
+  if (dividers) {
+    const start = destination.dividers?.length ?? 0
+    destination.dividers = (destination.dividers ?? []).concat(dividers)
+    selectDividers(
+      s,
+      dividers.map((_, i) => start + i),
+    )
+  } else {
+    destination.items = destination.items.concat(items)
+    s.ids = new Set(items.map((item) => item.id))
+  }
+}
+
+// Move existing objects without changing their identity or the clipboard.
+export function transferSelection(s, targetId, copy) {
+  const source = s.currentLayer
+  if (s.tool !== 'transform' || !layerEditable(source)) return false
+  const guides = s.dividerSelection
+  const nodes = guides.length ? [] : selectedNodes(hierarchyOf(s), s.ids)
+  if (!guides.length && !nodes.length) return false
+  const target =
+    targetId === '' ? insertLayer(s.doc, source) : s.doc.layers.find((l) => l.id === targetId)
+  if (!target || source === target || !layerEditable(target)) return false
+  if (guides.length) {
+    const paths = guides.map((item) => item.d)
+    if (!copy) {
+      const indices = new Set(guides.map((item) => item.index))
+      source.dividers = source.dividers.filter((_, i) => !indices.has(i))
+    }
+    placeSelection(s, target, null, paths)
+  } else {
+    const items = copy ? cloneNodes(nodes) : nodes.map((node) => node.item)
+    if (!copy) source.items = source.items.filter((item) => !s.ids.has(item.id))
+    placeSelection(s, target, items)
+  }
+  return true
+}
+
+export function pasteSelection(s, inPlace = false) {
   const clip = s.clipboard
-  if (!clip?.items.length) return false
+  if (!clip?.items?.length && !clip?.dividers?.length) return false
   const { layers, docId, width, height } = s.doc
-  const editable = layers.filter((layer) => layerEditable(layer, s.pin))
-  const destination = editable.find((layer) => layer.role === 'ink') ?? editable.at(-1)
-  if (!destination) return false
-  const nodes = sceneHierarchy({ layers: [{ ...destination, items: clip.items }] }).objects
-  const copies = cloneNodes(nodes)
-  const [start, , end] = frame(copies)
+  const destination = layers.find((layer) => layer.id === s.pin)
+  if (!destination || !layerEditable(destination)) return false
+  const copies = clip.items
+    ? cloneNodes(sceneHierarchy({ layers: [{ ...destination, items: clip.items }] }).objects)
+    : null
+  const [start, , end] = frame(copies ?? clip.dividers.map((d) => ({ d })))
   // Preserve coordinates on the first cross-document paste when they fit.
   const step = clip.step != null && clip.target === docId ? clip.step + 1 : Number(clip.source === docId)
   function offset(axis, length) {
+    if (inPlace) return 0
     const delta = step * 28
     if (start[axis] + delta >= 0 && end[axis] + delta <= length) return delta
     return (length - start[axis] - end[axis]) / 2
   }
-  translate(copies, offset('x', width), offset('y', height))
-  for (const copy of copies) destination.items.push(copy)
-  clip.target = docId
-  clip.step = step
-  s.ids = new Set(copies.map((item) => item.id))
-  s.dividerSelection = []
-  s.mode = 'move'
-  s.nodeEdit = null
-  s.picking = s.hand = false
+  const dx = offset('x', width),
+    dy = offset('y', height)
+  let paths = clip.dividers
+  if (copies) translate(copies, dx, dy)
+  else if (dx || dy) {
+    const m = new DOMMatrix().translate(dx, dy)
+    paths = paths.map((d) => transformDivider(d, m))
+  }
+  placeSelection(s, destination, copies, paths)
+  if (!inPlace) {
+    clip.target = docId
+    clip.step = step
+  }
   return true
 }
 
@@ -308,9 +365,11 @@ function editNodes(s, item, op, arg) {
 export function editSelection(s, op, arg) {
   const editPath = isNodeMode(s.mode) && ['delete', 'nudge', 'scaleNodes'].includes(op)
   if (s.dividerSelection?.length) {
+    const layer = s.currentLayer
+    if (!layerEditable(layer)) return false
     const indices = new Set(s.dividerSelection.map((item) => item.index))
     if (op === 'removeDivider' || (op === 'delete' && !s.nodeEdit?.selected.size)) {
-      s.doc.dividers = s.doc.dividers.filter((_, index) => !indices.has(index))
+      layer.dividers = layer.dividers.filter((_, index) => !indices.has(index))
       s.selected = null
       s.mode = 'move'
       return true
@@ -318,16 +377,16 @@ export function editSelection(s, op, arg) {
     if (op === 'nudge' && !s.nodeEdit?.selected.size) {
       const [x, y] = arg.split(',').map(Number)
       const move = new DOMMatrix().translate(x, y)
-      s.doc.dividers = s.doc.dividers.map((d, index) =>
+      layer.dividers = layer.dividers.map((d, index) =>
         indices.has(index) ? transformDivider(d, move) : d,
       )
       return true
     }
     if (op === 'duplicate') {
-      const start = s.doc.dividers.length
+      const start = layer.dividers.length
       const offset = new DOMMatrix().translate(28, 28)
       const copies = s.dividerSelection.map((item) => transformDivider(item.d, offset))
-      s.doc.dividers = [...s.doc.dividers, ...copies]
+      layer.dividers = [...layer.dividers, ...copies]
       selectDividers(
         s,
         copies.map((_, j) => start + j),

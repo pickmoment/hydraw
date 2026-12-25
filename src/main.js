@@ -113,6 +113,7 @@ const context = {
 }
 const studio = createStudio(context, panels)
 context.toggleSketch = studio.toggleSketch
+context.preference = studio.preference
 $('#inspector').addEventListener('input', summary)
 $('#inspector').addEventListener('focusout', summary)
 const action = createActions({
@@ -148,8 +149,12 @@ const action = createActions({
 })
 
 let layerUpdate
-function commit() {
-  if (drawings.add(state.doc)) {
+function commit(previousLayer) {
+  const change =
+    typeof previousLayer === 'string' && previousLayer !== state.pin
+      ? [previousLayer, state.pin]
+      : undefined
+  if (drawings.add(state.doc, change)) {
     session.persist()
     if (state.panel === 'layers' && !layerUpdate)
       layerUpdate = requestAnimationFrame(() => {
@@ -277,7 +282,7 @@ function color(c) {
     if (state.panel !== 'color') panels()
   }
   if (state.curve) input.overlay()
-  else if (state.tool === 'pen') input.updateDrawingCursor()
+  else if (state.tool === 'pen' || state.tool === 'fill') input.updateDrawingCursor()
   if (input.text.active) input.text.refresh()
   if (state.ids.size && state.tool === 'transform') {
     for (const obj of selectedItems(state)) recolor(obj, c)
@@ -289,15 +294,19 @@ function color(c) {
   if (background) background.textContent = '배경색 적용 ' + state.color
 }
 function step(dir) {
+  const { history } = drawings
+  const change = history.records[history.index + (dir > 0 ? 1 : 0)]?.layerChange
+  const active = state.pin
   const doc = drawings.step(dir)
   if (!doc) return
   const refit = !sameSize(doc, state.doc)
   state.doc = doc
+  if (change && history === drawings.history && active === change[dir < 0 ? 1 : 0])
+    state.pin = change[dir < 0 ? 0 : 1]
   input.fill.clear()
   input.sketch.clear()
   state.selected = null
   state.mode = 'move'
-  if (!doc.layers.some((l) => l.id === state.pin)) state.pin = null
   if (refit) input.fit()
   update()
   session.persist()
@@ -309,7 +318,6 @@ function displayDoc(doc, nextTool = defaultTool) {
   input.fill.clear()
   input.sketch.clear()
   state.doc = doc
-  state.pin = null
   state.color = ink
   state.sym = false
   state.symOrigin = null
@@ -346,7 +354,7 @@ function panels() {
     return
   }
   const y = panel.scrollTop
-  showPanels({ ...context, preference: studio.preference })
+  showPanels(context)
   panel.scrollTop = y
 }
 
@@ -368,7 +376,7 @@ new ResizeObserver(() => positionToolPanel(panel)).observe(panel)
 update()
 input.fit()
 if (state.doc.docId === starterId)
-  hintOnce('welcome', '예제 그림을 눌러 편집하거나 왼쪽 위 로고로 새 그림을 시작하세요.')
+  hintOnce('welcome', '예제 그림에서 편집할 레이어를 고르거나 왼쪽 위 로고로 새 그림을 시작하세요.')
 initFonts()
   .then(() => {
     if (state.tool === 'text') panels()

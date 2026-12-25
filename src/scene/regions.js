@@ -1,7 +1,7 @@
 import paper from 'paper'
 import { bitmap, drawView } from './canvas.js'
 import { editableContours, evaluate } from './object.js'
-import { layerEditable, layerVisible } from './hierarchy.js'
+import { layerEditable, layerVisible, visiblePaintLayers } from './hierarchy.js'
 import { hit } from './hit-test.js'
 import { isPen } from './source.js'
 import { id, matrix, values, local } from './model.js'
@@ -29,7 +29,7 @@ function surface(sources, p) {
   return target
 }
 
-function boundaryMask(doc, sources, subject, ctx) {
+function boundaryMask(doc, { sources, dividers }, subject, ctx) {
   const { width, height } = doc
   // A fade and its texture do not change the geometry of a painted region.
   const opaque = (p) => ({
@@ -77,7 +77,7 @@ function boundaryMask(doc, sources, subject, ctx) {
     width,
     height,
     labels,
-    dividers: doc.dividers,
+    dividers,
     data: ctx.getImageData(0, 0, width, height).data,
   }
 }
@@ -91,8 +91,8 @@ function localPath(item, d) {
 
 // Freeze the connected area at pointer down, before any brush marks are applied.
 export function touchFace(doc, pin, p) {
-  const sources = doc.layers.filter(layerVisible)
-  const subject = hit({ layers: sources }, p, null, true, 0)
+  const sources = visiblePaintLayers(doc.layers)
+  const subject = hit(doc, p, pin, true, 0)
   if (
     !subject ||
     !layerEditable(subject.l, pin) ||
@@ -111,7 +111,9 @@ export function touchFace(doc, pin, p) {
   drawView(sample, subject.view, [{ ...subject.paint, touches: undefined, medium: undefined }])
   if (!sample.getImageData(0, 0, 1, 1).data[3]) return
   const ctx = bitmap(1, doc).getContext('2d', { willReadFrequently: true })
-  const region = traceFill(boundaryMask(doc, sources, subject, ctx), p.x, p.y, 0, true)
+  const dividers = doc.layers.filter(layerVisible).flatMap((layer) => layer.dividers ?? [])
+  const boundaries = boundaryMask(doc, { sources, dividers }, subject, ctx)
+  const region = traceFill(boundaries, p.x, p.y, 0, true)
   if (!region) return
   const {
     i,
@@ -188,10 +190,11 @@ function paintSurface(subject, region, color, overpaint) {
   } else return { i }
 }
 
-export function fillAt(doc, sources, destination, mode, pin, points, color, gap, style, onPaint) {
+export function fillAt(doc, reference, destination, points, color, gap, style, onPaint) {
+  if (!layerEditable(destination)) return '레이어의 잠금 또는 숨김을 해제해 주세요.'
+  const { sources, mode } = reference
   const ctx = bitmap(1, doc).getContext('2d', { willReadFrequently: true })
-  let applied = false,
-    locked = false
+  let applied = false
   const coated = new Set()
   for (const p of points) {
     ctx.clearRect(0, 0, doc.width, doc.height)
@@ -200,13 +203,8 @@ export function fillAt(doc, sources, destination, mode, pin, points, color, gap,
       subject &&
       !subject.i.raster &&
       (mode === 'all' || mode === 'current') &&
-      (!pin || pin === subject.l.id)
-    const layer = direct ? subject.l : destination
-    if (!layer || !layerEditable(layer, pin)) {
-      locked = true
-      continue
-    }
-    const boundaries = boundaryMask(doc, sources, subject, ctx)
+      destination.id === subject.l.id
+    const boundaries = boundaryMask(doc, reference, subject, ctx)
     if (subject && !boundaries.labels[Math.floor(p.y) * doc.width + Math.floor(p.x)]) continue
     const styled =
       style &&
@@ -251,8 +249,8 @@ export function fillAt(doc, sources, destination, mode, pin, points, color, gap,
     }
     applied = true
   }
-  if (!applied)
-    return locked
-      ? '레이어의 잠금 또는 숨김을 해제해 주세요.'
-      : '닫힌 영역을 탭하거나 틈새 허용치를 높여 보세요.'
+  if (!applied) {
+    if (!sources.length) return '밑그림으로 닫힌 영역 안을 눌러 주세요.'
+    return '닫힌 영역을 탭하거나 틈새 허용치를 높여 보세요.'
+  }
 }

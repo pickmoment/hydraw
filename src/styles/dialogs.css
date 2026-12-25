@@ -42,6 +42,18 @@ dialog::backdrop {
 dialog h2 {
   font-size: 19px;
 }
+dialog:has(#transfer-layer) {
+  width: min(390px, 94vw);
+  overflow-wrap: anywhere;
+}
+#transfer-layer {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+dialog:has(#transfer-layer) .drawing-actions {
+  justify-content: flex-end;
+}
 dialog .heading {
   margin-bottom: 16px;
 }

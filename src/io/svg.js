@@ -9,6 +9,7 @@ import { boardTile } from '../effects/tiles.js'
 import { paintLayers } from '../effects/paint.js'
 import { lineStyle } from '../geometry/pen.js'
 import { variableWidth } from '../geometry/pen-style.js'
+import { visiblePaintLayers } from '../scene/hierarchy.js'
 
 function svgGradient(key, start, { type, end, line, startAlpha = 1, endAlpha = 1 }) {
   const [x, y, a, b] = line
@@ -22,7 +23,7 @@ export function exportSVG(doc) {
   const size = `width="${doc.width}" height="${doc.height}"`
   let defs = '',
     n = 0,
-    below = ''
+    mask
   const images = new Map(),
     patterns = new Map()
   function pattern(tile, matrix) {
@@ -41,12 +42,8 @@ export function exportSVG(doc) {
     }
     return 'url(#' + patterns.get(id) + ')'
   }
-  const groups = doc.layers
-    .map((l, j) => {
-      if (!l.visible || !l.opacity || !l.items.length || (l.clip && !below)) {
-        below = ''
-        return ''
-      }
+  const groups = visiblePaintLayers(doc.layers)
+    .map((l, j, layers) => {
       let g = ''
       for (const i of l.items) {
         const { geometry, paints, transform: m, opacity, texture } = evaluate(i)
@@ -148,11 +145,12 @@ export function exportSVG(doc) {
         g += body
       }
       if (l.clip) {
-        defs += `<mask id="clip${j}" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="0" ${size}><use href="#${below}"/></mask>`
-        g = `<g mask="url(#clip${j})">${g}</g>`
+        g = `<g mask="url(#${mask})">${g}</g>`
+      } else if (layers[j + 1]?.clip) {
+        mask = 'clip' + j
+        defs += `<mask id="${mask}" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="0" ${size}><use href="#layer${j}"/></mask>`
       }
-      below = 'layer' + j
-      return `<g data-name="${escape(l.name)}" opacity="${+l.opacity}" style="mix-blend-mode:${escape(l.blend)}"><g id="${below}">${g}</g></g>`
+      return `<g data-name="${escape(l.name)}" opacity="${+l.opacity}" style="mix-blend-mode:${escape(l.blend)}"><g id="layer${j}">${g}</g></g>`
     })
     .join('')
   const board = doc.board

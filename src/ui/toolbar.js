@@ -186,6 +186,7 @@ export function createToolbar({ state, session, tools, activeLayer }) {
     colors()
     dock()
     const layer = activeLayer()
+    const count = state.doc.layers.length
     const side = $('#side')
     const focused = side.contains(document.activeElement) ? document.activeElement.dataset.action : ''
     side.innerHTML = [
@@ -195,12 +196,12 @@ export function createToolbar({ state, session, tools, activeLayer }) {
       .map(([k, i, n]) => {
         const layers = k === 'layers'
         const label = layers
-          ? `레이어 ${state.doc.layers.length}개 · ${esc(layer.name)} · ${state.pin ? '직접 선택' : '자동'}${layer.locked ? ' · 잠김' : ''}${layer.visible ? '' : ' · 숨김'}`
+          ? `레이어 ${count}개 · ${esc(layer.name)}${layer.locked ? ' · 잠김' : ''}${layer.visible ? '' : ' · 숨김'}`
           : n
         const title = layers && !Object.values(state.keys).includes('L') ? label + ' (L)' : label
-        const cls = [on(k), layers ? 'layer-button' : '', layers && state.pin ? 'pinned' : ''].join(' ')
+        const cls = [on(k), layers ? 'layer-button' : ''].join(' ')
         const caption = layers
-          ? `<span>레이어 ${state.doc.layers.length}</span><small>· ${esc(layer.name)}</small>`
+          ? `<span>레이어 ${count}개</span><small>${esc(layer.name)}</small>${count > 1 ? `<small>· 총 ${count}개</small>` : ''}`
           : `<span class="${k}-label">${n}</span>`
         const shortcut =
           layers && !Object.values(state.keys).includes('L') ? 'aria-keyshortcuts="L"' : ''

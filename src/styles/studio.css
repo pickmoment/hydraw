@@ -506,11 +506,6 @@
   #side .layer-button .i {
     display: none;
   }
-  #side .pinned::after {
-    left: auto;
-    right: -2px;
-    top: 0;
-  }
 }
 @media (max-width: 540px) and (max-height: 599px) and (orientation: landscape) {
   #quick-tool,
@@ -654,8 +649,11 @@
     text-overflow: ellipsis;
     color: inherit;
   }
-  #footer-side #side .layer-button span {
+  #footer-side #side .layer-button small + small {
     flex: none;
+  }
+  #footer-side #side .layer-button span {
+    display: none;
   }
 }
 @container (width >= 575px) {

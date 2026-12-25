@@ -53,7 +53,7 @@ test('dragged text wraps, can be revised and commits before tool changes', async
   await page.mouse.dblclick(x + 130, y + 125)
   await field.fill('두 번째 문장')
   await page.locator('[data-action="tool:pen"]').click()
-  await expect(page.locator('#dock .tool.active')).toHaveText('스마트 펜')
+  await expect(page.locator('#dock .tool.active')).toHaveText('펜')
   const updated = await save(page)
   expect(updated).toHaveLength(1)
   expect(updated[0].text.value).toBe('두 번째 문장')

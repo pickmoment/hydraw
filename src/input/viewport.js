@@ -19,6 +19,7 @@ export function createViewport({ stage, paper, view, getDoc, paint, overlay }) {
   function draw(area = workspace()) {
     lastCenter = center(area)
     view.right = area.x + area.w
+    view.bottom = stage.offsetTop + area.y + area.h
     const { width, height } = getDoc()
     Object.assign(paper.style, {
       width: width * view.s + 'px',

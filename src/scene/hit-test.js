@@ -2,7 +2,7 @@ import { local } from './model.js'
 import { bitmap, path } from './canvas.js'
 import { evaluate } from './object.js'
 import { geometry } from './geometry.js'
-import { layerEditable, layerVisible } from './hierarchy.js'
+import { clippingBaseBelow, layerEditable, layerVisible } from './hierarchy.js'
 
 export const bounds = (item) => geometry(item).bounds
 
@@ -50,7 +50,10 @@ export function hit(doc, p, only, includeLocked = false, margin = 4, textBox = f
     const l = doc.layers[index]
     if (only && only !== l.id) continue
     if (!(includeLocked ? layerVisible(l) : layerEditable(l))) continue
-    if (l.clip && (!index || !hit(doc, p, doc.layers[index - 1].id, true, 0))) continue
+    if (l.clip) {
+      const base = clippingBaseBelow(doc.layers, index)
+      if (!base || !hit(doc, p, base.id, true, 0)) continue
+    }
     for (let k = l.items.length - 1; k >= 0; k--) {
       const i = l.items[k]
       const target = pick(i, local(i, p), margin, textBox)

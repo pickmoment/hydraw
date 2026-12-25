@@ -2,6 +2,23 @@ export const layerVisible = (layer) => !!layer.visible && layer.opacity > 0
 export const layerEditable = (layer, pin) =>
   layerVisible(layer) && !layer.locked && (!pin || pin === layer.id)
 
+// The first unclipped layer below a run supplies its mask, even when hidden.
+export function clippingBaseBelow(layers, index) {
+  while (index > 0) {
+    const candidate = layers[--index]
+    if (!candidate.clip) return candidate
+  }
+}
+
+export function visiblePaintLayers(layers) {
+  let hasBase = false
+  return layers.filter((layer) => {
+    const painted = layerVisible(layer) && layer.items.length > 0
+    if (!layer.clip) hasBase = painted
+    return painted && hasBase
+  })
+}
+
 export function groupPath(item) {
   if (!Array.isArray(item?.groups)) return []
   const ids = item.groups.filter((id) => typeof id === 'string' && /^[\w-]+$/.test(id))

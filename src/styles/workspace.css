@@ -37,6 +37,10 @@
   outline: none;
   touch-action: none;
 }
+#stage.moving-selection,
+#stage.moving-selection #art {
+  cursor: move;
+}
 #art.pen-cursor-visible,
 #stage.pen-cursor-drawing,
 #stage.pen-cursor-drawing * {
@@ -45,12 +49,22 @@
 #cursor {
   display: none;
   position: fixed;
+  z-index: 1;
+}
+#pen-cursor.brush::before {
+  content: '';
+  position: absolute;
+  width: var(--brush-size);
+  height: var(--brush-size);
+  box-sizing: border-box;
+}
+#cursor,
+#pen-cursor.brush::before {
   border: 1.5px solid #273346;
   border-radius: 50%;
   box-shadow: 0 0 0 1px #ffffffc9;
   pointer-events: none;
   transform: translate(-50%, -50%);
-  z-index: 1;
 }
 #pen-cursor {
   position: fixed;
@@ -62,6 +76,9 @@
   position: absolute;
   inset: 0 auto auto 0;
   overflow: visible;
+}
+.pen-cursor-tip circle {
+  filter: drop-shadow(0 0 1px #27334699);
 }
 .pen-cursor-pointer {
   position: absolute;
@@ -81,9 +98,11 @@
   position: absolute;
   top: var(--pen-label-y, 14px);
   left: var(--pen-label-x, 14px);
-  display: flex;
+  display: grid;
+  grid-template-columns: auto auto;
+  width: max-content;
   align-items: baseline;
-  gap: 6px;
+  gap: 2px 6px;
   white-space: nowrap;
   padding: 4px 7px;
   border: 1px solid var(--line);
@@ -95,10 +114,19 @@
 .pen-cursor-label strong {
   font-weight: 650;
 }
-.pen-cursor-label small {
+.fill-cursor-info {
+  display: contents;
+}
+.fill-cursor-info span:nth-child(odd) {
   color: var(--gray);
+}
+.fill-cursor-info,
+.pen-cursor-label small {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+}
+.pen-cursor-label small {
+  color: var(--gray);
 }
 #pen-cursor.left .pen-cursor-label {
   left: auto;

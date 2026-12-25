@@ -1,6 +1,6 @@
 import { drawItem } from '../../scene/canvas.js'
 
-export function touchSettings({ state }, { preview, range, note, drawPreviews }) {
+export function touchSettings({ state, input }, { preview, range, note, drawPreviews }) {
   const points = Array.from({ length: 25 }, (_, i) => ({
     x: 20 + i * 8.7,
     y: 36 + Math.cos(i / 3) * 10,
@@ -22,6 +22,7 @@ export function touchSettings({ state }, { preview, range, note, drawPreviews })
       state.touchSize,
       (v) => {
         state.touchSize = v
+        input.updateDrawingCursor()
         drawPreviews()
       },
       4,
@@ -33,6 +34,7 @@ export function touchSettings({ state }, { preview, range, note, drawPreviews })
       state.touchStrength * 100,
       (v) => {
         state.touchStrength = v / 100
+        input.updateDrawingCursor()
         drawPreviews()
       },
       1,

@@ -29,6 +29,7 @@ export {
   Pause,
   Download,
   Layers,
+  CornerDownRight,
   GripVertical,
   FlipHorizontal2,
   Minus,

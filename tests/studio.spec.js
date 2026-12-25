@@ -55,7 +55,7 @@ async function circleFixture(page, ...circles) {
   for (const [x, y, r] of circles) {
     const id = 'circle-' + items.length
     items.push([id, { id, d: oval(x, y, r, r).d, fill: '#afe475' }])
-    frame.layers[1].items.push(id)
+    frame.layers[0].items.push(id)
   }
   await openProjectFile(page, data)
 }
@@ -118,7 +118,10 @@ test('pen, color fill, undo, redo, persistence and eraser', async ({ page }) => 
   await action(page, 'undo')
   expect((await pixel(page, 500, 425))[1]).toBeGreaterThan(230)
   await action(page, 'redo')
-  expect((await snapshot(page)).layers.find((l) => l.role === 'fill').items.length).toBe(1)
+  const { layers } = await snapshot(page)
+  expect(layers).toHaveLength(1)
+  expect(layers[0]).toMatchObject({ name: '레이어 1', role: 'custom' })
+  expect(layers[0].items).toHaveLength(2)
   await page.reload()
   await page.waitForSelector('#dock .active')
   expect((await pixel(page, 500, 425))[1]).toBeLessThan(195)
@@ -140,16 +143,15 @@ test('fill reference scopes separate the boundary from the destination', async (
     [200, 200],
   ])
   await action(page, 'panel:layers')
-  const layer = (name) => page.locator('.layerRow').filter({ hasText: name })
-  await layer('선화').getByTitle('레이어 잠금').click()
-  await layer('밑그림').getByText('밑그림').click()
+  await page.locator('.layerRow').getByTitle('레이어 잠금').click()
+  await page.getByTitle('새 레이어').click()
   await action(page, 'panel:layers')
   await draw(page, [
     [500, 150],
     [500, 800],
   ])
   await action(page, 'panel:layers')
-  await page.getByText('자동 레이어', { exact: true }).click()
+  await page.getByTitle('새 레이어').click()
   await action(page, 'tool:fill')
   await page.locator('#colors .swatch').nth(1).click()
   const fill = async () => page.mouse.click(...(await xy(page, 330, 440)))
@@ -157,13 +159,14 @@ test('fill reference scopes separate the boundary from the destination', async (
   const configure = async (mode) => {
     await page.locator('#dock .tool.active').click()
     await scope.selectOption(mode)
-    await expect(page.locator('.ref-destination')).toContainText('면 채색')
+    await expect(page.locator('.ref-destination')).toContainText('레이어 3')
   }
   const greenAt = async (x) => (await pixel(page, x, 440))[1]
-  const painted = async () => (await snapshot(page)).layers.find((l) => l.role === 'fill').items
+  const painted = async () => (await snapshot(page)).layers[2].items
 
   await page.locator('#dock .tool.active').click()
   await expect(scope).toHaveValue('all')
+  await expect(scope.locator('option')).toHaveText(['전체 표시 레이어', '현재 레이어', '지정 레이어'])
   await fill()
   expect(await greenAt(330)).toBeLessThan(195)
   expect(await greenAt(665)).toBeGreaterThan(230)
@@ -172,7 +175,12 @@ test('fill reference scopes separate the boundary from the destination', async (
   await fill()
   await expect(page.locator('#toast')).toContainText('비어 있어요')
   expect(await painted()).toHaveLength(0)
-  await configure('ink')
+  await configure('custom')
+  await fill()
+  await expect(page.locator('#toast')).toContainText('하나 이상')
+  expect(await painted()).toHaveLength(0)
+  await page.locator('#dock .tool.active').click()
+  await page.getByRole('checkbox', { name: '레이어 1' }).check()
   await fill()
   expect(await greenAt(665)).toBeLessThan(195)
   expect(await painted()).toHaveLength(1)
@@ -183,25 +191,20 @@ test('fill reference scopes separate the boundary from the destination', async (
   await action(page, 'undo')
   await page.locator('#colors .swatch').nth(1).click()
 
-  await configure('custom')
-  await fill()
-  await expect(page.locator('#toast')).toContainText('하나 이상')
-  expect(await painted()).toHaveLength(0)
   await page.locator('#dock .tool.active').click()
-  await page.getByRole('checkbox', { name: '선화' }).check()
-  await page.getByRole('checkbox', { name: '밑그림' }).check()
+  await page.getByRole('checkbox', { name: '레이어 2' }).check()
   await expect(page.locator('#panel')).toContainText('2개의 선')
   await page.locator('#panel').screenshot({ path: info.outputPath('fill-reference.png') })
   await fill()
   expect(await greenAt(330)).toBeLessThan(195)
   expect(await greenAt(665)).toBeGreaterThan(230)
   await page.locator('#dock .tool.active').click()
-  await page.getByRole('checkbox', { name: '밑그림' }).uncheck()
+  await page.getByRole('checkbox', { name: '레이어 2' }).uncheck()
   await fill()
   expect(await greenAt(665)).toBeLessThan(195)
   const doc = await snapshot(page)
-  expect(doc.layers.find((l) => l.role === 'ink').items).toHaveLength(1)
-  expect(doc.layers.find((l) => l.role === 'base').items).toHaveLength(1)
+  expect(doc.layers[0].items).toHaveLength(1)
+  expect(doc.layers[1].items).toHaveLength(1)
   expect(await painted()).toHaveLength(2)
 })
 
@@ -217,23 +220,24 @@ test('current reference tracks the manually selected layer and respects its lock
   ])
   await action(page, 'tool:fill')
   await action(page, 'panel:layers')
-  const ink = page.locator('.layerRow').filter({ hasText: '선화' })
-  await ink.getByText('선화').click()
+  await page.getByTitle('새 레이어').click()
+  const ink = page.locator('.layerRow').filter({ hasText: '레이어 1' })
+  await ink.getByText('레이어 1').click()
   await page.locator('#dock .tool.active').click()
   await page.getByLabel('참조 범위').selectOption('current')
-  await expect(page.locator('.ref-destination')).toContainText('선화')
+  await expect(page.locator('.ref-destination')).toContainText('레이어 1')
   await page.locator('#colors .swatch').nth(1).click()
   await page.mouse.click(...(await xy(page, 320, 380)))
   const doc = await snapshot(page)
-  expect(doc.layers.find((l) => l.role === 'ink').items).toHaveLength(2)
-  expect(doc.layers.find((l) => l.role === 'fill').items).toHaveLength(0)
+  expect(doc.layers[0].items).toHaveLength(2)
+  expect(doc.layers[1].items).toHaveLength(0)
   await action(page, 'undo')
   await action(page, 'panel:layers')
   await ink.getByTitle('레이어 잠금').click()
   await action(page, 'panel:layers')
   await page.mouse.click(...(await xy(page, 320, 380)))
   await expect(page.locator('#toast')).toContainText('잠금')
-  expect((await snapshot(page)).layers.find((l) => l.role === 'ink').items).toHaveLength(1)
+  expect((await snapshot(page)).layers[0].items).toHaveLength(1)
 })
 test('shape stops exterior paint and a pen can divide its interior', async ({ page }) => {
   await blank(page)
@@ -264,7 +268,7 @@ test('shape stops exterior paint and a pen can divide its interior', async ({ pa
   expect((await pixel(page, 420, 450))[1]).toBeLessThan(190)
   expect((await pixel(page, 580, 450))[1]).toBeGreaterThan(205)
   expect((await pixel(page, 250, 450))[1]).toBeGreaterThan(235)
-  expect((await snapshot(page)).layers[1].items[0].patches).toHaveLength(1)
+  expect((await snapshot(page)).layers[0].items[0].patches).toHaveLength(1)
 })
 
 test('shape recoloring keeps the original editable and follows the reference scope', async ({
@@ -272,11 +276,11 @@ test('shape recoloring keeps the original editable and follows the reference sco
 }) => {
   await blank(page)
   await circleFixture(page, [310, 400, 130])
-  const original = (await snapshot(page)).layers[1].items[0]
+  const original = (await snapshot(page)).layers[0].items[0]
   await action(page, 'tool:fill')
   await page.locator('#colors .swatch').nth(1).click()
   await page.mouse.click(...(await xy(page, 310, 400)))
-  const items = (await snapshot(page)).layers[1].items
+  const items = (await snapshot(page)).layers[0].items
   expect(items).toHaveLength(1)
   expect(items[0].id).toBe(original.id)
   expect(items[0].d).toEqual(original.d)
@@ -287,22 +291,23 @@ test('shape recoloring keeps the original editable and follows the reference sco
     [310, 400],
     [560, 400],
   ])
+  await action(page, 'panel:layers')
+  await page.getByTitle('새 레이어').click()
   await action(page, 'tool:fill')
   await page.locator('#dock .tool.active').click()
-  await page.getByLabel('참조 범위').selectOption('ink')
+  await page.getByLabel('참조 범위').selectOption('current')
   await page.mouse.click(...(await xy(page, 560, 400)))
-  expect((await snapshot(page)).layers[1].items[0].fill).toBe(original.fill)
+  expect((await snapshot(page)).layers[1].items).toHaveLength(0)
   await page.locator('#dock .tool.active').click()
   await page.getByLabel('참조 범위').selectOption('custom')
-  await page.getByRole('checkbox', { name: '면 채색' }).check()
+  await page.getByRole('checkbox', { name: '레이어 1' }).check()
   await action(page, 'panel:layers')
-  await page.locator('.layerRow').filter({ hasText: '면 채색' }).getByTitle('레이어 잠금').click()
-  await page.locator('.layerRow').getByRole('button', { name: '선화', exact: true }).click()
+  await page.locator('.layerRow').filter({ hasText: '레이어 1' }).getByTitle('레이어 잠금').click()
   await action(page, 'panel:layers')
   await page.mouse.click(...(await xy(page, 560, 400)))
   const doc = await snapshot(page)
-  expect(doc.layers[1].items[0].fill).toBe(original.fill)
-  expect(doc.layers[2].items).toHaveLength(1)
+  expect(doc.layers[0].items[0].fill).toBe(original.fill)
+  expect(doc.layers[1].items).toHaveLength(1)
   expect((await pixel(page, 560, 400))[1]).toBeLessThan(190)
   expect((await pixel(page, 310, 400))[1]).toBeGreaterThan(235)
 })
@@ -310,7 +315,7 @@ test('shape recoloring keeps the original editable and follows the reference sco
 test('shapes, node editing, layers, boards and symmetry', async ({ page }, info) => {
   await blank(page)
   await circleFixture(page, [400, 400, 140], [600, 400, 150])
-  expect((await snapshot(page)).layers[1].items).toHaveLength(2)
+  expect((await snapshot(page)).layers[0].items).toHaveLength(2)
   await action(page, 'tool:transform')
   await page.mouse.click(...(await xy(page, 400, 400)))
   await toolOptions(page)
@@ -318,7 +323,7 @@ test('shapes, node editing, layers, boards and symmetry', async ({ page }, info)
     [400, 400],
     [350, 450],
   ])
-  const o = (await snapshot(page)).layers[1].items[0]
+  const o = (await snapshot(page)).layers[0].items[0]
   expect(o.m[4]).toBeCloseTo(-50, -1)
   await page.getByRole('button', { name: '노드 편집', exact: true }).click()
   const handles = page.locator('#overlay circle')
@@ -328,7 +333,7 @@ test('shapes, node editing, layers, boards and symmetry', async ({ page }, info)
   await page.mouse.down()
   await page.mouse.move(pos.x - 28, pos.y - 27, { steps: 5 })
   await page.mouse.up()
-  expect((await snapshot(page)).layers[1].items[0].d).not.toEqual(o.d)
+  expect((await snapshot(page)).layers[0].items[0].d).not.toEqual(o.d)
   await action(page, 'panel:layers')
   await page.getByRole('button', { name: '새 레이어' }).click()
   await page.getByLabel('혼합 모드').selectOption('multiply')
@@ -402,7 +407,8 @@ test('custom palette, clipped paint, brush editing and pressure', async ({ page 
   await page.getByRole('button', { name: '현재 팔레트 저장' }).click()
   await page.locator('#modal').getByTitle('닫기').click()
   await action(page, 'panel:layers')
-  await page.getByTitle('아래 레이어에 클리핑').click()
+  await page.getByTitle('새 레이어').click()
+  await page.getByTitle('아래 레이어 영역에만 그리기').click()
   await action(page, 'panel:layers')
   await draw(page, [
     [200, 450],
@@ -486,7 +492,7 @@ test('shortcut preferences, independent circles, node editing and sound', async 
   await action(page, 'tool:transform')
   await page.mouse.click(...(await xy(page, 400, 400)))
   await toolOptions(page)
-  expect((await snapshot(page)).layers[1].items).toHaveLength(2)
+  expect((await snapshot(page)).layers[0].items).toHaveLength(2)
   await page.getByText('노드 편집', { exact: true }).click()
   await expect(page.locator('#overlay [data-handle=node]')).toHaveCount(4)
   await page.getByLabel('모든 손잡이 표시').check()
@@ -550,7 +556,7 @@ test('continuous pen input on the example drawing', async ({ page }) => {
   })
   await page.mouse.up()
   console.log('Example drawing, headless Chrome, active stroke RAF average', fps.toFixed(1))
-  expect((await snapshot(page)).layers.at(-1).items[0].points.length).toBeGreaterThan(90)
+  expect((await snapshot(page)).layers.at(-1).items.at(-1).points.length).toBeGreaterThan(90)
 })
 
 test.describe('custom canvas dimensions', () => {
@@ -718,14 +724,14 @@ test.describe('custom canvas dimensions', () => {
       await expectSize(page, width, 600)
     }
     await resize(200)
-    expect((await snapshot(page)).layers[2].items[0].m[4]).toBeCloseTo(-300, 0)
+    expect((await snapshot(page)).layers[0].items[0].m[4]).toBeCloseTo(-300, 0)
     await resize(800)
     expect((await pixel(page, 240, 450))[0]).toBeLessThan(210)
     await draw(page, [
       [320, 450],
       [380, 450],
     ])
-    expect((await snapshot(page)).layers[2].items).toHaveLength(2)
+    expect((await snapshot(page)).layers[0].items).toHaveLength(2)
     await action(page, 'resize:header')
     await enterSize(page, 850, 1100)
     await page.screenshot({ path: info.outputPath('resize.png') })

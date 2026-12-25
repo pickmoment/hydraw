@@ -1,11 +1,114 @@
 import { test, expect } from '@playwright/test'
-import { setup, save, toolOptions } from './canvas-helpers.js'
+import { setup, save, toolOptions, savedProject, openProjectFile } from './canvas-helpers.js'
 import { editablePath } from '../src/geometry/curves.js'
 
 const line = (page) => page.locator('[data-divider]')
 const selected = (page) => page.locator('[data-divider][data-selected]')
 const button = (page, name) => page.locator('#properties').getByRole('button', { name, exact: true })
 const nodes = async (page, i) => editablePath(await line(page).nth(i).getAttribute('d'))[0].nodes
+
+async function addLayer(page) {
+  await page.keyboard.press('l')
+  await page.locator('#panel').getByTitle('새 레이어').click()
+  await page.keyboard.press('l')
+}
+
+test('sketch fill and tracing read independent layer scopes and write only to the current layer', async ({
+  page,
+}) => {
+  const { click, drag } = await setup(page)
+  await page.keyboard.press('b')
+  await button(page, '베지어').click()
+  for (const [x, y] of [
+    [200, 200],
+    [900, 200],
+    [900, 700],
+    [200, 700],
+    [200, 200],
+  ])
+    await click(x, y)
+  const source = await line(page).getAttribute('d')
+  await addLayer(page)
+  await button(page, '직선').click()
+  await drag(600, 100, 600, 800)
+  await page.keyboard.press('l')
+  const base = page.locator('.layerRow').filter({ hasText: '레이어 1' })
+  await base.getByTitle('레이어 잠금').click()
+  await page.keyboard.press('l')
+  await page.keyboard.press('f')
+  await button(page, '밑그림').click()
+  const scope = page.getByLabel('참조 범위')
+  await scope.selectOption('current')
+  await click(400, 420)
+  expect(await save(page)).toHaveLength(0)
+  await scope.selectOption('all')
+  await click(400, 420)
+  const { layers } = await savedProject(page)
+  const ink = layers[1].items
+  expect(ink).toHaveLength(1)
+  expect(layers[0].items).toHaveLength(0)
+  expect(layers[0].dividers).toEqual([source])
+  expect(
+    await page.evaluate((d) => {
+      const ctx = document.createElement('canvas').getContext('2d')
+      return [400, 800].map((x) => ctx.isPointInPath(new Path2D(d), x, 420))
+    }, ink[0].d),
+  ).toEqual([true, false])
+  await page.keyboard.press('p')
+  await page.getByRole('checkbox', { name: '따라 그리기' }).check()
+  await scope.selectOption('current')
+  await click(200, 450)
+  expect(await save(page)).toHaveLength(1)
+  await click(600, 450)
+  expect((await savedProject(page)).layers[1].items[1].spine).toBe(layers[1].dividers[0])
+  await page.keyboard.press('f')
+  await expect(scope).toHaveValue('all')
+  await page.keyboard.press('p')
+  await expect(scope).toHaveValue('current')
+  await scope.selectOption('all')
+  await click(200, 450)
+  expect((await savedProject(page)).layers[1].items[2].spine).toBe(source)
+  await page.keyboard.press('l')
+  await base.getByTitle('숨기기').click()
+  await page.keyboard.press('l')
+  await expect(line(page)).toHaveCount(1)
+  await click(200, 450)
+  expect(await save(page)).toHaveLength(3)
+  await page.keyboard.press('f')
+  await click(400, 420)
+  expect(await save(page)).toHaveLength(3)
+})
+
+test('guide editing, layer duplication, undo and project loading keep paths on their own layer', async ({
+  page,
+}) => {
+  const { drag, click } = await setup(page, '', true)
+  await startLines(page)
+  await drag(250, 150, 250, 650)
+  const first = await line(page).getAttribute('d')
+  await addLayer(page)
+  await drag(850, 150, 850, 650)
+  await button(page, '밑그림 선 지우기').click()
+  await drag(150, 450, 350, 450)
+  await click(250, 400)
+  await expect(line(page)).toHaveCount(2)
+  await page.keyboard.press('v')
+  await button(page, '밑그림 선 전체 선택').click()
+  await expect(selected(page)).toHaveCount(1)
+  await page.keyboard.press('l')
+  await page.getByTitle('레이어 복제', { exact: true }).click()
+  await expect(line(page)).toHaveCount(3)
+  await page.getByTitle('레이어 삭제').click()
+  await expect(line(page)).toHaveCount(2)
+  await page.keyboard.press('Control+z')
+  await expect(line(page)).toHaveCount(3)
+  await page.keyboard.press('Escape')
+  const { layers, data } = await savedProject(page)
+  expect(layers[1].dividers).toEqual(layers[2].dividers)
+  expect(layers[0].dividers).toEqual([first])
+  await openProjectFile(page, data)
+  expect((await savedProject(page)).layers).toEqual(layers)
+})
 
 test('motifs insert only their editable guides and tracing returns to the previous pen mode', async ({
   page,
@@ -106,6 +209,33 @@ async function startLines(page) {
   await button(page, '밑그림 선').click()
   await button(page, '직선').click()
 }
+
+test('a frame drag moves only the selected guides over painted artwork, a tap picks the paint', async ({
+  page,
+}) => {
+  const { click, drag } = await setup(page, '<rect width="1200" height="900" fill="#ffeedd"/>', true)
+  const original = await save(page)
+  await startLines(page)
+  await drag(250, 220, 800, 220)
+  await drag(250, 620, 800, 620)
+  await page.keyboard.press('v')
+  await button(page, '밑그림 선 영역 선택').click()
+  await drag(170, 150, 920, 710)
+  await expect(selected(page)).toHaveCount(2)
+  await drag(500, 420, 570, 460)
+  await expect(selected(page)).toHaveCount(2)
+  for (let n = 0; n < 2; n++) {
+    const first = (await nodes(page, n))[0]
+    expect(first.x).toBeCloseTo(320, 0)
+    expect(first.y).toBeCloseTo(260 + n * 400, 0)
+  }
+  expect(await save(page)).toEqual(original)
+  await click(570, 460)
+  await expect(selected(page)).toHaveCount(0)
+  await expect(page.locator('[data-handle=scale]')).toHaveCount(4)
+  await page.keyboard.press('Control+z')
+  expect((await nodes(page, 0))[0].x).toBeCloseTo(250, 0)
+})
 
 test('insert on painted artwork, move, select only guides over paint and undo', async ({
   page,

@@ -1,15 +1,9 @@
 import { ink } from '../scene/index.js'
+import { layerEditable, layerVisible } from '../scene/hierarchy.js'
 import { presetPen, penDefaults } from '../geometry/pen-style.js'
+import { tools } from '../ui/tool-labels.js'
+export { tools }
 export const defaultTool = 'transform'
-export const tools = {
-  transform: '선택',
-  sketch: '밑그림',
-  pen: '스마트 펜',
-  fill: '채우기',
-  touch: '터치 브러시',
-  text: '텍스트',
-  eraser: '지우개',
-}
 export const defaultKeys = {
   transform: 'V',
   sketch: 'B',
@@ -23,12 +17,35 @@ export const defaultKeys = {
 export function createState(doc) {
   // Tool choices survive document undo/redo without adding editing history.
   const references = new Map()
+  const layerIds = new Map()
   const state = {
     doc,
     tool: defaultTool,
     panel: '',
     color: ink,
-    pin: null,
+    get currentLayer() {
+      const { docId, layers } = this.doc
+      if (!layerIds.has(docId)) {
+        try {
+          layerIds.set(docId, sessionStorage.getItem('hydraw-layer-' + docId))
+        } catch {}
+      }
+      const selected = layers.find((layer) => layer.id === layerIds.get(docId))
+      if (selected) return selected
+      const first = layers.findLast((layer) => layerEditable(layer)) ?? layers.at(-1)
+      this.pin = first.id
+      return first
+    },
+    get pin() {
+      return this.currentLayer.id
+    },
+    set pin(id) {
+      const { docId } = this.doc
+      layerIds.set(docId, id)
+      try {
+        sessionStorage.setItem('hydraw-layer-' + docId, id)
+      } catch {}
+    },
     ids: new Set(),
     dividerSelection: [],
     get selectedDivider() {
@@ -74,12 +91,18 @@ export function createState(doc) {
     eraser: 48,
     eraserEdge: { fade: 0, remaining: 0 },
     gap: 5,
+    fillBoundary: 'both',
     traceMode: false,
+    traceScope: 'all',
+    get traceLayers() {
+      const layers = this.traceScope === 'current' ? [this.currentLayer] : this.doc.layers
+      return layers.filter((layer) => layerVisible(layer) && layer.dividers?.length)
+    },
     get sketching() {
       return this.tool === 'sketch'
     },
     get tracing() {
-      return this.tool === 'pen' && this.traceMode && this.showDividers && !!this.doc.dividers?.length
+      return this.tool === 'pen' && this.traceMode && this.showDividers
     },
     eraseDivider: false,
     dividerMode: 'free',
@@ -125,13 +148,7 @@ export function selection(state) {
     return state.doc.layers.flatMap((l) => l.items).find((i) => i.id === state.selected)
   }
   function activeLayer() {
-    return (
-      state.doc.layers.find((l) => l.id === state.pin) ||
-      state.doc.layers.find(
-        (l) => l.role === (['fill', 'touch'].includes(state.tool) ? 'fill' : 'ink'),
-      ) ||
-      state.doc.layers.at(-1)
-    )
+    return state.currentLayer
   }
 
   return { selected, activeLayer }

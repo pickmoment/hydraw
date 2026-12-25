@@ -13,12 +13,33 @@ const layers = [
   make('e', { opacity: 0 }),
 ]
 const resolve = (mode, ids = [], stack = layers) =>
-  resolveFillReference(stack, paint, { mode, ids: new Set(ids) })
+  resolveFillReference({ layers: stack }, paint, { mode, ids: new Set(ids) }, 'both')
+
+test('fill boundary chooses sketch paths and drawing layers independently', () => {
+  const dividers = ['M10 10H60V60H10Z']
+  const doc = { layers: [{ ...ink, dividers }, paint] }
+  const scope = { mode: 'custom', ids: new Set([ink.id]) }
+  const both = resolveFillReference(doc, paint, scope, 'both')
+  assert.deepEqual(both.sources, [doc.layers[0]])
+  assert.deepEqual(both.dividers, dividers)
+  const art = resolveFillReference(doc, paint, scope, 'art')
+  assert.deepEqual(art.sources, [doc.layers[0]])
+  assert.equal(art.dividers, undefined)
+  const empty = { mode: 'custom', ids: new Set() }
+  const sketch = resolveFillReference(doc, paint, scope, 'sketch')
+  assert.deepEqual(sketch.sources, [])
+  assert.deepEqual(sketch.dividers, dividers)
+  assert.equal(sketch.warning, '')
+  assert.ok(resolveFillReference({ layers }, paint, scope, 'sketch').warning)
+  assert.ok(resolveFillReference(doc, paint, empty, 'both').warning)
+  assert.ok(resolveFillReference(doc, paint, empty, 'sketch').warning)
+  assert.ok(resolveFillReference(doc, paint, { mode: 'current' }, 'sketch').warning)
+})
 
 test('fill boundaries respect visibility and clipping, but allow locked references', () => {
   assert.deepEqual(resolve('all').sources, [ink, paint])
   assert.deepEqual(resolve('current').sources, [paint])
-  assert.deepEqual(resolve('ink').sources, [ink])
+  assert.deepEqual(resolve('ink').sources, [])
   assert.deepEqual(resolve('custom', ['a', 'c', 'd', 'e']).sources, [ink])
 })
 

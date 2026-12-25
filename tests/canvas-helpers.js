@@ -56,7 +56,7 @@ export function currentFrame({ records, index, renamed }) {
 export async function savedProject(page) {
   const data = JSON.parse(await downloadText(page, () => page.keyboard.press('Control+s')))
   const { layers } = currentFrame(data)
-  return { data, layers, ink: layers.find((l) => l.role === 'ink')?.items }
+  return { data, layers }
 }
 
 export async function save(page) {

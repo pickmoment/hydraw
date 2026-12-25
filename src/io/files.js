@@ -3,6 +3,7 @@ import { openProject } from '../storage/project.js'
 import { bitmap, project, render } from '../scene/index.js'
 import { pendingImages, rasterImage } from '../scene/raster.js'
 import { photoLayer } from './photo.js'
+import { visiblePaintLayers } from '../scene/hierarchy.js'
 
 const formats = {
   project: '.hydraw',
@@ -15,11 +16,6 @@ const errors = {
   backup: '백업을 열 수 없어요. 그림 목록 백업(.hydraw-backup)을 선택하세요.',
   svg: 'SVG를 가져올 수 없어요. 벡터 도형이 있는 SVG 파일을 선택하세요.',
   image: '사진을 읽을 수 없어요. PNG, JPG 또는 WebP 파일을 선택하세요.',
-}
-
-function insertBelowPaint(doc, layer) {
-  const firstPaint = doc.layers.findIndex((l) => ['fill', 'ink'].includes(l.role))
-  doc.layers.splice(firstPaint < 0 ? 0 : firstPaint, 0, layer)
 }
 
 export function createFiles({
@@ -65,9 +61,7 @@ export function createFiles({
   async function savePNG(s, transparent) {
     const doc = state.doc
     try {
-      const images = doc.layers
-        .filter((l) => l.visible && l.opacity)
-        .flatMap((l) => l.items.filter((i) => i.raster))
+      const images = visiblePaintLayers(doc.layers).flatMap((l) => l.items.filter((i) => i.raster))
       await Promise.all(pendingImages(images))
       if (images.some((i) => rasterImage(i).failed))
         return notify('사진을 읽을 수 없어 이미지를 저장하지 못했어요.')
@@ -103,8 +97,7 @@ export function createFiles({
       if (mode === 'image') {
         const reference = await photoLayer(f, doc)
         if (doc !== state.doc) return notify('그림이 바뀌었어요. 사진을 다시 선택하세요.')
-        insertBelowPaint(doc, reference)
-        state.pin = null
+        doc.layers.unshift(reference)
         state.selected = null
         tool('transform')
         commit()
@@ -120,15 +113,17 @@ export function createFiles({
         if (intent?.newSize) {
           const name = f.name.slice(0, -ext.length).trim().slice(0, 60)
           const drawing = project({ name }, intent.newSize)
-          insertBelowPaint(drawing, layer)
+          drawing.layers = [layer]
           displayDoc(drawings.create(drawing))
           notify('SVG로 새 그림을 만들었어요.')
           return
         }
+        const previous = state.pin
         doc.layers.push(layer)
+        state.pin = layer.id
         state.selected = null
         tool('transform')
-        commit()
+        commit(previous)
         update()
         notify('현재 그림에 SVG를 새 레이어로 가져왔어요.')
       } else {

@@ -5,10 +5,29 @@ import { bindSketches, sketchGallery } from './sketches.js'
 import { escape as esc } from '../shared/escape.js'
 import { $, btn, notify } from './dom.js'
 import { icon } from './icons.js'
+import { layerVisible, layerEditable } from '../scene/hierarchy.js'
 
 const drawingNames = new Intl.Collator('ko-KR', { numeric: true })
 const modifiedDate = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
 const byModifiedDate = (a, b) => (b.modified || 0) - (a.modified || 0)
+
+export function showLayerTransfer(dialog, state) {
+  const targets = [...state.doc.layers].reverse().filter((l) => l !== state.currentLayer)
+  const options = targets.map((l) => {
+    const info = l.locked ? ' · 잠김' : !layerVisible(l) ? ' · 숨김' : ''
+    return `<option value="${esc(l.id)}" ${layerEditable(l) ? '' : 'disabled'}>${esc(l.name + info)}</option>`
+  })
+  dialog(
+    '다른 레이어로',
+    `<div class="stack">
+    <p class="small">‘${esc(state.currentLayer.name)}’에서 선택한 ${state.dividerSelection.length ? '밑그림 선' : '도형'}을 같은 위치에 놓습니다.</p>
+    <label>대상 레이어<select id="transfer-layer" autofocus>${options.join('')}<option value="">새 레이어 만들기</option></select></label>
+    <div class="row drawing-actions">
+      <button data-action="transfer:copy" class="soft">복사</button>
+      <button data-action="transfer:move" class="primary">이동</button>
+    </div></div>`,
+  )
+}
 
 export function createDialogs({ state, modal, drawings, tools, defaultKeys, commit, update }) {
   let previews
@@ -32,13 +51,14 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
           if (!doc) continue
           const s = Math.min(192 / doc.width, 144 / doc.height)
           render(doc, target, { s })
-          if (doc.dividers?.length && doc.layers.every((l) => !l.items.length)) {
+          if (doc.layers.every((l) => !l.items.length)) {
             const ctx = target.getContext('2d')
             ctx.save()
             ctx.scale(s, s)
             ctx.strokeStyle = '#2977a2'
             ctx.lineWidth = 1.6 / s
-            for (const d of doc.dividers) ctx.stroke(new Path2D(d))
+            for (const layer of doc.layers.filter(layerVisible))
+              for (const d of layer.dividers ?? []) ctx.stroke(new Path2D(d))
             ctx.restore()
           }
         }
@@ -299,12 +319,14 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
       `<div class="stack guide">
         <h3>밑그림으로 시작하기</h3>
         <p class="small">밑그림 → 인체 모형 추가에서 손발의 점을 끌어 포즈를 만들고 빈 곳을 끌어 시점을 돌려 보세요. 캔버스에 추가하면 일반 밑그림 선이 되어 각 선을 따로 편집할 수 있어요.</p>
-        <p class="small">밑그림에서 꽃이나 구름 같은 요소를 추가해 보세요. 스마트 펜에서 따라 그리기를 체크하고 점선을 누르면 그 선을 따라 획이 생겨요. 채우기로 선 안쪽을 색칠할 수 있어요.</p>
+        <p class="small">밑그림에서 꽃이나 구름 같은 요소를 추가해 보세요. 펜에서 따라 그리기를 체크하고 점선을 누르면 그 선을 따라 획이 생겨요. 채우기로 선 안쪽을 색칠할 수 있어요.</p>
         <button class="primary" data-action="gallery:templates">도안으로 새 그림</button>
         <div class="line"><h3>도구 단축키</h3><button data-action="keys" class="soft">도구 단축키 변경</button></div>
         ${shortcuts(toolKeys)}
         <p class="small">선택한 도구를 한 번 더 누르면 설정이 열립니다. 선택 도구로 대상을 두 번 누르면 노드나 텍스트를 편집할 수 있어요.</p>
-        <p class="small">그림판 옆의 레이어 버튼을 누르면 목록이 열립니다. 다시 누르면 도구 속성으로 돌아갑니다. 작은 화면에서는 목록 제목을 위로 밀어 펼치고 아래로 밀어 닫을 수 있어요.</p>
+        <p class="small">그림판 옆의 레이어 버튼을 누르고 작업할 레이어를 고르세요. 도구를 바꿔도 같은 레이어에 그려요. 채우기와 따라 그리기에서는 참조 범위를 따로 고를 수 있어요.</p>
+        <p class="small">밑색 위에 그림자와 빛을 따로 그릴 때는 각 레이어에서 ‘아래 레이어 영역에만 그리기’를 켜세요. 화살표가 이어진 레이어는 같은 밑색을 참조해요.</p>
+        <p class="small">채우기의 채색 경계를 ‘밑그림’, ‘그림’, ‘모두’ 중에서 고르세요. 눈 버튼으로 숨긴 점선도 경계가 돼요. 점선을 제외하려면 ‘그림’을 고르거나 해당 레이어를 숨기세요.</p>
         <p class="small">도구 모음 끝의 대칭을 누르면 현재 도구를 유지하면서 대칭 축과 분할 수를 설정할 수 있어요.</p>
         <h3>메뉴와 화면 이동</h3>
         ${shortcuts([
@@ -324,7 +346,8 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
         ${shortcuts([
           ['여러 개 선택', '드래그 · Shift + 클릭'],
           ['전체 선택', 'Ctrl A'],
-          ['도형 복사 · 붙여넣기', 'Ctrl C · Ctrl V'],
+          ['도형·밑그림 복사 · 붙여넣기', 'Ctrl C · Ctrl V'],
+          ['제자리에 붙여넣기', 'Ctrl Shift V'],
           ['복제 · 삭제', 'Ctrl D · Delete'],
           ['그룹화 · 그룹 해제', 'Ctrl G · Ctrl Shift G'],
           ['한 단계 뒤로 · 앞으로', 'Ctrl [ · Ctrl ]'],

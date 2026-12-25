@@ -55,21 +55,59 @@ function withColors(run) {
   }
 }
 
+test('active layer changes reference valid layers on both sides of a history step', () =>
+  withColors(() => {
+    const doc = scene()
+    const history = new History(doc)
+    doc.layers.push({ ...doc.layers[0], id: 'new', items: [] })
+    history.add(doc, ['ink', 'new'])
+    const data = save(history)
+    assert.deepEqual(save(openProject(data)).records[1].layerChange, ['ink', 'new'])
+    for (const pair of [['new', 'ink'], ['ink', 'missing'], ['ink']]) {
+      data.records[1].layerChange = pair
+      assert.throws(() => openProject(data), /레이어 변경 기록/)
+    }
+  }))
+
 test('older figure projects retain only their placed curves through undo and resave', () =>
   withColors(() => {
     const drawing = scene()
     const history = new History(drawing)
-    drawing.dividers = [square, 'M1 1L3 4']
+    drawing.layers[0].dividers = [square, 'M1 1L3 4']
     history.add(drawing)
     const data = save(history)
+    data.records[1].frame.dividers = data.records[1].frame.layers[0].dividers
+    delete data.records[1].frame.layers[0].dividers
     data.records[1].frame.figures = [
       { start: 1, count: 1, m: [1, 0, 0, 1, 30, 50], mode: 'volume', rig: { preset: 'standing' } },
     ]
     const restored = openProject(data)
     assert.deepEqual(restored.get(), drawing)
-    assert.equal(restored.step(-1).dividers, undefined)
-    assert.deepEqual(restored.step(1).dividers, drawing.dividers)
+    assert.equal(restored.step(-1).layers[0].dividers, undefined)
+    assert.deepEqual(restored.step(1).layers[0].dividers, drawing.layers[0].dividers)
     assert.equal(save(restored).records[1].frame.figures, undefined)
+  }))
+
+test('legacy guides follow the base role and survive later layer edits without duplication', () =>
+  withColors(() => {
+    const drawing = scene(shape())
+    drawing.layers.push({ ...drawing.layers[0], id: 'rough', role: 'base', items: [] })
+    const data = save(new History(drawing))
+    data.records[0].frame.dividers = [square]
+    const history = openProject(data)
+    const doc = history.get()
+    assert.equal(doc.layers[0].dividers, undefined)
+    assert.deepEqual(doc.layers[1].dividers, [square])
+    doc.layers[0].dividers = ['M20 20L40 40']
+    history.add(doc)
+    const saved = save(history)
+    assert.ok(saved.records.every(({ frame }) => !frame.dividers))
+    const reopened = openProject(saved)
+    assert.deepEqual(reopened.get(), doc)
+    assert.equal(reopened.step(-1).layers[0].dividers, undefined)
+    assert.deepEqual(reopened.step(1).layers[1].dividers, [square])
+    saved.records[1].frame.layers[0].dividers = ['invalid']
+    assert.throws(() => openProject(saved))
   }))
 
 test('eraser edges keep one width and opacity per cut across history', () =>

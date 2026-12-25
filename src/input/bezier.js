@@ -9,20 +9,20 @@ import { escape as esc } from '../shared/escape.js'
 // The draft is not part of the document or its history. All copies share
 // one local path and enter the destination layer together on completion.
 export function createBezier(s, { activeLayer, matrices, overlay, panels, notify, commit }) {
-  function finish(closed = false) {
+  function finish(closed = false, refreshPanel = true) {
     const c = s.curve
     if (!c) return
     s.dividerSnapPoint = null
     s.curve = null
     const layer = s.doc.layers.find((l) => l.id === c.layer)
-    if (c.divider && c.nodes.length >= 2) {
+    if (c.divider && c.nodes.length >= 2 && layer && layerEditable(layer, s.pin)) {
       const spine = nodesPath([{ nodes: c.nodes, closed }])
-      s.doc.dividers = [
-        ...(s.doc.dividers ?? []),
+      layer.dividers = [
+        ...(layer.dividers ?? []),
         ...c.copies.map((m) => transformDivider(spine, new DOMMatrix(m))),
       ]
       commit()
-    } else if (c.nodes.length >= 2 && layer && layerEditable(layer)) {
+    } else if (!c.divider && c.nodes.length >= 2 && layer && layerEditable(layer, s.pin)) {
       const spine = nodesPath([{ nodes: c.nodes, closed }])
       const d = penOutline({ ...s.pen, spine })
       for (const [j, m] of c.copies.entries()) {
@@ -34,7 +34,7 @@ export function createBezier(s, { activeLayer, matrices, overlay, panels, notify
       commit()
     }
     overlay()
-    panels()
+    if (refreshPanel) panels()
   }
   function cancel() {
     s.dividerSnapPoint = null
@@ -52,7 +52,7 @@ export function createBezier(s, { activeLayer, matrices, overlay, panels, notify
     if (!s.curve) {
       const l = activeLayer()
       const divider = s.sketching
-      if (!divider && !layerEditable(l)) {
+      if (!layerEditable(l)) {
         notify('레이어를 표시하고 잠금을 해제하세요.')
         return
       }

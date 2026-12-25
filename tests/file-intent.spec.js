@@ -101,6 +101,7 @@ for (const fromGallery of [true, false]) {
     const chooser = await choose(page, button, '.svg')
     await chooser.setFiles(svg)
     await expect(page.locator('#top .title')).toHaveText('나뭇잎')
+    await expect(page.locator('#side .layer-button')).toHaveAccessibleName('레이어 1개 · 가져온 SVG')
     await expect(page.locator('#dock .tool.active')).toHaveText('선택')
     expect(await save(page)).toMatchObject([
       { fill: '#54b281', m: fromGallery ? [6, 0, 0, 6, 0, 150] : [9, 0, 0, 9, 150, 0] },

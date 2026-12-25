@@ -3,6 +3,7 @@ import { bitmap, drawView, drawItem, pixelSize, previewCuts } from './canvas.js'
 import { isSoftCut } from '../effects/edges.js'
 import { evaluate } from './object.js'
 import { pendingImages } from './raster.js'
+import { visiblePaintLayers } from './hierarchy.js'
 
 const tiles = new Map()
 const pending = new WeakMap()
@@ -86,8 +87,8 @@ export function render(doc, target, { s = 1, keep = false, transparent = false, 
   // A superseded thumbnail or editor repaint must not draw an old document.
   pending.delete(target)
   const waiting = []
-  for (const layer of doc.layers)
-    if (layer.visible && layer.opacity) waiting.push(...pendingImages(layer.items))
+  const layers = visiblePaintLayers(doc.layers)
+  for (const layer of layers) waiting.push(...pendingImages(layer.items))
   if (waiting.length) {
     pending.set(target, waiting)
     Promise.all(waiting).then(() => {
@@ -107,22 +108,18 @@ export function render(doc, target, { s = 1, keep = false, transparent = false, 
     ctx.fillStyle = doc.bg
     ctx.fillRect(0, 0, w, h)
   }
-  let below
-  for (const l of doc.layers) {
-    if (!l.visible || !l.items.length || !l.opacity || (l.clip && !below)) {
-      below = null
-      continue
-    }
+  let base, clipped
+  for (const l of layers) {
     let canvas = paintLayer(doc, l, s, keep, eraser?.layer === l ? eraser.items : null)
     if (l.clip) {
-      const tmp = bitmap(s, doc),
-        g = tmp.getContext('2d')
+      clipped ??= bitmap(s, doc)
+      const g = clipped.getContext('2d')
+      g.globalCompositeOperation = 'copy'
       g.drawImage(canvas, 0, 0)
       g.globalCompositeOperation = 'destination-in'
-      g.drawImage(below, 0, 0)
-      canvas = tmp
-    }
-    below = canvas
+      g.drawImage(base, 0, 0)
+      canvas = clipped
+    } else base = canvas
     ctx.save()
     ctx.globalAlpha = l.opacity
     ctx.globalCompositeOperation = l.blend === 'normal' ? 'source-over' : l.blend

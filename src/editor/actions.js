@@ -5,11 +5,14 @@ import {
   selectable,
   editSelection,
   copySelection,
+  transferSelection,
   pasteSelection,
   selectDividers,
 } from '../scene/selection.js'
 import { placeDividers } from '../scene/model.js'
+import { layerEditable } from '../scene/hierarchy.js'
 import { openFigure } from '../ui/figure.js'
+import { showLayerTransfer } from '../ui/dialogs.js'
 import { readSize } from '../ui/size.js'
 import { hintOnce } from '../ui/dom.js'
 import { defaultSize } from '../shared/dimensions.js'
@@ -49,10 +52,15 @@ export function createActions({
 }) {
   const { drawings } = session
   function insertGuides({ dividers, size, id }, ratio = 1) {
-    const { doc } = state
-    const start = doc.dividers?.length ?? 0
+    const { doc, currentLayer: layer } = state
+    if (!layerEditable(layer)) {
+      modal.close()
+      notify('밑그림을 추가하려면 현재 레이어를 표시하고 잠금을 해제하세요.')
+      return
+    }
+    const start = layer.dividers?.length ?? 0
     const paths = placeDividers(dividers, doc, ratio, size)
-    doc.dividers = [...(doc.dividers ?? []), ...paths]
+    layer.dividers = [...(layer.dividers ?? []), ...paths]
     if (id) doc.sketchId = id
     modal.close()
     if (!state.showDividers) toggleSketch()
@@ -247,6 +255,10 @@ export function createActions({
       }
       case 'addFigure':
         close()
+        if (!layerEditable(state.currentLayer)) {
+          notify('인체 모형을 추가하려면 현재 레이어를 표시하고 잠금을 해제하세요.')
+          break
+        }
         openFigure({ modal, dialog, onApply: insertGuides })
         break
       case 'insertSketch': {
@@ -280,7 +292,7 @@ export function createActions({
         if (!size) return
         modal.close()
         displayDoc(drawings.create(project(templates[Number(v) - 1], size)))
-        if (v === '0') hintOnce('blank', '선을 그리려면 스마트 펜을 선택하세요.')
+        if (v === '0') hintOnce('blank', '선을 그리려면 펜을 선택하세요.')
         break
       }
 
@@ -332,14 +344,14 @@ export function createActions({
         shortcuts()
         break
       case 'traceDividers':
-        input.sketch.trace(state.dividerSelection.map((item) => item.index))
+        input.sketch.trace(state.dividerSelection.map((item) => item.d))
         break
       case 'alignEndpoints': {
         if (!state.dividerSelection.length) break
         const indices = state.dividerSelection.map((item) => item.index)
-        const { paths, changed } = alignEndpoints(state.doc.dividers, indices, 9 / state.view.s)
+        const { paths, changed } = alignEndpoints(state.currentLayer.dividers, indices, 9 / state.view.s)
         if (changed) {
-          state.doc.dividers = paths
+          state.currentLayer.dividers = paths
           commit()
           panels()
         }
@@ -353,11 +365,16 @@ export function createActions({
         notify('선택할 밑그림 선을 드래그로 감싸세요.')
         break
       case 'selectDividers':
-        if (!state.showDividers || !state.doc.dividers?.length) break
+        if (
+          !state.showDividers ||
+          !state.currentLayer.dividers?.length ||
+          !layerEditable(state.currentLayer)
+        )
+          break
         if (state.tool !== 'transform') tool('transform')
         selectDividers(
           state,
-          state.doc.dividers.map((_, i) => i),
+          state.currentLayer.dividers.map((_, i) => i),
         )
         input.overlay()
         panels()
@@ -373,12 +390,26 @@ export function createActions({
       case 'copy':
         if (copySelection(state)) {
           panels()
-          notify('선택한 도형을 복사했어요.')
+          notify(state.dividerSelection.length ? '밑그림 선을 복사했어요.' : '선택한 도형을 복사했어요.')
         }
         break
+      case 'transfer': {
+        if (!v) return showLayerTransfer(dialog, state)
+        const previous = state.pin
+        const target = modal.querySelector('#transfer-layer').value
+        if (!transferSelection(state, target, v === 'copy'))
+          return notify('편집 가능한 레이어를 선택하세요.')
+        modal.close()
+        commit(previous)
+        update()
+        notify(`‘${state.currentLayer.name}’에 ${v === 'copy' ? '복사했어요.' : '옮겼어요.'}`)
+        break
+      }
       case 'paste':
-        if (!state.clipboard) return notify('먼저 복사할 도형을 선택하세요.')
-        if (!pasteSelection(state)) return notify('보이고 잠금 해제된 레이어를 선택하세요.')
+        if (!state.clipboard) return notify('먼저 도형이나 밑그림을 복사하세요.')
+        if (!pasteSelection(state, v === 'here'))
+          return notify('보이고 잠금 해제된 레이어를 선택하세요.')
+        if (state.dividerSelection.length && !state.showDividers) toggleSketch()
         if (state.tool !== 'transform') tool('transform')
         commit()
         panels()

@@ -1,12 +1,5 @@
 import { test, expect } from '@playwright/test'
-import {
-  setup,
-  toolOptions,
-  savedProject,
-  currentFrame,
-  openProjectFile,
-  save,
-} from './canvas-helpers.js'
+import { setup, toolOptions, savedProject, openProjectFile, save } from './canvas-helpers.js'
 
 async function addFigure(page) {
   await page.keyboard.press('b')
@@ -14,7 +7,7 @@ async function addFigure(page) {
   await page.getByRole('button', { name: '인체 모형 추가' }).click()
   await expect(page.locator('.figure-mannequin path').first()).toBeVisible()
 }
-const read = async (page) => currentFrame((await savedProject(page)).data)
+const read = async (page) => (await savedProject(page)).layers[0]
 const apply = (page) => page.locator('[data-figure-apply]').click()
 const guides = (page) => page.locator('[data-divider]')
 const boundaries = (page) => page.locator('[data-divider][stroke="#089bd9"][stroke-dasharray]')
@@ -48,8 +41,10 @@ test('pose manipulation, placement, duplicate, undo and file round trip', async 
   const moved = await read(page)
   expect(moved.dividers).not.toEqual(initial.dividers)
   await page.locator('#properties [data-action="duplicate"]').click()
-  const { data } = await savedProject(page)
-  const frame = currentFrame(data)
+  const {
+    data,
+    layers: [frame],
+  } = await savedProject(page)
   expect(frame.dividers).toHaveLength(count * 2)
   expect(frame.dividers.slice(0, count)).toEqual(moved.dividers)
   expect(data.records.every(({ frame }) => !('figures' in frame))).toBe(true)
@@ -74,7 +69,7 @@ test('closed outline can be filled and traced as an ordinary guide', async ({ pa
   await page.keyboard.press('v')
   await page.locator('[data-action="selectDividers"]').click()
   await page.locator('[data-action="traceDividers"]').click()
-  expect((await savedProject(page)).ink.length).toBe(await guides(page).count())
+  expect((await read(page)).items.filter((i) => i.spine).length).toBe(await guides(page).count())
   await page.keyboard.press('Delete')
   expect((await read(page)).figures).toBeUndefined()
   await expect(guides(page)).toHaveCount(0)

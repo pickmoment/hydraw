@@ -7,6 +7,110 @@ const rect = '<rect x="200" y="200" width="800" height="500" fill="#f3d2b1"/>'
 const button = (page, name) =>
   page.locator('#properties').getByRole('button', { name, exact: true }).click()
 
+test('fill cursor follows keyboard changes and stays in the drawing area', async ({ page }, info) => {
+  await setup(page, '', true)
+  await page.keyboard.press('f')
+  const art = page.locator('#art')
+  const label = page.locator('.pen-cursor-label')
+  const settings = page.locator('#properties')
+  const choose = (name) => settings.getByRole('button', { name, exact: true }).press('Enter')
+  const scope = settings.getByLabel('참조 범위')
+  const increase = (name) => settings.getByRole('slider', { name, exact: true }).press('ArrowRight')
+  await art.hover()
+  await choose('덧칠하기')
+  await choose('선형')
+  await increase('덧칠 농도')
+  await expect(label).toContainText('선형 · 덧칠 41%')
+  await choose('그림')
+  await increase('틈새 허용치')
+  await expect(label).toContainText('그림 · 틈새 6 px')
+  await scope.selectOption('current')
+  await expect(label).toContainText('현재 레이어')
+  await page.screenshot({ path: info.outputPath('fill-settings.png') })
+  await choose('밑그림')
+  await expect(label).toContainText('밑그림')
+  await expect(label).not.toContainText('틈새')
+  await scope.selectOption('custom')
+  await expect(label).toContainText('지정 레이어 0개')
+  await settings.locator('.ref-list input').first().press('Space')
+  await expect(label).toContainText('지정 레이어 1개')
+  const box = await art.boundingBox()
+  const x = box.x + box.width - 4
+  const y = box.y + box.height - 4
+  await page.mouse.move(x, y)
+  const tip = await label.boundingBox()
+  expect(tip.x + tip.width).toBeLessThan(x)
+  expect(tip.y + tip.height).toBeLessThan(y)
+  await page.mouse.down()
+  await expect(label).toBeHidden()
+  await expect(page.locator('.pen-cursor-pointer')).toBeVisible()
+  await page.mouse.up()
+  await expect(label).toBeVisible()
+})
+
+test('fill boundary chooses the overlap, artwork or sketch and remembers the last choice', async ({
+  page,
+}) => {
+  const { click, color } = await setup(
+    page,
+    '<rect x="200" y="200" width="600" height="500" stroke="black" stroke-width="12" fill="none"/>',
+  )
+  await page.keyboard.press('b')
+  await button(page, '밑그림 선')
+  await button(page, '베지어')
+  for (const [x, y] of [
+    [350, 300],
+    [950, 300],
+    [950, 600],
+    [350, 600],
+    [350, 300],
+  ])
+    await click(x, y)
+  await page.keyboard.press('f')
+  await color(1)
+  const panel = page.locator('#properties')
+  const scope = panel.getByLabel('참조 범위')
+  const selected = (name) =>
+    expect(panel.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true')
+  const painted = () =>
+    page.locator('#art').evaluate((canvas) => {
+      const ctx = canvas.getContext('2d')
+      return [250, 500, 900].map((x) => {
+        const pixel = ctx.getImageData((x * canvas.width) / 1200, canvas.height / 2, 1, 1).data
+        return pixel[1] === 146
+      })
+    })
+  await selected('모두')
+  await click(500, 450)
+  await expect.poll(painted).toEqual([false, true, false])
+  await page.keyboard.press('Control+z')
+  await button(page, '그림')
+  await expect(page.locator('[data-divider]')).toHaveCount(1)
+  await click(500, 450)
+  await expect.poll(painted).toEqual([true, true, false])
+  await page.keyboard.press('Control+z')
+  await scope.selectOption('custom')
+  await expect(panel.locator('.ref-warning')).toBeVisible()
+  await button(page, '밑그림')
+  await expect(scope).toBeEnabled()
+  await expect(panel.locator('.ref-warning')).toBeVisible()
+  await scope.selectOption('current')
+  await expect(panel.locator('.ref-warning, .ref-list')).toHaveCount(0)
+  await page.keyboard.press('3')
+  await expect(page.locator('[data-divider]')).toHaveCount(0)
+  await click(500, 450)
+  await expect.poll(painted).toEqual([false, true, true])
+  await button(page, '그림')
+  await expect(scope).toBeEnabled()
+  await expect(scope).toHaveValue('current')
+  await expect.poll(painted).toEqual([false, true, true])
+  await page.waitForSelector('#status[title*=저장됨]')
+  await page.reload()
+  await page.locator('#art').waitFor()
+  await page.keyboard.press('f')
+  await selected('그림')
+})
+
 test('selection moves a divider over artwork, edits its nodes and uses its new position for fill', async ({
   page,
 }, info) => {
@@ -345,6 +449,10 @@ test('mobile sketch controls are separate from fill and gradient stops', async (
   await page.locator('#dock [data-action="tool:fill"]').click()
   await page.locator('#dock .active').click()
   await expect(panel.getByText(/면 나누기|경계선 지우기|밑그림 선/)).toHaveCount(0)
+  await panel.getByRole('button', { name: '밑그림', exact: true }).click()
+  await expect(panel.getByLabel('참조 범위')).toBeEnabled()
+  await panel.getByRole('button', { name: '그림', exact: true }).click()
+  await expect(panel.getByLabel('참조 범위')).toBeEnabled()
   await panel.getByRole('button', { name: '방사형', exact: true }).click()
   await panel.getByLabel('시작 색', { exact: true }).fill('#d04191')
   await panel.getByLabel('끝 색', { exact: true }).fill('#6222ba')

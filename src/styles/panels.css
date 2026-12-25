@@ -355,6 +355,37 @@ output {
 .layerRow.layer-checked {
   box-shadow: inset 0 0 0 1px #a6afff;
 }
+.merge-hint:empty {
+  display: none;
+}
+.layerRow[data-locked='true'] button:last-child {
+  color: var(--blue);
+  background: var(--pale);
+}
+.layerRow .clip-indicator {
+  color: var(--blue);
+  flex: none;
+  margin-right: -3px;
+}
+.layer-mask {
+  display: grid;
+  gap: 4px;
+  text-align: center;
+  min-width: 0;
+}
+.layer-mask button {
+  font-size: 13px;
+  gap: 5px;
+}
+.layer-mask small {
+  overflow-wrap: anywhere;
+}
+.stack .selection-actions button,
+.stack button[data-action='transfer'],
+.stack button[data-action='paste:here'] {
+  padding-inline: 4px;
+  font-size: 12px;
+}
 .layerRow button {
   font-size: 13px;
   min-width: 30px;

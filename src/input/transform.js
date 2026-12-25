@@ -14,7 +14,7 @@ export function transform(s, drag, p, e) {
       const paths = drag.dividerPaths.slice()
       for (const [item] of drag.originals)
         paths[item.index] = transformDivider(drag.dividerPaths[item.index], transform)
-      s.doc.dividers = paths
+      s.currentLayer.dividers = paths
     } else for (const [item, original] of drag.originals) item.m = values(transform.multiply(original))
     if (s.smartGuides !== false && (t === 'move' || t === 'scale')) {
       drag.targets ??= guideTargets(s.doc, drag.originals)

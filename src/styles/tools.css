@@ -126,20 +126,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-#side .pinned {
-  position: relative;
-}
-#side .pinned:after {
-  content: '';
-  position: absolute;
-  left: 17px;
-  top: 6px;
-  width: 6px;
-  height: 6px;
-  background: var(--blue);
-  border-radius: 50%;
-  border: 2px solid white;
-}
 #utility {
   display: grid;
   grid-template-columns: 1fr;

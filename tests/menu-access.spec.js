@@ -38,7 +38,7 @@ test('toolbar has one tab stop and opens settings without losing the pen', async
   await expect(dock.locator('[tabindex="0"]')).toHaveCount(1)
   await dock.getByRole('button', { name: '선택' }).press('ArrowDown')
   await page.keyboard.press('ArrowDown')
-  const pen = dock.getByRole('button', { name: '스마트 펜' })
+  const pen = dock.getByRole('button', { name: '펜' })
   await expect(pen).toBeFocused()
   await expect(pen).toHaveAttribute('aria-pressed', 'false')
   await page.keyboard.press('Enter')
@@ -54,7 +54,7 @@ test('toolbar has one tab stop and opens settings without losing the pen', async
   await expect(pen).toBeFocused()
   await expect(pen).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.press('?')
-  await expect(page.getByRole('dialog').getByText('스마트 펜', { exact: true })).toBeVisible()
+  await expect(page.getByRole('dialog').getByText('펜', { exact: true })).toBeVisible()
 })
 
 test('closing a menu on the canvas does not leave a pen dot', async ({ page }) => {
@@ -63,7 +63,7 @@ test('closing a menu on the canvas does not leave a pen dot', async ({ page }) =
   await page.locator('#top .title').click()
   await click(900, 450)
   await expect(page.locator('#panel')).toBeHidden()
-  await expect(page.locator('#dock .active')).toHaveText('스마트 펜')
+  await expect(page.locator('#dock .active')).toHaveText('펜')
   expect(await save(page)).toEqual([])
 })
 

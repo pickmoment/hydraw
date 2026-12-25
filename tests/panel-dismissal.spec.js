@@ -21,7 +21,7 @@ test.describe('floating settings', () => {
       await expect(page.locator('#panel')).toBeVisible()
       await tap()
       await expect(page.locator('#panel')).toBeHidden()
-      await expect(page.locator('#dock .active')).toHaveText('스마트 펜')
+      await expect(page.locator('#dock .active')).toHaveText('펜')
     }
     expect(await save(page)).toEqual([])
     await tap()

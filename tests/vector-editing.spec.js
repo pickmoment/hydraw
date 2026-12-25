@@ -37,7 +37,7 @@ test('overlap order drives rendering, picking, history, offline reload and SVG e
   await page.screenshot({ path: info.outputPath('order.png') })
   await button('맨 앞으로').click()
   await expect(button('한 단계 앞으로')).toBeDisabled()
-  expect(await pixel(550)).toEqual([255, 0, 0])
+  await expect.poll(() => pixel(550)).toEqual([255, 0, 0])
   await click(80, 80)
   await click(550, 420)
   await button('한 단계 뒤로').click()

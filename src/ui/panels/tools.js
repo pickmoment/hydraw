@@ -1,4 +1,5 @@
 import { icon } from '../icons.js'
+import { layerEditable } from '../../scene/hierarchy.js'
 import { bounds, values, matrix } from '../../scene/index.js'
 import { touchSettings } from './touch.js'
 import { edgeSettings, fillSettings } from './fill.js'
@@ -160,11 +161,19 @@ export function orderControls(s, items = selectedItems(s)) {
 function selectionCommands({ state: s, open }, { row, cmd }) {
   const copy = '<button class="soft grow" data-action="copy" title="복사 (Ctrl+C)">복사</button>'
   const paste = `<button class="soft grow" data-action="paste" title="붙여넣기 (Ctrl+V)" ${s.clipboard ? '' : 'disabled'}>붙여넣기</button>`
-  if (!s.ids.size) return s.clipboard ? paste : ''
-  const gradient = selectedItems(s).some(canGradient)
-    ? cmd('그라데이션', () => open('color'), 'soft grow')
+  const here = s.clipboard
+    ? '<button class="soft grow" data-action="paste:here" title="제자리에 붙여넣기 (Ctrl+Shift+V)">제자리에 붙여넣기</button>'
     : ''
-  return row(copy + paste + gradient)
+  if (!s.ids.size && !s.dividerSelection.length) return s.clipboard ? row(paste + here) : ''
+  const gradient =
+    !s.dividerSelection.length && selectedItems(s).some(canGradient)
+      ? cmd('그라데이션', () => open('color'), 'soft grow')
+      : ''
+  const transfer =
+    '<button class="soft grow" data-action="transfer">' + icon('Layers', 15) + '다른 레이어로</button>'
+  return (
+    '<div class="row selection-actions">' + copy + paste + gradient + '</div>' + row(transfer + here)
+  )
 }
 
 export function alignmentOptions(s) {
@@ -231,7 +240,7 @@ function reduceOptions(item, { state, commit, notify }, { cmd, range, note, rule
 }
 
 export function dividerSelectionControls(s) {
-  if (!s.showDividers || !s.doc.dividers?.length) return ''
+  if (!s.showDividers || !s.currentLayer.dividers?.length || !layerEditable(s.currentLayer)) return ''
   return (
     '<button class="soft" data-action="dividerBox">밑그림 선 영역 선택</button>' +
     '<button class="soft" data-action="selectDividers">밑그림 선 전체 선택</button>'
@@ -252,7 +261,7 @@ function dividerOptions(item, context, controls) {
       : `<h3>밑그림 선 ${s.dividerSelection.length}개 선택</h3>`) +
     note(
       s.mode === 'move'
-        ? '점선을 끌어 이동하고 모서리로 크기, 위쪽 점으로 회전을 조절하세요.'
+        ? '선택 테두리 안의 빈 곳을 끌어도 선이 함께 움직여요. 모서리로 크기를, 위쪽 점으로 회전을 조절하세요.'
         : '점선을 끌면 선 전체가 이동해요. 노드를 끌어 모양을 바꿔도 이미 칠한 면은 유지됩니다.',
     ) +
     '<button class="soft" data-action="traceDividers">' +
@@ -272,7 +281,7 @@ function dividerOptions(item, context, controls) {
     ) +
     (s.mode === 'nodes'
       ? nodeOptions(item, context, controls) + reduceOptions(item, context, controls)
-      : '')
+      : selectionCommands(context, controls))
   )
 }
 
@@ -561,9 +570,7 @@ function strokeSettings(context, controls) {
       ' px',
     ) +
     eraserEdgeSettings(controls, s.eraserEdge, limit(), (edge) => (s.eraserEdge = edge)) +
-    note(
-      '자동 모드에서는 처음 닿은 도형의 레이어를 지워요. 부분 지우기로 지운 자리는 도형을 옮겨도 그대로 유지돼요.',
-    )
+    note('현재 레이어만 지워요. 부분 지우기로 지운 자리는 도형을 옮겨도 그대로 유지돼요.')
   )
 }
 
@@ -578,7 +585,7 @@ function transformSettings(context, controls) {
       note(
         '선택한 ' +
           s.ids.size +
-          '개를 함께 이동하거나 모서리와 위쪽 점으로 크기와 회전을 조절하세요. Shift를 누르고 클릭하면 선택을 추가하거나 해제할 수 있어요.',
+          '개를 함께 옮기려면 선택 테두리 안을 드래그하세요. 빈 곳에서도 옮길 수 있어요. Shift를 누르고 클릭하면 선택을 추가하거나 해제할 수 있어요.',
       ) +
       cmd(
         icon('Magnet', 16) + '격자 맞춤 · ' + (s.snap ? '켬' : '끔'),

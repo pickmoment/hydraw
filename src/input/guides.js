@@ -11,6 +11,33 @@ import { frame, selectedItems, oneGroup, corners as itemCorners } from '../scene
 export function createGuides({ state: s, guide, art, selected }) {
   const view = s.view
   let handles = []
+  let moveFrame
+  function handleAt(p, pointerType) {
+    let closest
+    let radius = (pointerType === 'touch' ? 17 : 10) / view.s
+    for (const handle of handles) {
+      const distance = dist(handle.p, p)
+      if (distance < radius) {
+        closest = handle
+        radius = distance
+      }
+    }
+    // Preserve a move target at the center even when corner hit areas overlap.
+    if (closest?.t === 'scale' && dist(mid(closest.p, closest.base), p) < radius && insideFrame(p))
+      return
+    return closest
+  }
+
+  // Use the displayed corners, including rotation and the padded bounds of thin guides.
+  function insideFrame(p) {
+    return moveFrame && (moveFrame.isPointInFill(p) || moveFrame.isPointInStroke(p))
+  }
+
+  function hover(p, shift) {
+    if (!moveFrame) return
+    const move = !shift && insideFrame(p) && !handleAt(p)
+    art.style.setProperty('--art-cursor', move ? 'move' : 'default')
+  }
   const bar = document.querySelector('#selection')
   const nodeDelete = document.querySelector('#node-delete')
   const areaButton = document.querySelector('#zoom [data-action=fitSelection]')
@@ -99,7 +126,8 @@ export function createGuides({ state: s, guide, art, selected }) {
               } else html += outline
             }
         }
-        for (let k = 0; k < 4; k++) html += line(corners[k], corners[(k + 1) % 4])
+        const points = corners.map((p) => `${p.x},${p.y}`).join(' ')
+        html += `<polygon data-move-frame points="${points}" stroke="#6372fc" stroke-width="${1.4 * px}" fill="none"/>`
         const top = mid(corners[0], corners[1]),
           c = mid(corners[0], corners[2]),
           len = dist(top, c) || 1
@@ -156,6 +184,7 @@ export function createGuides({ state: s, guide, art, selected }) {
       html += `<circle data-divider-snap="" cx="${x}" cy="${y}" r="${px * 8}" fill="#16bd9633" stroke="#00886b" stroke-width="${px * 2}"/>`
     }
     guide.innerHTML = html
+    moveFrame = guide.querySelector('[data-move-frame]')
     art.style.setProperty(
       '--art-cursor',
       s.picking === 'area'
@@ -168,7 +197,7 @@ export function createGuides({ state: s, guide, art, selected }) {
               ? 'grab'
               : s.tool === 'transform'
                 ? 'default'
-                : (s.tool === 'eraser' && s.eraseMode === 'stroke') || s.tool === 'touch'
+                : s.tool === 'eraser' && s.eraseMode === 'stroke'
                   ? 'none'
                   : s.tool === 'text'
                     ? 'text'
@@ -178,6 +207,9 @@ export function createGuides({ state: s, guide, art, selected }) {
 
   return {
     overlay,
+    handleAt,
+    insideFrame,
+    hover,
     get handles() {
       return handles
     },

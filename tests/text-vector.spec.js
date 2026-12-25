@@ -26,7 +26,7 @@ for (const offline of [false, true])
       await page.locator('#dock .tool.active').click()
       await expect(page.locator('.text-sample')).toHaveText('안녕 B')
       expect(scripts.some((url) => url.includes('layout-'))).toBe(!offline)
-      const original = (await savedProject(page)).ink[0]
+      const original = (await savedProject(page)).layers[0].items[0]
       expect(original.text.ends).toHaveLength(3)
       expect(original.text.weight).toBe(900)
       expect(original.m.slice(0, 4)).toEqual([1, 0, 0, 1])
@@ -36,10 +36,11 @@ for (const offline of [false, true])
       await page.screenshot({ path: info.outputPath('conversion.png') })
       await button(page, '벡터로 변환').click()
       const result = await savedProject(page)
-      expect(result.ink).toHaveLength(3)
-      expect(result.ink.every((i) => !i.text)).toBe(true)
-      expect(result.ink.map((i) => i.d).join('')).toBe(original.d)
-      expect(result.ink[2].d.match(/M/g)).toHaveLength(3)
+      const converted = result.layers[0].items
+      expect(converted).toHaveLength(3)
+      expect(converted.every((i) => !i.text)).toBe(true)
+      expect(converted.map((i) => i.d).join('')).toBe(original.d)
+      expect(converted[2].d.match(/M/g)).toHaveLength(3)
       expect(result.layers.at(-1).visible).toBe(false)
       expect(result.layers.at(-1).items[0].text).toEqual(original.text)
       await toolOptions(page)
@@ -50,9 +51,9 @@ for (const offline of [false, true])
       expect(svg).not.toContain('<text')
       expect(svg.match(/<path /g)).toHaveLength(3)
       await page.keyboard.press('Control+z')
-      expect((await savedProject(page)).ink).toEqual([original])
+      expect((await savedProject(page)).layers[0].items).toEqual([original])
       await page.keyboard.press('Control+Shift+z')
-      expect((await savedProject(page)).ink).toEqual(result.ink)
+      expect((await savedProject(page)).layers[0].items).toEqual(converted)
       expect(errors).toEqual([])
     },
   )
@@ -66,10 +67,8 @@ test('a project missing its font still converts the saved paths as one object', 
   await expect(page.locator('#text-editor')).toHaveCount(0)
   await page.locator('#dock .tool.active').click()
   await expect(page.locator('.text-sample')).toBeVisible()
-  const {
-    data,
-    ink: [original],
-  } = await savedProject(page)
+  const { data, layers } = await savedProject(page)
+  const [original] = layers[0].items
   const { text, ...shape } = original
   original.text.fontId = 'local-unavailable'
   await openProjectFile(page, data)
@@ -77,5 +76,5 @@ test('a project missing its font still converts the saved paths as one object', 
   await page.locator('#art').click({ position: { x: 170, y: 185 } })
   await page.locator('#dock .tool.active').click()
   await button(page, '벡터로 변환').click()
-  expect((await savedProject(page)).ink).toEqual([shape])
+  expect((await savedProject(page)).layers[0].items).toEqual([shape])
 })

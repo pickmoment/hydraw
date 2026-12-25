@@ -15,9 +15,9 @@ for (const offline of [false, true])
     const button = (name) => page.getByRole('button', { name, exact: true })
     await button('글자별로 분리').click()
     await button('벡터로 변환').click()
-    const initial = await savedProject(page)
-    expect(initial.ink).toHaveLength(2)
-    const { m, d } = initial.ink[0]
+    const initial = (await savedProject(page)).layers[0].items
+    expect(initial).toHaveLength(2)
+    const { m, d } = initial[0]
     const box = await art.boundingBox()
     // Local sample points in Noto Sans KR 700. Both strokes of ㅏ and ㄴ overlap.
     const points = [
@@ -67,9 +67,10 @@ for (const offline of [false, true])
     const expected = ['pink', 'white', 'blue', 'blue', 'ink', 'ink', 'ink']
     await expect.poll(colors).toEqual(expected)
     const result = await savedProject(page)
-    expect(result.ink).toHaveLength(2)
-    expect(result.ink[0].d).toBe(d)
-    expect(result.ink[1].contourFills).toBeUndefined()
+    const items = result.layers[0].items
+    expect(items).toHaveLength(2)
+    expect(items[0].d).toBe(d)
+    expect(items[1].contourFills).toBeUndefined()
     await openProjectFile(page, result.data)
     await expect.poll(colors).toEqual(expected)
     await page.screenshot({

@@ -64,7 +64,7 @@ export class History {
       for (const ref of layer.items) this.last.set(this.items.get(ref).id, ref)
   }
 
-  add(doc) {
+  add(doc, layerChange) {
     if (this.frame && doc.docId !== this.frame.docId) throw Error('그림이 바뀌었어요.')
     const next = new Map(),
       changed = []
@@ -77,6 +77,7 @@ export class History {
     })
     if (!changed.length && sameFrame(frame, this.frame)) return false
     const record = { frame: pack(frame, this.frame, ++this.index), items: changed }
+    if (layerChange) record.layerChange = layerChange
     for (const cut of this.records.splice(this.index, Infinity, record))
       for (const [ref] of cut.items) this.items.delete(ref)
     for (const [ref, item] of changed) this.items.set(ref, item)
@@ -117,7 +118,7 @@ export class History {
   }
   snapshot() {
     // Only names can change in place. Item data and layer arrays are immutable.
-    const records = this.records.map(({ frame, items }) => ({ frame: { ...frame }, items }))
+    const records = this.records.map((record) => ({ ...record, frame: { ...record.frame } }))
     return { version: projectVersion, records, index: this.index }
   }
 }

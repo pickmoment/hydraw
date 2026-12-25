@@ -40,6 +40,8 @@ export function createStudio(context, panels) {
     s.dots = saved.dots === true
     s.smartGuides = saved.smartGuides !== false
     s.showDividers = saved.showDividers !== false
+    if (['sketch', 'art', 'both'].includes(saved.fillBoundary)) s.fillBoundary = saved.fillBoundary
+    if (saved.traceScope === 'current') s.traceScope = 'current'
   } catch {}
   const sketchButton = $('#zoom [data-action=toggleSketch]')
   function sketchStatus() {
@@ -74,6 +76,8 @@ export function createStudio(context, panels) {
           dots: s.dots,
           smartGuides: s.smartGuides,
           showDividers: s.showDividers,
+          fillBoundary: s.fillBoundary,
+          traceScope: s.traceScope,
         }),
       )
     } catch {}

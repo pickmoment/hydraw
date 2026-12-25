@@ -29,25 +29,22 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
   }
   function flood(p, end) {
     const destination = activeLayer()
-    const reference = s.fillReference
-    const { sources, warning } = resolveFillReference(s.doc.layers, destination, reference)
-    if (warning) {
-      notify(warning)
+    const reference = resolveFillReference(s.doc, destination, s.fillReference, s.fillBoundary)
+    if (reference.warning) {
+      notify(reference.warning)
       return
     }
     const result = fillAt(
       s.doc,
-      sources,
+      reference,
       destination,
-      reference.mode,
-      s.pin,
       matrices().map((m) => {
         const point = m.transformPoint(p)
         if (end) point.end = m.transformPoint(end)
         return point
       }),
       s.color,
-      s.gap,
+      reference.sources.length ? s.gap : 0,
       s.fillStyle,
       (face) => {
         s.fillFace ??= face
@@ -93,9 +90,7 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
 
   function begin(e, base, before) {
     const { p } = base
-    const autoErase = s.tool === 'eraser' && !s.pin
-    const first = autoErase && hit(s.doc, p)?.l
-    const l = first || activeLayer()
+    const l = activeLayer()
     if (!writable(l)) return
     const drag = { ...base, before, t: 'pen', lastTime: e.timeStamp, last: p }
     const erase = s.tool === 'eraser'
@@ -115,7 +110,6 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
     if (erase) {
       s.eraserPreview = { layer: l, items }
       drag.eraser = s.eraserPreview
-      drag.seekLayer = autoErase && !first
     }
     s.selected = erase ? null : items[0].id
     if (!erase) sound.start()
@@ -130,15 +124,6 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
       const pts = drag.items[0].points
       for (const pe of events?.length ? events : [e]) {
         const q = coords(pe)
-        // Starting in a gap must not pin the gesture to the default ink
-        // layer. The preview never enters the document being queried.
-        if (drag.seekLayer) {
-          const found = hit(s.doc, q)?.l
-          if (found) {
-            drag.seekLayer = false
-            drag.eraser.layer = found
-          }
-        }
         if (drag.items[0].penMode === 'line') {
           pts[1] = sample(pe, e.shiftKey ? snapLine(pts[0], q) : q, drag.time)
         } else if (dist(q, pts.at(-1)) > 0.65) pts.push(sample(pe, q, drag.time))

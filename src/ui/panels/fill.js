@@ -1,3 +1,4 @@
+import { fillModes, fillScopes, fillBoundaries } from '../tool-labels.js'
 import { resolveFillReference, exclusionReason } from '../../scene/index.js'
 import { escape as esc } from '../../shared/escape.js'
 import { icon } from '../icons.js'
@@ -5,14 +6,7 @@ import { pickerHex } from '../../scene/gradient.js'
 import { mediumChoices } from './board.js'
 import { sketchReference } from '../sketches.js'
 
-const scopes = {
-  all: '전체 표시 레이어',
-  current: '현재 레이어',
-  ink: '선화 레이어',
-  custom: '지정 레이어',
-}
-
-function layerChoices(layers, ids, { checkbox, reopen, $ }) {
+function layerChoices(layers, ids, { checkbox, reopen, $ }, updateCursor) {
   return [...layers]
     .reverse()
     .map((layer, index) => {
@@ -24,6 +18,7 @@ function layerChoices(layers, ids, { checkbox, reopen, $ }) {
           const scroll = $('.ref-list').scrollTop
           if (on) ids.add(layer.id)
           else ids.delete(layer.id)
+          updateCursor()
           reopen()
           const list = $('.ref-list')
           list.scrollTop = scroll
@@ -77,6 +72,7 @@ function faceSettings({ state: s, input, color }, controls) {
       style[key] * 100,
       (v) => {
         style[key] = v / 100
+        if (key === 'coatOpacity') input.updateDrawingCursor()
         if (key === 'strength') controls.drawPreviews()
         const bar = $('[data-fill-preview]')
         if (bar) bar.style.background = preview()
@@ -103,7 +99,7 @@ function faceSettings({ state: s, input, color }, controls) {
       note('같은 면에 다시 칠하면 색이 쌓여요. 농도는 마지막 한 겹에만 적용됩니다.')
   body +=
     '<h3>채색 방식</h3>' +
-    segment({ solid: '단색', linear: '선형', radial: '방사형' }, style.type, (k) => {
+    segment(fillModes, style.type, (k) => {
       if (k === 'solid' || style.type === 'solid') input.fill.clear()
       style.type = k
       refresh()
@@ -178,39 +174,72 @@ function faceSettings({ state: s, input, color }, controls) {
 }
 
 export function fillSettings(context, controls) {
-  const { state, activeLayer, commit } = context
-  const { sel, reopen, range, cmd, note, rule } = controls
-  let body = sketchReference(state.doc.sketchId, controls) + faceSettings(context, controls) + rule
+  const { state, activeLayer, commit, preference, input } = context
+  const { sel, segment, reopen, range, cmd, note, rule } = controls
+  let body = sketchReference(state.doc.sketchId, controls)
   const { layers } = state.doc
   const destination = activeLayer()
   const reference = state.fillReference
-  const { sources, warning } = resolveFillReference(layers, destination, reference)
+  const sketchOnly = state.fillBoundary === 'sketch'
+  const { references, warning } = resolveFillReference(
+    state.doc,
+    destination,
+    reference,
+    state.fillBoundary,
+  )
   const { mode, ids } = reference
-  const selector = sel('참조 범위', scopes, mode, (next) => {
+  body +=
+    '<h3>채색 경계</h3>' +
+    segment(fillBoundaries, state.fillBoundary, (next) => {
+      if (next === state.fillBoundary) return
+      input.fill.clear()
+      preference('fillBoundary', next)
+      input.overlay()
+    })
+  const selector = sel('참조 범위', fillScopes, mode, (next) => {
+    input.fill.clear()
     reference.mode = next
+    input.overlay()
     reopen()
   })
-  body += `<div class="ref-destination">${icon('Layers', 16)}채색 대상<span>${esc(destination.name)}</span></div>`
   body += `<label class="ref-scope"><h3>참조 범위</h3>${selector}</label>`
   if (mode === 'custom') {
     body += `<div class="ref-list" role="group" aria-label="참조 레이어">
-      ${layerChoices(layers, ids, controls)}
+      ${layerChoices(layers, ids, controls, input.updateDrawingCursor)}
     </div>`
   }
+  body += `<div class="ref-destination">${icon('Layers', 16)}채색 대상<span>${esc(destination.name)}</span></div>`
+  const scope = {
+    all: '표시된 레이어',
+    current: '현재 레이어',
+    custom: `선택한 레이어 ${references.length}개`,
+  }[mode]
   const description = {
-    all: '보이는 경계 안에서 누른 부분만 칠해요. 전체 색을 바꾸려면 선택 도구를 사용하세요.',
-    current: '현재 레이어에 보이는 경계 안에서만 칠해요.',
-    ink: `‘${esc(sources[0]?.name)}’의 선과 도형 경계를 따라 새 면을 만들어요.`,
-    custom: `선택한 레이어 ${sources.length}개의 선과 도형 경계를 따라 새 면을 만들어요.`,
+    sketch: '밑그림만 경계로 사용해요. 숨긴 점선도 포함돼요.',
+    art: '선과 면만 경계로 사용해요. 밑그림은 무시해요.',
+    both: '선과 면, 밑그림을 경계로 사용해요. 숨긴 점선도 포함돼요.',
   }
-  const blocked = destination.locked || !destination.visible
+  const blocked = destination.locked || !destination.visible || destination.opacity <= 0
   body +=
     warning || blocked
-      ? `<p class="ref-warning" role="status">${warning || '새 면을 저장하려면 대상 레이어의 잠금이나 숨김을 해제하세요.'}</p>`
-      : note(description[mode])
+      ? `<p class="ref-warning" role="status">${warning || '채색 대상의 표시 상태, 불투명도와 잠금을 확인하세요.'}</p>`
+      : note(scope + '의 ' + description[state.fillBoundary])
+  if (!sketchOnly)
+    body += range(
+      '틈새 허용치',
+      state.gap,
+      (v) => {
+        state.gap = v
+        input.updateDrawingCursor()
+      },
+      0,
+      32,
+      ' px',
+    )
   return (
     body +
-    range('틈새 허용치', state.gap, (v) => (state.gap = v), 0, 32, ' px') +
+    rule +
+    faceSettings(context, controls) +
     rule +
     cmd(
       '현재 색을 배경에 적용',

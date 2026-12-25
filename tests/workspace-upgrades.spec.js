@@ -45,23 +45,31 @@ test('layer ordering, multi-select and bulk visibility remain undoable', async (
   const panel = page.locator('#panel')
   const rows = panel.locator('.layerRow')
   const names = rows.locator('.grow span')
-  const lower = panel.getByRole('button', { name: '순서 변경 · 밑그림' })
+  await panel.getByTitle('새 레이어').click()
+  await panel.getByTitle('새 레이어').click()
+  const lower = panel.getByRole('button', { name: '순서 변경 · 레이어 1' })
   const front = await rows.first().boundingBox()
   const handle = await lower.boundingBox()
   await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
   await page.mouse.down()
   await page.mouse.move(front.x + 12, front.y + 5, { steps: 5 })
   await page.mouse.up()
-  await expect(names).toHaveText(['밑그림', '선화', '면 채색'])
+  await expect(names).toHaveText(['레이어 1', '레이어 3', '레이어 2'])
 
-  await panel.getByRole('checkbox', { name: '밑그림 선택' }).check()
-  await panel.getByRole('checkbox', { name: '선화 선택' }).check()
+  await panel.getByRole('checkbox', { name: '레이어 1 선택' }).check()
+  await panel.getByRole('checkbox', { name: '레이어 3 선택' }).check()
   await panel.getByRole('button', { name: '선택 레이어 숨기기' }).click()
   await expect(panel.getByRole('button', { name: '보이기', exact: true })).toHaveCount(2)
   await page.keyboard.press('Control+z')
   await expect(panel.getByRole('button', { name: '보이기', exact: true })).toHaveCount(0)
   await panel.getByRole('button', { name: '선택 레이어 복제' }).click()
-  await expect(names).toHaveText(['밑그림 복사본', '밑그림', '선화 복사본', '선화', '면 채색'])
+  await expect(names).toHaveText([
+    '레이어 1 복사본',
+    '레이어 1',
+    '레이어 3 복사본',
+    '레이어 3',
+    '레이어 2',
+  ])
 })
 
 test('library search and sort surface an independent copy with a timestamp', async ({ page }) => {

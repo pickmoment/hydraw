@@ -25,6 +25,7 @@ test('gallery creates editable guides, with example colors kept out of the artwo
   await page.locator('#canvasWidth').fill('1200')
   await cards.first().click()
   await expect(page.locator('#dock .tool.active')).toHaveText(/채우기/)
+  await expect(page.locator('#side .layer-button')).toHaveAccessibleName('레이어 1개 · 레이어 1')
   await expect(page.locator('[data-divider]')).toHaveCount(sketches[0].dividers.length)
   expect(await save(page)).toEqual([])
   const example = page.locator('#properties .sketch-reference')

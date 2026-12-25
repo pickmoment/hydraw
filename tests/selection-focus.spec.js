@@ -154,7 +154,7 @@ test('region zoom without objects works with a pen active and cancels cleanly', 
   const focused = await art.boundingBox()
   expect(focused.width).toBeGreaterThan(start.width * 3)
   expect(focused.x + (focused.width * 340) / 1200).toBeCloseTo(start.x + start.width / 2, 0)
-  await expect(page.locator('#dock .active')).toHaveText('스마트 펜')
+  await expect(page.locator('#dock .active')).toHaveText('펜')
   expect(await save(page)).toHaveLength(0)
   await page.keyboard.press('0')
   expect(await art.boundingBox()).toEqual(start)

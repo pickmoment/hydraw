@@ -88,10 +88,10 @@ export class Drawings {
     this.trail.push(id)
     return history.get()
   }
-  add(doc) {
+  add(doc, layerChange) {
     // A concurrent save can fork this drawing while an edit is in progress.
     doc.docId = this.id()
-    if (!this.history.add(doc)) return false
+    if (!this.history.add(doc, layerChange)) return false
     this.history.modified = Date.now()
     this.truncateTrail()
     return true

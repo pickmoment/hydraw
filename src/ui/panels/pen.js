@@ -1,3 +1,4 @@
+import { drawModes as modes } from '../tool-labels.js'
 import { penPresets, presetPen } from '../../geometry/pen-style.js'
 import { penOutline } from '../../geometry/pen.js'
 import { grainPattern } from '../../scene/pencil.js'
@@ -15,7 +16,6 @@ const spines = {
   highlight: 'M10 41 L166 23',
 }
 const samples = new Map()
-const modes = { free: '자유곡선', line: '직선', bezier: '베지어' }
 const bezierHelp = '점을 찍거나 드래그해 굽힙니다. 첫 점을 누르면 닫히고 Enter로 완료합니다.'
 const addTemplate = (cls = '') =>
   `<button class="${cls}" data-action="gallery:insert">밑그림 템플릿 추가</button>`
@@ -94,15 +94,15 @@ export function sketchSettings(context, controls) {
   body += segment(modes, s.dividerMode, (k) => change(k))
   body += dividerSnapOption(context, controls)
   body += note(
-    '파란 점선은 채색 영역을 나눠요. 실제 선으로 그리려면 스마트 펜에서 따라 그리기를 켜세요.',
+    '현재 레이어에 점선을 그려요. 채우기에서 ‘밑그림’이나 ‘모두’를 고르면 점선이 채색 영역을 나눠요.',
   )
   if (s.dividerMode === 'bezier') return body + note(bezierHelp)
   if (s.dividerMode === 'line') body += note('Shift를 누르면 15° 간격으로 맞춥니다.')
   return body
 }
 
-function traceOption({ state: s, input, toggleSketch }, { checkbox, reopen, $, note }) {
-  const available = !!s.doc.dividers?.length
+function traceOption({ state: s, input, toggleSketch, preference }, { checkbox, reopen, $, note, sel }) {
+  const available = s.doc.layers.some((layer) => layer.dividers?.length)
   const toggle = checkbox(
     s.tracing,
     (enabled) => {
@@ -116,14 +116,30 @@ function traceOption({ state: s, input, toggleSketch }, { checkbox, reopen, $, n
       }
       $('.trace-option input')?.focus({ preventScroll: true })
     },
-    !available,
+    !available && !s.tracing,
   )
   const add = available ? '' : addTemplate()
+  const line = `<div class="line trace-option"><label class="row option">${toggle}따라 그리기</label>${add}</div>`
+  if (!s.tracing) return line
+  const scope = sel(
+    '참조 범위',
+    { all: '전체 표시 레이어', current: '현재 레이어' },
+    s.traceScope,
+    (next) => {
+      preference('traceScope', next)
+      input.sketch.clear()
+      input.overlay()
+      reopen()
+    },
+  )
   return (
-    `<div class="line trace-option"><label class="row option">${toggle}따라 그리기</label>${add}</div>` +
-    (s.tracing
-      ? note('파란 점선을 누르면 현재 펜과 색으로 선 전체를 그려요. 원래 밑그림은 그대로 남아요.')
-      : '')
+    line +
+    `<label class="ref-scope"><h3>참조 범위</h3>${scope}</label>` +
+    note(
+      s.traceLayers.length
+        ? '파란 점선을 누르면 현재 레이어에 같은 모양의 획을 그려요.'
+        : '참조 범위에 보이는 밑그림이 없어요.',
+    )
   )
 }
 

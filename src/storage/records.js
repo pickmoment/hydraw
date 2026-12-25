@@ -119,19 +119,23 @@ export function sameFrame(a, b) {
   return (
     sameFields(a, b, documentFields) &&
     sameFields(a.board, b.board, boardFields) &&
-    sameList(a.dividers, b.dividers) &&
     sameList(a.palette, b.palette) &&
-    sameList(a.layers, b.layers, (x, y) => sameFields(x, y, layerFields) && sameList(x.items, y.items))
+    sameList(
+      a.layers,
+      b.layers,
+      (x, y) =>
+        sameFields(x, y, layerFields) && sameList(x.items, y.items) && sameList(x.dividers, y.dividers),
+    )
   )
 }
 
 export function frameRecord(doc, reference) {
   const frame = fields(doc, documentFields)
-  if (doc.dividers?.length) frame.dividers = doc.dividers.slice()
   if (doc.palette) frame.palette = doc.palette.slice()
   if (doc.board) frame.board = fields(doc.board, boardFields)
   frame.layers = doc.layers.map((layer) => ({
     ...fields(layer, layerFields),
+    ...(layer.dividers?.length && { dividers: layer.dividers.slice() }),
     items: layer.items.map(reference),
   }))
   return frame

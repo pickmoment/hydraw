@@ -1,8 +1,18 @@
 import { icon } from '../icons.js'
-import { layer, drawItem } from '../../scene/index.js'
-import { pruneGroups } from '../../scene/hierarchy.js'
+import { drawItem } from '../../scene/index.js'
+import { insertLayer } from '../../scene/model.js'
+import { clippingBaseBelow, layerVisible, pruneGroups } from '../../scene/hierarchy.js'
 import { escape as esc } from '../../shared/escape.js'
-import { duplicateLayers, moveLayer } from './layer-operations.js'
+import {
+  duplicateLayers,
+  moveLayer,
+  clippingBases,
+  detachBrokenClips,
+  deleteLayers,
+  shiftLayers,
+  mergeWarning,
+  mergeDown,
+} from './layer-operations.js'
 import { pendingImages } from '../../scene/raster.js'
 
 const selections = new WeakMap()
@@ -15,18 +25,28 @@ function layerSelection(state) {
   return selection.ids
 }
 
-function addLayer(state, active) {
-  const { layers } = state.doc
-  const next = layer('레이어 ' + (layers.length + 1))
-  layers.splice(layers.indexOf(active) + 1, 0, next)
-  state.pin = next.id
+function clearEditing({ state, input }) {
   state.selected = null
+  state.mode = 'move'
+  input.sketch.clear()
+  input.fill.clear()
 }
 
-export function layersPanel(
-  { state: s, activeLayer, commit, input, rename, paint },
-  { segment, reopen, ico, cmd, row, rule, sel, range, checkbox, $ },
-) {
+function changeLayers(context, reopen, fn, preserveBases = true) {
+  const { state, input, commit, notify } = context
+  if (state.curve) input.curve.finish()
+  const previous = state.pin
+  const bases = preserveBases && clippingBases(state.doc.layers)
+  fn()
+  if (bases && detachBrokenClips(state.doc.layers, bases))
+    notify('기준 레이어가 바뀌어 클리핑을 해제했어요.')
+  clearEditing(context)
+  commit(previous)
+  reopen()
+}
+
+export function layersPanel(context, { reopen, ico, cmd, row, rule, sel, range, checkbox, $ }) {
+  const { state: s, activeLayer, commit, input, rename, paint } = context
   const doc = s.doc
   const l = activeLayer()
   const ids = layerSelection(s)
@@ -35,13 +55,9 @@ export function layersPanel(
     ids.clear()
     for (const entry of selected) ids.add(entry.id)
   }
-  const change = (fn) => {
-    fn()
-    s.selected = null
-    commit()
-    reopen()
-  }
+  const change = (fn) => changeLayers(context, reopen, fn)
   const ix = doc.layers.indexOf(l)
+  const bases = clippingBases(doc.layers)
   const duplicate = (selection) =>
     change(() => {
       const copies = duplicateLayers(doc, selection)
@@ -49,24 +65,40 @@ export function layersPanel(
       if (copies.length > 1) for (const copy of copies) ids.add(copy.id)
       s.pin = copies.at(-1).id
     })
-  const move = (dir) =>
-    change(() => {
-      doc.layers.splice(ix, 1)
-      doc.layers.splice(ix + dir, 0, l)
-    })
-  let body = segment({ auto: '자동 레이어', manual: '직접 선택' }, s.pin ? 'manual' : 'auto', (k) => {
-    s.pin = k === 'manual' ? l.id : null
-    s.selected = null
-    input.overlay()
-  })
-  body +=
+  const bulk = selected.length > 0
+  const targets = bulk ? ids : new Set([l.id])
+  const moveButton = (dir) => {
+    const next = shiftLayers(doc.layers, targets, dir)
+    return ico(
+      dir > 0 ? 'ArrowUp' : 'ArrowDown',
+      (bulk ? '선택 레이어 ' : '') + (dir > 0 ? '위로' : '아래로'),
+      () =>
+        change(() => {
+          doc.layers = next
+        }),
+      !next,
+    )
+  }
+  const remove = ico(
+    'Trash2',
+    bulk ? '선택 레이어 삭제' : '레이어 삭제',
+    () =>
+      change(() => {
+        deleteLayers(s, targets)
+        ids.clear()
+      }),
+    targets.size === doc.layers.length || (bulk ? selected : [l]).some((o) => o.locked),
+  )
+  let body =
     '<div class="layer-list">' +
     [...doc.layers]
       .reverse()
       .map((o) => {
         const select = () => {
+          if (s.curve) input.curve.finish()
           s.pin = o.id
-          s.selected = null
+          ids.clear()
+          clearEditing(context)
           input.overlay()
           reopen()
         }
@@ -85,14 +117,19 @@ export function layersPanel(
           `${o.name} 선택`,
         )
         return (
-          `<div class="layerRow ${l === o ? 'current' : ''} ${checked ? 'layer-checked' : ''}" data-layer-id="${key}">` +
+          `<div class="layerRow ${l === o ? 'current' : ''} ${checked ? 'layer-checked' : ''}" data-layer-id="${key}" data-locked="${o.locked}">` +
           `<button type="button" class="layer-grip" aria-label="순서 변경 · ${name}" title="드래그해 순서 변경">${icon('GripVertical', 16)}</button>` +
           `<label class="layer-check" title="여러 레이어 선택">${check}</label>` +
           ico(o.visible ? 'Eye' : 'EyeOff', o.visible ? '숨기기' : '보이기', () =>
             change(() => (o.visible = !o.visible)),
           ) +
           cmd(
-            '<canvas aria-hidden="true"></canvas><span>' + name + '</span>',
+            (o.clip
+              ? `<b class="clip-indicator" title="클리핑 마스크 · ${esc(bases.get(o)?.name ?? '기준 없음')}">${icon('CornerDownRight', 14)}</b>`
+              : '') +
+              '<canvas aria-hidden="true"></canvas><span>' +
+              name +
+              '</span>',
             select,
             'grow',
             '',
@@ -107,7 +144,7 @@ export function layersPanel(
       })
       .join('') +
     '</div>'
-  if (selected.length) {
+  if (bulk) {
     const visible = selected.some((entry) => entry.visible)
     const locked = selected.every((entry) => entry.locked)
     body +=
@@ -118,31 +155,68 @@ export function layersPanel(
       ico(locked ? 'LockOpen' : 'Lock', locked ? '선택 레이어 잠금 해제' : '선택 레이어 잠금', () =>
         change(() => selected.forEach((entry) => (entry.locked = !locked))),
       ) +
-      ico('Copy', '선택 레이어 복제', () => duplicate(ids)) +
       ico('X', '레이어 선택 해제', () => {
         ids.clear()
         reopen()
       }) +
-      '</div></div>'
+      '</div></div>' +
+      row(
+        moveButton(1) + moveButton(-1) + ico('Copy', '선택 레이어 복제', () => duplicate(ids)) + remove,
+      )
+    return body
   }
   body += row(
-    ico('Plus', '새 레이어', () => change(() => addLayer(s, l))) +
+    ico('Plus', '새 레이어', () =>
+      change(() => {
+        s.pin = insertLayer(doc, l).id
+      }),
+    ) +
       ico('Pencil', '이름 변경', () => rename(l)) +
-      ico('Copy', '레이어 복제', () => duplicate(new Set([l.id]))) +
-      ico('ArrowUp', '위로', () => move(1), ix === doc.layers.length - 1) +
-      ico('ArrowDown', '아래로', () => move(-1), ix === 0) +
-      ico(
-        'Trash2',
-        '레이어 삭제',
+      ico('Copy', '레이어 복제', () => duplicate(targets)) +
+      moveButton(1) +
+      moveButton(-1) +
+      remove,
+  )
+  const warning = mergeWarning(doc.layers, ix)
+  body += row(
+    cmd(
+      '아래와 합치기',
+      () =>
+        change(() => {
+          const error = mergeDown(s)
+          if (error) context.notify(error)
+        }),
+      'soft grow layer-merge',
+      '아래 레이어와 합치기',
+      !!warning,
+    ) +
+      cmd(
+        '비우기',
         () =>
           change(() => {
-            doc.layers.splice(ix, 1)
+            l.items = []
+            delete l.dividers
             pruneGroups(doc)
-            s.pin = null
           }),
-        doc.layers.length === 1,
+        'soft danger grow layer-clear',
+        '레이어 비우기',
+        l.locked || (!l.items.length && !l.dividers?.length),
       ),
   )
+  const hint = (reason) => {
+    if (ix === 0) return ''
+    if (reason) return '합치기 · ' + reason
+    if (!l.clip) return ''
+    return doc.layers[ix - 1].clip
+      ? '합친 뒤에도 같은 밑색을 참조해요.'
+      : '밑색 밖은 잘려요. 잘린 펜 선과 글자는 윤곽 도형으로 바뀝니다.'
+  }
+  body += '<small class="merge-hint">' + hint(warning) + '</small>'
+  function updateMerge() {
+    const reason = mergeWarning(doc.layers, ix)
+    $('.layer-merge').disabled = !!reason
+    $('.merge-hint').textContent = hint(reason)
+  }
   body +=
     rule +
     '<label class="line layer-blend"><span>혼합 모드</span>' +
@@ -159,6 +233,7 @@ export function layersPanel(
       l.blend,
       (k) => {
         l.blend = k
+        updateMerge()
         commit()
       },
     ) +
@@ -167,7 +242,11 @@ export function layersPanel(
       '레이어 불투명도',
       l.opacity * 100,
       (v) => {
+        if (!v && s.curve) input.curve.finish(false, false)
         l.opacity = v / 100
+        updateMerge()
+        if (!v) clearEditing(context)
+        input.overlay()
         paint()
       },
       0,
@@ -175,13 +254,25 @@ export function layersPanel(
       '%',
       commit,
     )
-  body += cmd(
-    icon('Layers', 16) + '아래 레이어에 클리핑' + (l.clip ? ' · 켬' : ''),
-    () => change(() => (l.clip = !l.clip)),
-    l.clip ? 'active' : 'soft',
-    '아래 레이어에 클리핑',
-    !ix && !l.clip,
-  )
+  const base = clippingBaseBelow(doc.layers, ix)
+  const maskTitle = '아래 레이어 영역에만 그리기'
+  const status = !base
+    ? '아래에 기준 레이어가 필요해요.'
+    : `기준 · ${esc(base.name)}` +
+      (!layerVisible(base) ? ' (숨김)' : !base.items.length ? ' (그림 없음)' : '')
+  body +=
+    '<div class="layer-mask">' +
+    cmd(
+      icon('CornerDownRight', 16) + maskTitle + icon(l.clip ? 'Check' : 'Minus', 15),
+      () => changeLayers(context, reopen, () => (l.clip = !l.clip), false),
+      l.clip ? 'active' : 'soft',
+      maskTitle,
+      !base && !l.clip,
+      !!l.clip,
+    ) +
+    '<small>클리핑 마스크 · ' +
+    status +
+    '</small></div>'
   body += cmd(
     '배경색 적용 ' + esc(s.color),
     () => {
@@ -194,17 +285,20 @@ export function layersPanel(
   return body
 }
 
-function bindLayersPanel({ panel, state, commit, getFrame }, { reopen }) {
+function bindLayersPanel(context, { reopen }) {
+  const { panel, state, getFrame } = context
   drawLayerPreviews(panel, state.doc, getFrame())
   const list = panel.querySelector('.layer-list')
   const doc = state.doc
   let drag
 
   const move = (source, target, above) => {
-    if (!moveLayer(doc.layers, source.dataset.layerId, target.dataset.layerId, above)) return
-    state.selected = null
-    commit()
-    reopen()
+    const layers = doc.layers.slice()
+    if (!moveLayer(layers, source.dataset.layerId, target.dataset.layerId, above, layerSelection(state)))
+      return
+    changeLayers(context, reopen, () => {
+      doc.layers = layers
+    })
   }
   list.onkeydown = (event) => {
     if (!event.target.closest('.layer-grip, .grow') || !['ArrowUp', 'ArrowDown'].includes(event.key))
@@ -279,7 +373,8 @@ export function bindLayerSheet(context, controls) {
   const toggle = heading.querySelector('.sheet-toggle')
   const current = panel.querySelector('.layerRow.current')
   const layer = activeLayer()
-  heading.querySelector('h2').textContent = '레이어 ' + state.doc.layers.length + ' · ' + layer.name
+  const count = state.doc.layers.length
+  heading.querySelector('h2').textContent = count === 1 ? '레이어' : `${layer.name} · 총 ${count}개`
   function reveal() {
     requestAnimationFrame(() => {
       if (current.isConnected) current.scrollIntoView({ block: 'nearest' })
@@ -329,17 +424,22 @@ export function bindLayerSheet(context, controls) {
 const previews = new WeakMap()
 export function drawLayerPreviews(panel, doc, frame) {
   const board = JSON.stringify(frame.board)
+  const clear = panel.querySelector('.layer-clear')
   panel.querySelectorAll('.layerRow canvas').forEach((c, j) => {
     const index = doc.layers.length - 1 - j
     const items = doc.layers[index].items
     const before = previews.get(c)
     const next = frame.layers[index]
+    if (clear && c.closest('.current'))
+      clear.disabled = next.locked || (!items.length && !next.dividers?.length)
     if (
       before &&
       before.width === frame.width &&
       before.height === frame.height &&
       before.board === board &&
       before.layer.id === next.id &&
+      before.layer.dividers?.length === next.dividers?.length &&
+      !next.dividers?.some((d, i) => before.layer.dividers[i] !== d) &&
       before.layer.items.length === next.items.length &&
       before.layer.items.every((id, i) => id === next.items[i])
     )
@@ -357,6 +457,9 @@ export function drawLayerPreviews(panel, doc, frame) {
     const paint = () => {
       ctx.clearRect(0, 0, doc.width, doc.height)
       for (const item of items) drawItem(ctx, item, doc.board)
+      ctx.strokeStyle = '#089bd9'
+      ctx.lineWidth = 1.6 / s
+      for (const d of next.dividers ?? []) ctx.stroke(new Path2D(d))
     }
     paint()
     const waiting = pendingImages(items)

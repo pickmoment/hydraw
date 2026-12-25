@@ -15,22 +15,31 @@ export const layer = (name, role = 'custom', items = []) => ({
   locked: false,
   blend: 'normal',
 })
+export function insertLayer(doc, active) {
+  const { layers } = doc
+  let number = layers.length + 1
+  while (layers.some((l) => l.name === '레이어 ' + number)) number++
+  const next = layer('레이어 ' + number)
+  // Keep a clipping chain attached to its original base.
+  let index = layers.indexOf(active) + 1
+  while (layers[index]?.clip) index++
+  layers.splice(index, 0, next)
+  return next
+}
+
 export function project(t, size = defaultSize) {
-  const layers = [
-    layer('밑그림', 'base'),
-    ...(t?.layers || []).map((l) =>
-      layer(
-        l.name,
-        'art',
-        l.items.map((i) => ({ ...i, id: id() })),
-      ),
+  const layers = (t?.layers ?? []).map((l) =>
+    layer(
+      l.name,
+      'art',
+      l.items.map((i) => ({ ...i, id: id() })),
     ),
-    layer('면 채색', 'fill'),
-    layer('선화', 'ink'),
-  ]
+  )
+  if (!layers.length) layers.push(layer('레이어 1'))
+  if (t?.dividers) layers[0].dividers = [...t.dividers]
   const doc = {
     ...defaultSize,
-    ...(t?.dividers && { sketchId: t.id, dividers: [...t.dividers] }),
+    ...(t?.dividers && { sketchId: t.id }),
     docId: id(),
     name: t?.name || '제목 없는 그림',
     layers,
@@ -48,8 +57,8 @@ export function resizeProject(doc, size, mode = 'fit') {
   if (sameSize(doc, size)) return doc
   const { x, y, scale } = placement(doc, size, mode)
   const transform = new DOMMatrix().translate(x, y).scale(scale)
-  if (doc.dividers) doc.dividers = doc.dividers.map((d) => transformDivider(d, transform))
   for (const layer of doc.layers) {
+    if (layer.dividers) layer.dividers = layer.dividers.map((d) => transformDivider(d, transform))
     for (const i of layer.items) {
       i.m = values(transform.multiply(matrix(i)))
     }

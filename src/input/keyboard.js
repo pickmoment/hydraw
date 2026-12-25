@@ -72,7 +72,7 @@ export function bindKeyboard({
       if (s.panel === 'file' && navigateButtons(e, items)) return
     }
     // Space belongs to the checkbox. Keep drawing shortcuts available after toggling tracing.
-    if (e.target.matches('.trace-option input')) {
+    if (e.target.matches('.trace-option input, .layer-check input')) {
       if (e.key === ' ') return
     } else if (e.target.matches('input,select,textarea')) return
     if (
@@ -122,8 +122,8 @@ export function bindKeyboard({
       const act = {
         z: e.shiftKey ? 'redo' : 'undo',
         y: 'redo',
-        c: s.tool === 'transform' && s.ids.size ? 'copy' : null,
-        v: s.clipboard ? 'paste' : null,
+        c: s.tool === 'transform' && (s.ids.size || s.dividerSelection?.length) ? 'copy' : null,
+        v: s.clipboard ? (e.shiftKey ? 'paste:here' : 'paste') : null,
         d: 'duplicate',
         s: 'save',
         o: 'load',

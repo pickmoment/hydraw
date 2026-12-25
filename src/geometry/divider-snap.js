@@ -29,7 +29,7 @@ function inRange(path, point, radius) {
   )
 }
 
-export function closestDivider(paths, point, radius) {
+export function nearestDivider(paths, point, radius) {
   let index = -1
   targets(paths).forEach((path, i) => {
     if (!inRange(path, point, radius)) return
@@ -39,7 +39,7 @@ export function closestDivider(paths, point, radius) {
       index = i
     }
   })
-  return index
+  return index < 0 ? null : { index, distance: radius }
 }
 
 function nearest(paths, point, radius, index, side) {
@@ -73,7 +73,7 @@ function nearest(paths, point, radius, index, side) {
   return match && { x: match.x, y: match.y }
 }
 
-export function snapPoint(s, p, index = -1, side = 0, paths = s.doc.dividers) {
+export function snapPoint(s, p, index = -1, side = 0, paths = s.currentLayer.dividers) {
   s.dividerSnapPoint =
     s.snapDividers && s.showDividers && paths?.length
       ? nearest(targets(paths), p, 9 / s.view.s, index, side)

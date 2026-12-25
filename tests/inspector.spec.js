@@ -7,9 +7,9 @@ test('sketch tool label fits the toolbar and opens the matching options', async 
   await expect(page.locator('#dock .tool span')).toHaveText([
     '선택',
     '밑그림',
-    '스마트 펜',
+    '펜',
     '채우기',
-    '터치 브러시',
+    '붓결',
     '텍스트',
     '지우개',
   ])
@@ -170,24 +170,25 @@ test('layer settings manage visibility and scrolling stays inside the panel', as
   await expect(list.locator('.layerRow')).toHaveCount(count)
 })
 
-test('the layer button follows automatic layers, manual selection and rename', async ({ page }) => {
+test('the layer button keeps the selected layer through tool changes and rename', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await setup(page)
   const label = page.locator('[data-action="panel:layers"]')
-  await expect(label.locator('span')).toHaveText('레이어 3')
-  await expect(label).toHaveAccessibleName(/선화 · 자동/)
+  await expect(label.locator('span')).toHaveText('레이어 1개')
+  await expect(label).toHaveAccessibleName('레이어 1개 · 레이어 1')
   await page.locator('[data-action="tool:fill"]').click()
-  await expect(label).toHaveAccessibleName(/면 채색 · 자동/)
+  await expect(label).toHaveAccessibleName('레이어 1개 · 레이어 1')
   await page.locator('[data-action="panel:layers"]').click()
   const panel = page.locator('#panel')
-  await panel.getByRole('button', { name: '밑그림', exact: true }).click()
-  await expect(label).toHaveAccessibleName(/밑그림 · 직접 선택/)
+  await expect(panel.getByTitle('레이어 삭제')).toBeDisabled()
+  await panel.getByTitle('새 레이어').click()
+  await expect(label).toHaveAccessibleName('레이어 2개 · 레이어 2')
   await panel.getByTitle('이름 변경').click()
   await page.getByRole('textbox', { name: '이름', exact: true }).fill('스케치')
   await page.getByRole('button', { name: '확인', exact: true }).click()
-  await expect(label).toHaveAccessibleName(/스케치 · 직접 선택/)
+  await expect(label).toHaveAccessibleName('레이어 2개 · 스케치')
   await page.keyboard.press('Control+z')
-  await expect(label).toHaveAccessibleName(/밑그림 · 직접 선택/)
+  await expect(label).toHaveAccessibleName('레이어 2개 · 레이어 2')
 })
 
 test('pressing the active tool opens details without changing the drawing area', async ({

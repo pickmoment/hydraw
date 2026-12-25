@@ -10,6 +10,8 @@ const record = (value) => value !== null && typeof value === 'object' && !Array.
 const key = (value) => string(value) && value.length > 0
 const layerId = (value) => string(value) && /^[\w-]+$/.test(value)
 const bool = (value) => typeof value === 'boolean'
+const validDividers = (paths) =>
+  list(paths, (d) => string(d) && /^M[lhvcsqtazLHVCSQTAZ0-9eE +.,\s-]+$/.test(d))
 const optional = (value, check) => value === undefined || check(value)
 function list(value, check) {
   if (!Array.isArray(value)) return false
@@ -195,7 +197,19 @@ export function restoreHistory(records, index, docId = records?.[0]?.frame?.docI
     const frame = validateFrame(entry.frame, step, previous, history.items, active)
     if (items.some(([ref, item]) => active.get(item.id) !== ref))
       throw Error('도형 정보를 확인해 주세요.')
-    history.records.push({ frame, items })
+    const revision = { frame, items }
+    if (entry.layerChange !== undefined) {
+      const pair = entry.layerChange
+      if (
+        !Array.isArray(pair) ||
+        pair.length !== 2 ||
+        !previous?.layers.some((l) => l.id === pair[0]) ||
+        !frame.layers.some((l) => l.id === pair[1])
+      )
+        throw Error('레이어 변경 기록을 확인해 주세요.')
+      revision.layerChange = pair.slice()
+    }
+    history.records.push(revision)
     previous = expand(frame, previous)
   }
   history.seek(index, index === records.length - 1 ? previous : undefined)
@@ -208,9 +222,7 @@ function validateFrame(f, step, previous, items, active) {
     !Array.isArray(f.layers) ||
     !f.layers.length ||
     !optional(f.sketchId, key) ||
-    !optional(f.dividers, (paths) =>
-      list(paths, (d) => string(d) && /^M[lhvcsqtazLHVCSQTAZ0-9eE +.,\s-]+$/.test(d)),
-    ) ||
+    !optional(f.dividers, validDividers) ||
     !string(f.name) ||
     !optional(
       f.board,
@@ -244,6 +256,7 @@ function validateFrame(f, step, previous, items, active) {
       !bool(l.visible) ||
       !optional(l.clip, bool) ||
       !bool(l.locked) ||
+      !optional(l.dividers, validDividers) ||
       !Array.isArray(l.items)
     )
       throw Error('레이어 정보를 확인해 주세요.')
@@ -274,6 +287,11 @@ function validateFrame(f, step, previous, items, active) {
     active.set(item.id, ref)
     return ref
   })
+  // Older v2 frames stored all guides at document level.
+  if (f.dividers?.length) {
+    const base = frame.layers.find((layer) => layer.role === 'base') ?? frame.layers[0]
+    base.dividers = [...(base.dividers ?? []), ...f.dividers]
+  }
   for (const [index, layer] of f.layers.entries())
     if (layer.patch) frame.layers[index].patch = layer.patch.slice()
   return frame

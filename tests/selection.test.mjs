@@ -1,11 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import paper from 'paper'
+import { createState } from '../src/editor/state.js'
 import { pruneGroups, sceneHierarchy } from '../src/scene/hierarchy.js'
 import {
   selectable,
   selectHit,
   selectBox,
+  selectDividers,
+  transferSelection,
   editSelection,
   selectedItems,
   orderDirections,
@@ -41,6 +44,25 @@ function useDOMMatrix(t) {
   }
   t.after(() => delete globalThis.DOMMatrix)
 }
+
+test('moving selected guides keeps unselected guides and rebinds editing to the new layer', () => {
+  const s = createState(scene().doc)
+  const [source, target] = s.doc.layers
+  s.pin = source.id
+  source.dividers = ['M0 0L1 1', 'M2 2L3 3', 'M4 4L5 5']
+  target.dividers = ['M6 6L7 7']
+  selectDividers(s, [0, 2])
+  target.locked = true
+  assert.equal(transferSelection(s, target.id, false), false)
+  target.locked = false
+  assert.ok(transferSelection(s, target.id, false))
+  assert.equal(s.pin, target.id)
+  assert.deepEqual(source.dividers, ['M2 2L3 3'])
+  assert.deepEqual(target.dividers, ['M6 6L7 7', 'M0 0L1 1', 'M4 4L5 5'])
+  s.dividerSelection[0].d = 'M9 9L8 8'
+  assert.equal(target.dividers[1], 'M9 9L8 8')
+  assert.deepEqual(source.dividers, ['M2 2L3 3'])
+})
 
 test('order moves multiple runs stably and ignores attempts beyond the layer ends', () => {
   const s = scene()
@@ -135,7 +157,9 @@ test('selection never includes part of a locked or hidden group', () => {
   assert.deepEqual(selectable(s), [b])
   s.doc.layers[1].opacity = 1
   s.pin = 'front'
-  assert.deepEqual(selectable(s), [b])
+  assert.deepEqual(selectable(s), [a, b])
+  assert.equal(selectHit(s, a, false), true)
+  assert.deepEqual(selectedItems(s), [a])
   assert.equal(selectHit(s, d, false), false)
   s.pin = null
   assert.deepEqual(selectable(s), [a, b, c, d])

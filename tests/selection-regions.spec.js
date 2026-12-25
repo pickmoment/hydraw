@@ -2,6 +2,47 @@ import { test, expect } from '@playwright/test'
 import { setup, save } from './canvas-helpers.js'
 const shapes =
   '<rect x="200" y="250" width="160" height="200" fill="#2695ff"/><circle cx="550" cy="350" r="85" fill="#ffad38"/><rect x="850" y="350" width="100" height="120" fill="#225566"/>'
+test('dragging the space between selected shapes moves both, while clicking clears', async ({
+  page,
+}) => {
+  const { drag, click } = await setup(page, shapes)
+  const art = page.locator('#art')
+  const original = await save(page)
+  await drag(150, 210, 700, 520)
+  await expect(page.locator('#selection')).toContainText('2개 선택')
+  const box = await art.boundingBox()
+  const at = (x, y) => [box.x + (box.width * x) / 1200, box.y + (box.height * y) / 900]
+  await page.mouse.move(...at(418, 350))
+  await expect(art).toHaveCSS('cursor', 'move')
+  await drag(418, 350, 518, 410)
+  await expect(page.locator('#selection')).toContainText('2개 선택')
+  const moved = await save(page)
+  for (let n = 0; n < 2; n++) {
+    expect(moved[n].m[4] - original[n].m[4]).toBeCloseTo(100, 0)
+    expect(moved[n].m[5] - original[n].m[5]).toBeCloseTo(60, 0)
+  }
+  expect(moved[2]).toEqual(original[2])
+  await click(518, 410)
+  await expect(page.locator('#overlay [data-handle]')).toHaveCount(0)
+  await page.keyboard.press('Control+z')
+  expect(await save(page)).toEqual(original)
+})
+
+test('a tiny hollow selection can be moved from its center without resizing', async ({ page }) => {
+  const { drag } = await setup(
+    page,
+    '<rect x="490" y="390" width="12" height="12" stroke="#172938" stroke-width="1" fill="none"/>',
+  )
+  const [before] = await save(page)
+  await drag(420, 330, 540, 460)
+  await expect(page.locator('[data-handle=scale]')).toHaveCount(4)
+  await drag(496, 396, 596, 436)
+  const [after] = await save(page)
+  expect(after.m.slice(0, 4)).toEqual(before.m.slice(0, 4))
+  expect(after.m[4] - before.m[4]).toBeCloseTo(100, 0)
+  expect(after.m[5] - before.m[5]).toBeCloseTo(40, 0)
+})
+
 test('select, shift toggle, marquee, persist group, move, duplicate, recolor, ungroup and delete', async ({
   page,
 }, info) => {
