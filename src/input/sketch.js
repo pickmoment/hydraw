@@ -4,7 +4,9 @@ import { reducePoints, smoothNodes } from '../geometry/common.js'
 import { transformDivider, id, refresh } from '../scene/model.js'
 import { layerEditable, layerVisible } from '../scene/hierarchy.js'
 import { escape as esc } from '../shared/escape.js'
-import { dist, snapLine } from './coordinates.js'
+import { dist } from './coordinates.js'
+import { ruledLine, rulerActive } from './perspective.js'
+import { dividerSection } from '../geometry/divider-section.js'
 import { endpoint, snapPoint, nearestDivider } from '../geometry/divider-snap.js'
 
 export const dividerRadius = 9
@@ -28,11 +30,14 @@ export function sketchGuide(s, px) {
       else
         html += divider(
           d,
-          (current && selected.has(j)) || (s.traceHit?.layer === layer && s.traceHit.index === j),
+          (current && selected.has(j)) ||
+            (!s.traceHit?.section && s.traceHit?.layer === layer && s.traceHit.index === j),
         )
     }
     html += '</g>'
   }
+  if (s.traceHit?.section)
+    html += `<path data-divider-section="" d="${esc(s.traceHit.section.d)}" fill="none" stroke="${s.eraseDivider ? '#e44e36' : '#3847e5'}" stroke-width="${3.6 * px}" stroke-linecap="round"/>`
   if (s.dividerTip)
     html += `<circle cx="${s.dividerTip.x}" cy="${s.dividerTip.y}" r="${dividerRadius * px}" stroke="#3847e5" stroke-width="${px}" fill="#3847e51a"/>`
   if (s.dividerDraft) html += divider(s.dividerDraft)
@@ -77,20 +82,42 @@ export function createSketch(
     return nearestDivider(layer.dividers, p, tolerance / s.view.s)?.index ?? -1
   }
   function traceAt(p, tolerance = 9) {
+    const erase = s.sketching && s.eraseDivider
+    if (!s.showDividers || (erase && !layerEditable(s.currentLayer))) return null
     let found = null
     let radius = tolerance / s.view.s
-    for (const layer of s.traceLayers) {
+    for (const layer of erase ? [s.currentLayer] : s.traceLayers) {
+      if (!layer.dividers?.length) continue
       const match = nearestDivider(layer.dividers, p, radius)
       if (match) {
         radius = match.distance
         found = { layer, index: match.index }
       }
     }
+    if (found && (erase || s.traceStyle === 'section')) {
+      found.section = dividerSection(found.layer.dividers, found.index, p, 2 / s.view.s)
+      if (!found.section) return null
+    }
     return found
   }
   function clear() {
     s.traceHit = null
     s.dividerSnapPoint = s.dividerEdit = s.dividerDraft = s.dividerCuts = s.dividerTip = null
+  }
+  function onSection(drag, p) {
+    const source = drag.source
+    if (!source?.section) return false
+    const hit = traceAt(p, drag.tolerance)
+    return (
+      hit?.layer === source.layer && hit.index === source.index && hit.section?.d === source.section.d
+    )
+  }
+  function previewSection(drag, p) {
+    const hit = onSection(drag, p) ? drag.source : null
+    if (s.traceHit !== hit) {
+      s.traceHit = hit
+      overlay()
+    }
   }
   function down(base) {
     if (!layerEditable(s.currentLayer)) {
@@ -99,6 +126,11 @@ export function createSketch(
     }
     ensureSketchVisible()
     const drag = { ...base, rawStart: base.p, t: 'sketch', erase: s.eraseDivider }
+    if (drag.erase && s.eraseSection) {
+      s.traceHit = traceAt(base.p, base.tolerance)
+      overlay()
+      return { ...drag, section: true, source: s.traceHit }
+    }
     if (drag.erase) {
       s.dividerTip = base.p
       overlay()
@@ -116,6 +148,7 @@ export function createSketch(
     return drag
   }
   function move(drag, p, shift) {
+    if (drag.section) return previewSection(drag, p)
     if (!drag.erase) {
       if (drag.node) {
         const n = drag.original
@@ -141,7 +174,11 @@ export function createSketch(
         })
         s.dividerDraft = nodesPath([s.dividerEdit.contour])
       } else if (s.dividerMode === 'line') {
-        const end = snapPoint(s, shift ? snapLine(drag.p, p) : p)
+        const q = ruledLine(s, drag.p, p, shift)
+        const ruled = rulerActive(s)
+        const end = ruled ? q : snapPoint(s, q)
+        if (ruled) s.dividerSnapPoint = null
+        drag.end = end
         s.dividerDraft = nodesPath([{ nodes: [drag.p, end] }])
       } else {
         if (dist(p, drag.points.at(-1)) * s.view.s >= 1) drag.points.push(p)
@@ -168,8 +205,20 @@ export function createSketch(
     const layer = s.currentLayer
     const paths = layer.dividers ?? []
     const tap = dist(drag.rawStart, p) * s.view.s < 3
-    const end = s.dividerSnapPoint ?? p
+    const end = drag.end ?? s.dividerSnapPoint ?? p
     s.dividerSnapPoint = null
+    if (drag.section) {
+      const hit = s.traceHit
+      clear()
+      if (!hit || hit.layer !== layer || !layerEditable(layer)) {
+        notify('같은 레이어에서 교차점으로 나뉜 구간의 안쪽을 눌러 주세요.')
+        overlay()
+        return
+      }
+      layer.dividers = paths.toSpliced(hit.index, 1, ...hit.section.rest)
+      commit()
+      return
+    }
     if (!drag.erase) {
       if (drag.node) {
         if (tap) s.dividerEdit.contour = editablePath(paths[s.dividerEdit.index])[0]
@@ -196,5 +245,5 @@ export function createSketch(
     }
     commit()
   }
-  return { down, move, up, clear, hit, trace, traceAt }
+  return { down, move, up, clear, hit, trace, traceAt, onSection, previewSection }
 }

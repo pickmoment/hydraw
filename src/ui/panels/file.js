@@ -21,6 +21,8 @@ export function filePanel({ state, preference }, { action, segment, checkbox }) 
     action('load:svg', 'FileCode2', '현재 그림에 SVG 추가') +
     action('load:vectorize', 'Scan', '이미지를 도형으로 변환') +
     action('load:image', 'Images', '사진 밑그림 추가') +
+    '<label class="line option">사진을 작업용으로만 추가<input type="checkbox" id="photoWorkOnly" aria-describedby="photoWorkHint"></label>' +
+    '<p id="photoWorkHint" class="small">작업용 사진은 편집 화면과 Hydraw 파일에 포함돼요. PNG·SVG와 과정 영상에서 빠져요.</p>' +
     '</div><div class="menu-group"><h3>작업 화면</h3>' +
     '<div role="group" aria-label="화면 테마">' +
     segment({ system: '시스템', light: '라이트', dark: '다크' }, state.theme, (v) =>

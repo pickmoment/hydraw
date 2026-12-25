@@ -1,7 +1,6 @@
 import { templates } from '../artwork/index.js'
 import { findSketch } from '../artwork/sketches.js'
 import { project, resizeProject } from '../scene/index.js'
-import { pendingImages } from '../scene/raster.js'
 import { defaultSize } from '../shared/dimensions.js'
 import { readSize } from '../ui/size.js'
 import { hintOnce } from '../ui/dom.js'
@@ -196,11 +195,13 @@ export function createDrawingActions({
         files.load('svg', size)
         break
       }
-      case 'load':
+      case 'load': {
+        const workOnly = v === 'image' && document.querySelector('#photoWorkOnly')?.checked
         if (modal.open) modal.close()
         close()
-        files.load(v)
+        files.load(v, undefined, workOnly)
         break
+      }
       case 'svg':
         close()
         try {
@@ -216,10 +217,12 @@ export function createDrawingActions({
       case 'movie': {
         close()
         try {
-          const { showMovie } = await import('../movie/index.js')
+          const { showMovie, waitForMoviePhotos } = await import('../movie/index.js')
           const history = drawings.history
-          await Promise.all(pendingImages(history.items.values()))
-          if (history === drawings.history) showMovie(history, modal)
+          const record = history.records[history.index]
+          await waitForMoviePhotos(history)
+          if (history === drawings.history && history.records[history.index] === record)
+            showMovie(history, modal)
         } catch {
           notify('과정 보기를 열지 못했어요.')
         }

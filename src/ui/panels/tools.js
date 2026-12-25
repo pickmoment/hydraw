@@ -160,14 +160,21 @@ function selectionCommands({ state: s, open }, { row, cmd }) {
     ? '<button class="soft grow" data-action="paste:here" title="제자리에 붙여넣기 (Ctrl+Shift+V)">제자리에 붙여넣기</button>'
     : ''
   if (!s.ids.size && !s.dividerSelection.length) return s.clipboard ? row(paste + here) : ''
-  const gradient =
-    !s.dividerSelection.length && selectedItems(s).some(canGradient)
-      ? cmd('그라데이션', () => open('color'), 'soft grow')
-      : ''
+  const items = s.dividerSelection.length ? [] : selectedItems(s)
+  const gradient = items.some(canGradient) ? cmd('그라데이션', () => open('color'), 'soft grow') : ''
+  const convert = items.some(isPen)
+    ? '<button class="soft" data-action="penToDividers">중심선을 밑그림으로 복사</button>'
+    : ''
   const transfer =
     '<button class="soft grow" data-action="transfer">' + icon('Layers', 15) + '다른 레이어로</button>'
   return (
-    '<div class="row selection-actions">' + copy + paste + gradient + '</div>' + row(transfer + here)
+    '<div class="row selection-actions">' +
+    copy +
+    paste +
+    gradient +
+    '</div>' +
+    row(transfer + here) +
+    convert
   )
 }
 
@@ -223,6 +230,7 @@ function dividerOptions(item, context, controls) {
     dividerSnapOption(context, controls) +
     '<button class="soft" data-action="alignEndpoints">선택한 선 끝점 맞추기</button>' +
     note('화면에서 9px 이내인 끝점을 가까운 노드나 선에 맞춰요.') +
+    '<button class="soft" data-action="saveSketchElement" aria-haspopup="dialog">내 요소에 저장</button>' +
     row(
       '<button class="soft grow" data-action="duplicate">' +
         icon('Copy', 16) +

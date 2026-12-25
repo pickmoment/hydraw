@@ -10,6 +10,7 @@ import { paintLayers } from '../effects/paint.js'
 import { lineStyle } from '../geometry/pen.js'
 import { variableWidth } from '../geometry/pen-style.js'
 import { visiblePaintLayers } from '../scene/hierarchy.js'
+import { withoutWorkOnlyPhotos } from '../scene/photo-mode.js'
 
 function svgGradient(key, start, { type, end, line, startAlpha = 1, endAlpha = 1 }) {
   const [x, y, a, b] = line
@@ -42,7 +43,7 @@ export function exportSVG(doc) {
     }
     return 'url(#' + patterns.get(id) + ')'
   }
-  const groups = visiblePaintLayers(doc.layers)
+  const groups = visiblePaintLayers(withoutWorkOnlyPhotos(doc).layers)
     .map((l, j, layers) => {
       let g = ''
       for (const i of l.items) {

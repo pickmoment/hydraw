@@ -23,13 +23,13 @@ function dilate(src, w, h, before, after) {
   return out
 }
 
-function flood(walls, w, h, seed, queue, edges) {
-  if (walls[seed]) return null
+export function flood(walls, w, h, seed, queue, edges) {
+  if (walls?.[seed]) return null
   const region = new Uint8Array(w * h)
   let head = 0,
     tail = 0
   function visit(i) {
-    if (walls[i] || region[i]) return
+    if (walls?.[i] || region[i]) return
     region[i] = 1
     queue[tail++] = i
   }
@@ -43,7 +43,13 @@ function flood(walls, w, h, seed, queue, edges) {
     if (!(cuts & 4)) visit(i - w)
     if (!(cuts & 8)) visit(i + w)
   }
-  return region
+  return { region, size: tail }
+}
+
+export function regionPath(region, w, h, pad = 0) {
+  return trace(region, w, h, 0.3, 0.5 - pad, 0.5 - pad, 1)
+    .map((p) => outline(p, 0.48, 0.7))
+    .join('')
 }
 
 export function fillRegion(maskCanvas, x, y, gap = 0) {
@@ -85,18 +91,18 @@ export function traceFill({ width, height, data, labels, dividers }, x, y, gap =
   if (size > 0 && !undivided) {
     const a = size >> 1,
       b = size - a
-    region = flood(dilate(walls, w, h, a, b), w, h, seed, queue, edges)
+    region = flood(dilate(walls, w, h, a, b), w, h, seed, queue, edges)?.region
     if (region) {
       region = dilate(region, w, h, b, a)
       if (edges) {
         // Undo gap expansion only on the seed's side of each divider.
         for (let i = 0; i < region.length; i++) region[i] = walls[i] || !region[i]
-        region = flood(region, w, h, seed, queue, edges)
+        region = flood(region, w, h, seed, queue, edges)?.region
       }
     }
   }
   // A wide gap may cover the entire seed in details such as a drawn eye.
-  if (!region) region = flood(walls, w, h, seed, queue, edges)
+  if (!region) region = flood(walls, w, h, seed, queue, edges)?.region
   if (!region) return null
   // A single object can contain several disconnected islands. Only
   // recolor the original if every pixel of that object belongs to this region.
@@ -111,8 +117,6 @@ export function traceFill({ width, height, data, labels, dividers }, x, y, gap =
   if (undivided && reuseWhole) return { wholeLabel: label }
   // Gap closing must never paint through an existing wall.
   for (let i = 0; i < region.length; i++) if (walls[i]) region[i] = 0
-  const d = trace(region, w, h, 0.3, 0.5 - pad, 0.5 - pad, 1)
-    .map((p) => outline(p, 0.48, 0.7))
-    .join('')
+  const d = regionPath(region, w, h, pad)
   return d ? { d, wholeLabel: undivided ? label : 0 } : null
 }

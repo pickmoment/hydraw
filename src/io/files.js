@@ -4,6 +4,7 @@ import { bitmap, project, render } from '../scene/index.js'
 import { pendingImages, rasterImage } from '../scene/raster.js'
 import { photoLayer } from './photo.js'
 import { visiblePaintLayers } from '../scene/hierarchy.js'
+import { withoutWorkOnlyPhotos } from '../scene/photo-mode.js'
 
 const formats = {
   project: '.hydraw',
@@ -48,6 +49,16 @@ export function createFiles({
         backup ? 'hydraw-backup' : 'hydraw',
         backup ? 'Hydraw-' + new Date().toISOString().slice(0, 10) : state.doc.name,
       )
+      const includesPhotos = (backup ? data.drawings : [data]).some(({ records }) =>
+        records.some(({ items }) => items.some(([, item]) => item.raster)),
+      )
+      if (includesPhotos) {
+        notify(
+          (backup ? '목록 백업' : 'Hydraw 파일') +
+            '을 공유하면 편집 기록에 포함된 사진도 함께 전달돼요.',
+          true,
+        )
+      }
     } catch {
       alert(
         backup
@@ -61,7 +72,7 @@ export function createFiles({
     download(new Blob([exportSVG(state.doc)], { type: 'image/svg+xml' }), 'svg')
   }
   async function savePNG(s, transparent) {
-    const doc = state.doc
+    const doc = withoutWorkOnlyPhotos(state.doc)
     try {
       const images = visiblePaintLayers(doc.layers).flatMap((l) => l.items.filter((i) => i.raster))
       await Promise.all(pendingImages(images))
@@ -92,8 +103,8 @@ export function createFiles({
     notify('현재 그림에 ' + source + '를 새 레이어로 가져왔어요.')
   }
   let request
-  function load(mode = 'project', newSize) {
-    request = { mode, newSize, doc: state.doc }
+  function load(mode = 'project', newSize, workOnly = false) {
+    request = { mode, newSize, workOnly, doc: state.doc }
     file.accept = formats[mode]
     file.click()
   }
@@ -125,14 +136,18 @@ export function createFiles({
         return
       }
       if (mode === 'image') {
-        const reference = await photoLayer(f, doc)
+        const reference = await photoLayer(f, doc, intent?.workOnly)
         if (doc !== state.doc) return notify('그림이 바뀌었어요. 사진을 다시 선택하세요.')
         doc.layers.unshift(reference)
         state.selected = null
         tool('transform')
         commit()
         update()
-        notify('사진 밑그림을 추가했어요. 레이어에서 불투명도를 조절하세요.')
+        notify(
+          intent?.workOnly
+            ? '작업용 사진을 추가했어요. 레이어에서 설정을 바꿀 수 있어요.'
+            : '사진 밑그림을 추가했어요. 레이어에서 불투명도를 조절하세요.',
+        )
         return
       }
       const text = await f.text()

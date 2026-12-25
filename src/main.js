@@ -255,7 +255,7 @@ function resetTool() {
 function tool(t, explicit = false) {
   if (state.dividerSelection.length && t !== state.tool) notify('')
   if (state.curve && t !== state.tool) input.curve.finish()
-  if (t !== 'sketch') {
+  if (t !== 'sketch' || state.tool !== 'sketch') {
     input.sketch.clear()
     state.eraseDivider = false
   }
@@ -353,6 +353,7 @@ function applyStep(dir) {
 function displayDoc(doc, nextTool = defaultTool) {
   state.curve = null
   state.traceMode = false
+  state.perspective = []
   input.fill.clear()
   input.sketch.clear()
   state.doc = doc

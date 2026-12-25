@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hydraw · 밑그림 도구 개선 연구</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f7f8f5;color:#1d3534;font:16px/1.72 "Pretendard","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{width:min(1030px,91%);margin:auto;padding:40px 0 64px}
+header,.controls,nav,.scale{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{justify-content:space-between;border-bottom:1px solid #cad6d1;padding-bottom:14px}
+header strong{font-size:21px;letter-spacing:-.04em}
+header span,small,footer,.sub{font-size:14px;color:#506662}
+nav{gap:22px;font-size:14px}
+a{color:#076a61;text-underline-offset:4px}
+h1,h2,h3{line-height:1.35;letter-spacing:-.045em;text-wrap:balance}
+h1{font-size:clamp(30px,4.3vw,48px);margin:44px 0 12px}
+h2{font-size:clamp(23px,3vw,28px);margin:7px 0 10px}
+p{margin:9px 0}
+.intro{font-size:18px;max-width:780px;margin-bottom:34px}
+.demo{display:grid;grid-template-columns:47% 1fr;background:white;border:1px solid #d6dfda;border-radius:18px;overflow:hidden;margin:22px 0;scroll-margin-top:18px}
+figure{margin:0;display:grid;align-content:center;justify-items:center;background-color:#eff5f1;background-image:radial-gradient(#cedcd7 .9px,transparent 1px);background-size:18px 18px;padding:24px 12px;position:relative}
+figure svg{width:100%;max-width:445px;display:block}
+figcaption{font-size:14px;text-align:center;background:#fff;border:1px solid #d6dfda;border-radius:8px;padding:7px 14px;font-weight:bold}
+article{padding:32px 34px}
+.label{font-size:13px;letter-spacing:.04em;color:#126962;font-weight:bold}
+.controls{margin:22px 0 12px}
+button{font:inherit;font-weight:bold;font-size:14px;color:#164440;background:white;border:1px solid #b4c7bf;border-radius:9px;min-height:44px;padding:7px 14px;cursor:pointer}
+button[aria-pressed=true]{background:#145e54;color:white;border-color:#145e54}
+button:hover{border-color:#145e54}
+:focus-visible{outline:3px solid #ee882f;outline-offset:3px}
+.sub{min-height:3.45em}
+.note{margin-top:18px;border-top:1px solid #e1e9e5;padding-top:14px;font-size:15px}
+.guide{stroke:#197db1;stroke-width:5;stroke-dasharray:12 10;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.scale{margin-top:16px;font-size:14px}
+input{accent-color:#145e54;flex:1;min-width:100px;height:30px}
+.ideas{margin:44px 0 28px}
+dl{display:grid;grid-template-columns:180px 1fr}
+dt,dd{margin:0;border-top:1px solid #cad6d1;padding:14px 0}
+dt{font-weight:bold}
+details{background:#eaf1ed;padding:16px 22px;border-radius:12px;font-size:15px}
+summary{font-weight:bold;cursor:pointer}
+ul{padding-left:22px}
+li+li{margin-top:8px}
+code{font-size:.94em}
+footer{margin-top:26px}
+@media(max-width:800px){
+  .demo{grid-template-columns:1fr}article{padding:22px}main{padding-top:20px}figure{padding:16px 10px}figure svg{max-width:360px}
+  .intro{font-size:16px}dl{display:block}dd{border:0;padding-top:0}dt{padding-bottom:5px}nav{gap:12px}
+  button{padding:6px 10px}.sub{min-height:0}h1{margin-top:28px}
+}
+@media print{.demo{break-inside:avoid}main{width:100%}nav{display:none}*{print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <strong>Hydraw <span>　밑그림 기능 연구</span></strong>
+  <nav aria-label="연구 항목"><a href="#gap">틈 찾기</a><a href="#part">구간 편집</a><a href="#guide">투시 자</a><a href="#next">후속 후보</a></nav>
+</header>
+<h1>잎맥이 4px 짧으면 어디까지 칠해질까?</h1>
+<p class="intro">나뭇잎 한쪽을 눌렀는데 잎 전체가 칠해진다면, 어디를 고쳐야 할까요? Hydraw의 기본 도안과 채색 계산을 살펴보고 세 가지 기능을 제안합니다.</p>
+<p class="sub">아래 버튼과 슬라이더로 제안한 동작을 비교할 수 있습니다. 그림은 개념을 보여 주는 예시이며 실제 측정값은 첫 번째 예시에 표시했습니다. 앱이나 저장한 그림에는 영향을 주지 않습니다.</p>
+
+<section id="gap" class="demo">
+  <figure>
+    <svg viewBox="100 45 1000 810" role="img" aria-label="주황색 점에서 시작한 채색이 잎맥 끝의 틈을 지나 반대편까지 이어지는 예시">
+      <defs>
+        <path id="leaf" d="M265 740Q140 85 935 160Q1000 812 265 740Z"/>
+        <path id="vein" d="M265 740Q545 370 935 160"/>
+      </defs>
+      <use href="#leaf" fill="white"/>
+      <use id="whole" href="#leaf" fill="#97d7aa"/>
+      <path d="M265 740Q140 85 935 160Q545 370 265 740Z" fill="#97d7aa"/>
+      <use href="#leaf" class="guide"/>
+      <path id="midrib" d="M265 740c185.82373 -245.55279 407.98373 -438.25284 666.47998 -578.10014" class="guide"/>
+      <circle cx="450" cy="360" r="21" fill="#fa792f" stroke="white" stroke-width="7"/>
+      <g id="lens" visibility="hidden">
+        <circle cx="933" cy="161" r="36" fill="none" stroke="#ba511a" stroke-width="5"/>
+        <path d="M940 200L942 360" stroke="#ba511a" stroke-width="4"/>
+        <circle cx="937" cy="480" r="126" fill="white" stroke="#ba511a" stroke-width="5"/>
+        <path d="M836 420L975 436L984 578M849 504L916 468" stroke="#197db1" stroke-width="7" fill="none"/>
+        <path d="M916 468L975 436" stroke="#cf5716" stroke-width="7" stroke-dasharray="9 7"/>
+        <text x="886" y="555" font-size="36" font-weight="bold" fill="#a94715">4 px</text>
+      </g>
+    </svg>
+    <figcaption id="area" aria-live="polite">잎 전체의 100% · 328,565픽셀</figcaption>
+  </figure>
+  <article>
+    <div class="label">01　먼저 만들 기능</div>
+    <h2>칠해질 면과 틈 찾기</h2>
+    <p>주황색 점은 채우기를 누른 위치입니다. 잎맥의 오른쪽 끝을 조금만 줄여도 색이 잎 전체로 퍼집니다. 아래에서 틈을 찾아 원래 길이로 복원해 보세요.</p>
+    <div class="controls" id="leafButtons" role="group" aria-label="잎맥 비교">
+      <button aria-pressed="true">틈이 있을 때</button><button aria-pressed="false">틈 찾기</button><button aria-pressed="false">복원 후</button>
+    </div>
+    <p id="leafText" class="sub" aria-live="polite">지금의 ‘틈새 허용치’는 그림 선에 적용돼요. 밑그림만 경계로 쓸 때는 잎맥을 직접 이어야 합니다.</p>
+    <p class="note"><b>첫 버전</b>　‘채우기 → 영역 확인’에서 한 곳을 찍어 범위를 보고, 틈 후보를 하나씩 임시로 이었을 때 결과가 달라지는 곳만 표시합니다. 선택한 연결만 적용하고 한 번에 되돌릴 수 있게 합니다.</p>
+  </article>
+</section>
+
+<section id="part" class="demo">
+  <figure>
+    <svg viewBox="110 20 1030 830" role="img" aria-label="구름과 해가 겹칠 때 두 교차점 사이의 원호를 선택해 지우거나 선을 딴 모습">
+      <defs>
+        <path id="cloud" d="M439.6,716.65c-148.2,0 -144.3,-222.95 16.9,-204.1c22.75,-169.65 268.45,-183.3 302.9,-22.1c82.55,-27.95 133.9,31.2 124.8,86.45c98.8,5.85 89.05,139.75 -3.25,139.75z"/>
+        <path id="arc" d="M456.88581,509.82986c-101.17029,-4.25066 -181.88581,-87.6142 -181.88581,-189.82986c0,-104.9341 85.0659,-190 190,-190c104.9341,0 190,85.0659 190,190c0,20.92976 -3.38416,41.06911 -9.63514,59.90071"/>
+      </defs>
+      <circle cx="465" cy="320" r="190" fill="#ffda79"/>
+      <use href="#cloud" fill="#bde1f6"/>
+      <use href="#cloud" class="guide"/>
+      <use href="#arc" class="guide"/>
+      <path id="inside" d="M645.36486 379.90071c-25.08912 75.58308 -96.36052 130.09929 -180.36486 130.09929l-8.11419 -0.17014" class="guide" style="stroke:#c04b24;stroke-width:9"/>
+      <use id="ink" href="#arc" visibility="hidden" stroke="#223e40" stroke-width="14" stroke-linecap="round" fill="none"/>
+      <g fill="white" stroke="#b54c20" stroke-width="6">
+        <circle cx="645.36" cy="379.90" r="13"/><circle cx="456.89" cy="509.83" r="13"/>
+      </g>
+    </svg>
+    <figcaption id="arcLabel" aria-live="polite">두 교차점 사이의 원호 선택</figcaption>
+  </figure>
+  <article>
+    <div class="label">02　요소를 조합할 때</div>
+    <h2>교차점 사이만 지우거나 따기</h2>
+    <p>해 앞에 구름을 놓으면 구름 안에도 해의 점선이 남습니다. 지금은 한 획을 지우거나 손으로 문질러야 합니다. 교차점을 기준으로 구간을 고르면 작은 화면에서도 끝을 맞추기 쉽습니다.</p>
+    <div class="controls" id="arcButtons" role="group" aria-label="원호 편집 비교">
+      <button aria-pressed="true">겹친 부분</button><button aria-pressed="false">안쪽 지우기</button><button aria-pressed="false">바깥만 따기</button>
+    </div>
+    <p class="sub" id="arcText" aria-live="polite">구름 안에 남은 해의 점선도 경계가 되어 구름이 두 면으로 나뉩니다. 색은 위치를 구분하기 위한 예시입니다.</p>
+    <p class="note"><b>첫 버전</b>　‘밑그림 선 지우기’에 ‘교차점까지’를 추가합니다. 구간을 먼저 강조하고 확정할 때만 자릅니다. 교차점이 불분명하면 전체 선을 지우지 않고 선택을 보류합니다.</p>
+  </article>
+</section>
+
+<section id="guide" class="demo">
+  <figure>
+    <svg viewBox="0 0 520 375" role="img" aria-label="소실점의 가로 위치에 따라 상자의 깊이 방향이 변하는 1점 투시 예시">
+      <g stroke="#9272ac" stroke-width="1.6" stroke-dasharray="6 5" fill="none">
+        <path d="M10 79H510"/><path id="rays"/>
+      </g>
+      <g stroke="#206a7f" stroke-width="2.6" stroke-linejoin="round">
+        <path id="side" fill="#7db5c6"/><path id="top" fill="#e5f6f9"/>
+        <rect x="52" y="183" width="162" height="138" fill="#bce2eb"/>
+      </g>
+      <g id="vp" transform="translate(410,79)">
+        <circle r="8" fill="#8554ac" stroke="white" stroke-width="3"/>
+        <text x="0" y="-18" font-size="16" font-weight="bold" text-anchor="middle" fill="#744799">소실점</text>
+      </g>
+    </svg>
+    <figcaption>보라색 보조선은 채색 영역을 나누지 않음</figcaption>
+  </figure>
+  <article>
+    <div class="label">03　직접 그리기를 도울 기능</div>
+    <h2>채색을 방해하지 않는 투시 자</h2>
+    <p>책상이나 방을 그릴 때 소실점을 하나 찍고 깊이 방향의 선만 맞춥니다. 소실점을 좌우로 옮겨 같은 상자의 옆면이 어떻게 달라지는지 확인해 보세요.</p>
+    <label class="scale">소실점 위치 <input id="perspective" type="range" min="240" max="475" value="410"></label>
+    <p class="sub">예시에서는 상자가 함께 움직입니다. 앱에서는 이미 그린 획을 유지하고 다음 직선을 그릴 때만 방향을 맞춥니다.</p>
+    <p class="note"><b>첫 버전</b>　1점 투시와 직선 맞춤부터 시작합니다. ‘보조선’은 화면에만 보이고 ‘밑그림 선’은 지금처럼 면을 나눕니다. 같은 구분을 얼굴 중심선이나 동작선에도 적용할 수 있습니다.</p>
+  </article>
+</section>
+
+<section class="ideas" id="next">
+  <h2>작업별로 살펴볼 다음 후보</h2>
+  <dl>
+    <dt>반복 작업 · 내 요소</dt><dd>선택한 밑그림 묶음에 이름을 붙여 ‘템플릿 → 내 요소’에 저장합니다. 자주 쓰는 눈, 손, 창문을 브라우저를 다시 연 뒤에도 꺼내 씁니다. 첫 버전은 선만 저장합니다.</dd>
+    <dt>자유 스케치 · 양방향 변환</dt><dd>펜으로 그린 러프를 선택해 ‘중심선을 밑그림으로 복사’합니다. 펜의 굵기와 질감은 원본에 남겨 두고, 복사한 점선은 채색과 따라 그리기에 씁니다. 중심선이 있는 펜 획부터 지원합니다.</dd>
+    <dt>사진 · 작업용으로만 보기</dt><dd>사진 추가 시 ‘작업용’ 옵션을 두고, 켜면 편집 화면과 프로젝트에만 사진을 남깁니다. PNG·SVG와 과정 영상에서 제외하고, 사진이 포함되는 프로젝트 공유 시에는 별도로 알립니다.</dd>
+    <dt>연습 · 따라 그리기 강도</dt><dd>점선 한 번으로 획을 만드는 기존 동작과 별도로, 손으로 움직인 구간만 가까운 밑그림 쪽으로 부드럽게 보정합니다. 나비 날개 한쪽을 그린 뒤 점선을 숨겨 비교할 수 있습니다.</dd>
+  </dl>
+</section>
+<details open>
+  <summary>실험 방법과 첫 버전의 검증 기준</summary>
+  <ul>
+    <li>기준은 Hydraw <code>7fc2cb0</code>입니다. 내장 나뭇잎을 원본 크기 1200 × 900에 두고 (450, 360)에서 시작했습니다. <code>dividerEdges</code>가 허용하는 상하좌우 이웃 픽셀을 세었습니다. 잎맥 원본은 142,046개, Paper.js로 잎맥 끝을 경로 길이 기준 4px 줄이면 328,565개입니다. <code>traceFill</code>에서도 반대쪽 (755, 521)의 포함 여부가 달라졌습니다. 이는 한 도안에서 재현한 사례입니다.</li>
+    <li>전체 도안 12개에서 경로 320개 중 28개가 열린 경로이며, 9개 도안에 걸쳐 있습니다. 다른 선과 함께 정상적으로 면을 만들 수 있으므로 열린 경로 수를 오류 수로 쓰면 안 됩니다. 기존 도안·끝점·기하 관련 단위 테스트 76개가 통과했습니다.</li>
+    <li>1차 실험은 밑그림만 경계로 쓰는 경우에 한정합니다. 원본 잎맥과 4px 틈을 번갈아 확인하고, 원본에서는 불필요한 연결을 제안하지 않는지 검사합니다. 허용 거리는 문서 기준으로 두고 확대율이 달라도 후보가 같은지 확인합니다. 잠긴 레이어는 보존합니다.</li>
+    <li>전체 캔버스를 포인터가 움직일 때마다 다시 계산하면 큰 그림에서 부담이 큽니다. 처음에는 명시적인 탭으로 계산하고, 가까운 후보부터 검사합니다. 모바일에서 틈을 고치는 시간과 잘못 연결한 횟수를 기존 ‘선택한 선 끝점 맞추기’와 비교합니다.</li>
+  </ul>
+  <p>우선순위는 현재 동작, 재현한 사례, 구현 범위를 바탕으로 정했습니다. 사용자 선호도 조사는 진행하지 않았습니다.</p>
+</details>
+<footer>
+  <b>참고한 공식 안내서</b>
+  <p><a href="https://opentoonz.readthedocs.io/en/latest/painting_animation_levels.html#closing-gaps-in-drawing-outline">OpenToonz의 틈 확인과 연결</a> ·
+  <a href="https://help.clip-studio.com/en-us/manual_en/180_layers/Vector_layers.htm">CLIP STUDIO PAINT의 교차점 지우기</a> ·
+  <a href="https://docs.krita.org/en/user_manual/painting_with_assistants.html">Krita의 투시 보조선과 맞춤</a> ·
+  <a href="https://docs.krita.org/en/reference_manual/tools/reference_images_tool.html">Krita의 참고 이미지 조절</a></p>
+</footer>
+</main>
+<script>
+const byId = id => document.getElementById(id)
+function choices(id, update) {
+  const buttons = [...byId(id).querySelectorAll('button')]
+  buttons.forEach((button, index) => button.addEventListener('click', () => {
+    buttons.forEach(b => b.setAttribute('aria-pressed', String(b === button)))
+    update(index)
+  }))
+}
+const short = byId('midrib').getAttribute('d')
+choices('leafButtons', i => {
+  byId('whole').setAttribute('visibility', i === 2 ? 'hidden' : 'visible')
+  byId('lens').setAttribute('visibility', i === 1 ? 'visible' : 'hidden')
+  byId('midrib').setAttribute('d', i === 2 ? byId('vein').getAttribute('d') : short)
+  byId('area').textContent = i === 2 ? '잎 전체의 43.2% · 142,046픽셀' : '잎 전체의 100% · 328,565픽셀'
+  byId('leafText').textContent = [
+    '지금의 ‘틈새 허용치’는 그림 선에 적용돼요. 밑그림만 경계로 쓸 때는 잎맥을 직접 이어야 합니다.',
+    '오른쪽 끝의 주황색 점선이 연결 후보입니다. 잎맥을 따라 4px 줄인 부분을 확대해 표시했습니다.',
+    '잎맥을 원래 길이로 복원하면 같은 위치를 눌러도 왼쪽 위만 채워집니다. 기존 채색은 유지하고 다음 채우기부터 적용합니다.'
+  ][i]
+})
+choices('arcButtons', i => {
+  byId('inside').setAttribute('visibility', i === 1 ? 'hidden' : 'visible')
+  byId('inside').style.stroke = i === 0 ? '#c04b24' : '#197db1'
+  byId('inside').style.strokeWidth = i === 0 ? 9 : 5
+  byId('ink').setAttribute('visibility', i === 2 ? 'visible' : 'hidden')
+  byId('arcLabel').textContent = ['두 교차점 사이의 원호 선택','구름 속 점선만 삭제','바깥 원호에만 펜 획 추가'][i]
+  byId('arcText').textContent = [
+    '구름 안에 남은 해의 점선도 경계가 되어 구름이 두 면으로 나뉩니다. 색은 위치를 구분하기 위한 예시입니다.',
+    '해의 아래쪽만 지워 구름을 한 번에 칠할 수 있습니다. 구름의 외곽선과 해의 나머지 선은 그대로입니다.',
+    '원래 밑그림을 보존하고 드러난 해의 윤곽만 펜으로 땁니다. 안쪽 점선은 남아 있어 채색 경계로 계속 쓰입니다.'
+  ][i]
+})
+function project() {
+  const x = Number(byId('perspective').value)
+  const far = (a,b) => [a + (x-a)*.46,b + (79-b)*.46].join(' ')
+  byId('rays').setAttribute('d', [[52,183],[214,183],[214,321],[52,321]].map(p => 'M'+p.join(' ')+'L'+x+' 79').join(''))
+  byId('side').setAttribute('d','M214 183L'+far(214,183)+'L'+far(214,321)+'L214 321Z')
+  byId('top').setAttribute('d','M52 183L'+far(52,183)+'L'+far(214,183)+'L214 183Z')
+  byId('vp').setAttribute('transform','translate('+x+',79)')
+}
+byId('perspective').addEventListener('input', project)
+project()
+</script>
+</body>
+</html>

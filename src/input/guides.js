@@ -6,6 +6,7 @@ import { mid, dist } from './coordinates.js'
 import { curveGuide } from './bezier.js'
 import { fillGuide } from './fill.js'
 import { sketchGuide } from './sketch.js'
+import { perspectiveGuide } from './perspective.js'
 import { transformOverlay } from './smart-guides.js'
 import { frame, selectedItems, oneGroup, corners as itemCorners } from '../scene/selection.js'
 export function createGuides({ state: s, guide, art, selected }) {
@@ -54,7 +55,7 @@ export function createGuides({ state: s, guide, art, selected }) {
     const viewBox = `0 0 ${width} ${height}`
     if (guide.getAttribute('viewBox') !== viewBox) guide.setAttribute('viewBox', viewBox)
     handles = []
-    let html = ''
+    let html = perspectiveGuide(s, px)
     const line = (a, b, dash = '') =>
       `<path d="M${a.x} ${a.y}L${b.x} ${b.y}" stroke="#6372fc" stroke-width="${1.4 * px}" stroke-dasharray="${dash}" fill="none"/>`
     const handle = (p, t, meta = {}, r = 5, fill = 'white') => {
@@ -197,7 +198,10 @@ export function createGuides({ state: s, guide, art, selected }) {
       '--art-cursor',
       s.picking === 'area'
         ? 'zoom-in'
-        : s.picking === 'origin' || s.picking === 'node' || s.picking === 'dividers'
+        : s.picking === 'origin' ||
+            s.picking === 'node' ||
+            s.picking === 'dividers' ||
+            s.picking === 'vanishing'
           ? 'crosshair'
           : s.picking
             ? 'copy'

@@ -45,7 +45,7 @@ export function brushPresets({ state, input, notify }, { $, cmd, row, ico, reope
           () => {
             if (state.curve) input.curve.finish()
             state.pen = structuredClone(pen)
-            input.updateDrawingCursor()
+            input.overlay()
             reopen()
           },
           'soft grow',

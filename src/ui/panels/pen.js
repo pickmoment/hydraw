@@ -4,6 +4,7 @@ import { penOutline } from '../../geometry/pen.js'
 import { grainPattern } from '../../scene/pencil.js'
 import { refresh } from '../../scene/source.js'
 import { brushPresets } from './brush-presets.js'
+import { defaultPerspective } from '../../input/perspective.js'
 
 // Draw the samples with the same nib, pressure response, opacity and
 // grain used by the canvas. Cache the outlines across panel refreshes.
@@ -44,6 +45,46 @@ export function dividerSnapOption({ state: s, input }, { checkbox }) {
     }) +
     '</label>'
   )
+}
+
+function perspectiveSettings({ state: s, input, close, notify }, { segment, cmd, row, note }) {
+  const count = s.perspective.length
+  let html =
+    '<h3>투시 자</h3>' +
+    segment({ 0: '끔', 1: '1점', 2: '2점', 3: '3점' }, String(count), (k) => {
+      if (Number(k) !== count) s.perspective = defaultPerspective(Number(k))
+      if (s.picking === 'vanishing') {
+        s.picking = false
+        notify('')
+      }
+      input.overlay()
+    })
+  if (count) {
+    html += row(
+      s.perspective
+        .map((_, i) =>
+          cmd(
+            count === 1 ? '소실점 지정' : '소실점 ' + (i + 1),
+            () => {
+              s.hand = false
+              s.picking = 'vanishing'
+              s.vanishingIndex = i
+              close()
+              input.overlay()
+              notify('캔버스에서 소실점 위치를 지정하세요. Esc로 취소합니다.')
+            },
+            'soft grow',
+          ),
+        )
+        .join(''),
+    )
+    html += note(
+      '소실점 방향' +
+        (count === 1 ? '과 수평·수직' : count === 2 ? '과 수직' : '') +
+        '에 직선을 맞춥니다. 보조선은 채색과 내보내기에 포함되지 않습니다.',
+    )
+  }
+  return html + note('Shift를 누르면 15° 간격으로 맞춥니다.')
 }
 
 export function sketchSettings(context, controls) {
@@ -87,8 +128,15 @@ export function sketchSettings(context, controls) {
   if (s.eraseDivider)
     return (
       body +
+      segment({ normal: '기본', section: '교차점까지' }, s.eraseSection ? 'section' : 'normal', (k) => {
+        input.sketch.clear()
+        s.eraseSection = k === 'section'
+        input.overlay()
+      }) +
       note(
-        '점선을 짧게 누르면 한 획이 지워져요. 일부만 지우려면 그 부분을 문지르세요. 이미 칠한 색은 유지됩니다.',
+        s.eraseSection
+          ? '같은 레이어의 교차점 사이 또는 끝까지 지웁니다. 빨간 구간에서 손을 떼면 지워지고, 밖으로 끌면 취소됩니다.'
+          : '점선을 짧게 누르면 한 획이 지워져요. 일부만 지우려면 그 부분을 문지르세요. 이미 칠한 색은 유지됩니다.',
       )
     )
   body += segment(modes, s.dividerMode, (k) => change(k))
@@ -97,13 +145,13 @@ export function sketchSettings(context, controls) {
     '현재 레이어에 점선을 그려요. 채우기에서 ‘밑그림’이나 ‘모두’를 고르면 점선이 채색 영역을 나눠요.',
   )
   if (s.dividerMode === 'bezier') return body + note(bezierHelp)
-  if (s.dividerMode === 'line') body += note('Shift를 누르면 15° 간격으로 맞춥니다.')
+  if (s.dividerMode === 'line') body += perspectiveSettings(context, controls)
   return body
 }
 
 function traceOption(
   { state: s, input, toggleSketch, preference },
-  { checkbox, reopen, $, note, sel },
+  { checkbox, reopen, $, note, sel, segment, range },
   available,
 ) {
   const toggle = checkbox(
@@ -137,10 +185,30 @@ function traceOption(
   )
   return (
     line +
+    segment({ whole: '한 획', section: '교차점까지', assist: '손 보정' }, s.traceStyle, (k) => {
+      s.traceStyle = k
+      input.sketch.clear()
+      input.overlay()
+    }) +
+    (s.traceStyle === 'assist'
+      ? range(
+          '따라 그리기 강도',
+          s.traceStrength * 100,
+          (v) => {
+            s.traceStrength = v / 100
+          },
+          0,
+          100,
+        )
+      : '') +
     `<label class="ref-scope"><h3>참조 범위</h3>${scope}</label>` +
     note(
       s.traceLayers.length
-        ? '파란 점선을 누르면 현재 레이어에 같은 모양의 획을 그려요.'
+        ? {
+            whole: '파란 점선을 누르면 현재 레이어에 같은 모양의 획을 그려요.',
+            section: '같은 레이어의 교차점 사이 또는 끝까지 강조된 구간만 그려요.',
+            assist: '점선 가까이에서 시작해 직접 그리세요. 처음 짚은 선에 맞춰 손의 움직임을 보정해요.',
+          }[s.traceStyle]
         : '참조 범위에 보이는 밑그림이 없어요.',
     )
   )
@@ -190,6 +258,7 @@ export function penSettings(context, controls, item) {
     ? segment(modes, s.pen.penMode, (k) => {
         if (s.curve) input.curve.finish()
         s.pen.penMode = k
+        input.overlay()
       })
     : ''
   const curveHint = canDraw && s.pen.penMode === 'bezier' ? note(bezierHelp) : ''
@@ -258,6 +327,6 @@ export function penSettings(context, controls, item) {
     styleSlider('거칠기', 'roughness')
   const extra = advanced('pen-properties', details) + (drawing ? brushPresets(context, controls) : '')
   body += compactPen ? `<div class="pen-extras">${extra}</div>${curveHint}` : extra
-  if (canDraw && s.pen.penMode === 'line') body += note('Shift를 누르고 그리면 15° 간격으로 맞춥니다.')
+  if (canDraw && s.pen.penMode === 'line') body += perspectiveSettings(context, controls)
   return body
 }

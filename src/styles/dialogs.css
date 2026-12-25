@@ -554,6 +554,10 @@ dialog:has(.gallery-layout, .drawing-library-content) > .heading {
 .sketch-tabs {
   margin-bottom: 10px;
 }
+.sketch-tabs button {
+  min-width: 0;
+  padding-inline: 4px;
+}
 .pattern-cards {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -595,6 +599,43 @@ dialog:has(.gallery-layout, .drawing-library-content) > .heading {
 .sketch-caption small {
   color: var(--gray);
   white-space: nowrap;
+}
+.sketch-element-card {
+  display: grid;
+  min-width: 0;
+  grid-template-rows: 1fr auto;
+  gap: 4px;
+}
+.sketch-element-card .sketch-caption {
+  display: block;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gallery .sketch-element-delete {
+  justify-self: end;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  border-color: transparent;
+}
+.sketch-element-confirm {
+  margin-bottom: 10px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+}
+.sketch-element-error:empty {
+  display: none;
+}
+.sketch-element-error {
+  color: #b6344e;
+  margin-bottom: 8px;
+}
+[data-theme='dark'] .sketch-element-error {
+  color: #ff9bad;
 }
 .sketch-reference svg {
   width: 100%;

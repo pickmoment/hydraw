@@ -1,0 +1,101 @@
+import { test, expect } from '@playwright/test'
+import { setup, save, savedProject, toolOptions } from './canvas-helpers.js'
+import { editablePath } from '../src/geometry/curves.js'
+
+const button = (page, name) => page.getByRole('button', { name, exact: true })
+const guides = (page) => page.locator('[data-divider]')
+const points = (d) => editablePath(d)[0].nodes
+
+test('trim and trace just the section between two intersections and undo independently', async ({
+  page,
+}) => {
+  const { click, drag } = await setup(page, '', true)
+  await page.keyboard.press('b')
+  await button(page, '직선').click()
+  await drag(200, 450, 1000, 450)
+  await drag(400, 250, 400, 650)
+  await drag(800, 250, 800, 650)
+  const original = await guides(page).first().getAttribute('d')
+  await page.keyboard.press('p')
+  await page.getByRole('checkbox', { name: '따라 그리기' }).check()
+  await button(page, '교차점까지').click()
+  await drag(600, 450, 900, 450)
+  expect(await save(page)).toHaveLength(0)
+  await click(600, 450)
+  const [stroke] = await save(page)
+  const [start, end] = points(stroke.spine)
+  expect(start.x).toBeCloseTo(400, 0)
+  expect(end.x).toBeCloseTo(800, 0)
+  await page.keyboard.press('b')
+  await button(page, '밑그림 선 지우기').click()
+  await button(page, '교차점까지').click()
+  await drag(600, 450, 600, 200)
+  await expect(guides(page)).toHaveCount(3)
+  await click(600, 450)
+  await expect(guides(page)).toHaveCount(4)
+  const { layers } = await savedProject(page)
+  expect(layers[0].items).toEqual([stroke])
+  expect(points(layers[0].dividers[1])[0].x).toBeCloseTo(800, 0)
+  await page.keyboard.press('Control+z')
+  await expect(guides(page)).toHaveCount(3)
+  await expect(guides(page).first()).toHaveAttribute('d', original)
+})
+
+test('assisted tracing follows the drawn portion, keeps freehand samples and restores pen mode', async ({
+  page,
+}) => {
+  const { click, drag } = await setup(page)
+  await page.keyboard.press('b')
+  await button(page, '직선').click()
+  await drag(200, 450, 1000, 450)
+  await page.keyboard.press('p')
+  await button(page, '직선').click()
+  const trace = page.getByRole('checkbox', { name: '따라 그리기' })
+  await trace.check()
+  await button(page, '손 보정').click()
+  await page.getByRole('slider', { name: '따라 그리기 강도' }).press('End')
+  await click(600, 200)
+  await drag(350, 457, 650, 457)
+  const ink = await save(page)
+  expect(ink).toHaveLength(1)
+  expect(ink[0].penMode).toBe('free')
+  expect(ink[0].points.length).toBeGreaterThan(2)
+  for (const p of ink[0].points) {
+    expect(p.y).toBeCloseTo(450, 0)
+    expect(p.x).toBeGreaterThan(300)
+    expect(p.x).toBeLessThan(700)
+  }
+  await trace.uncheck()
+  await expect(button(page, '직선')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('set a vanishing point on mobile, snap sketch and pen without turning the ruler into artwork', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { click, drag } = await setup(page, '', true)
+  await page.keyboard.press('b')
+  await toolOptions(page)
+  await button(page, '직선').click()
+  await button(page, '1점').click()
+  await button(page, '소실점 지정').click()
+  await click(800, 200)
+  await expect(guides(page)).toHaveCount(0)
+  const target = page.locator('[data-vanishing]')
+  expect(Number(await target.getAttribute('cx'))).toBeCloseTo(800, -1)
+  await drag(300, 700, 490, 530)
+  const assertLine = ([a, b]) => expect(Math.abs(b.x + b.y - a.x - a.y)).toBeLessThan(2)
+  assertLine(points(await guides(page).getAttribute('d')))
+  await page.keyboard.press('p')
+  await toolOptions(page)
+  await button(page, '직선').click()
+  await expect(button(page, '1점')).toHaveAttribute('aria-pressed', 'true')
+  await page.locator('#panel').getByTitle('닫기').click()
+  await drag(400, 600, 590, 430)
+  const { layers } = await savedProject(page)
+  expect(layers[0].items).toHaveLength(1)
+  expect(layers[0].dividers).toHaveLength(1)
+  assertLine(layers[0].items[0].points)
+  await page.keyboard.press('v')
+  await expect(target).toHaveCount(0)
+})

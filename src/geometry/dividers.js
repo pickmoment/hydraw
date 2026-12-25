@@ -31,9 +31,9 @@ export function dividerEraser(paths, radius) {
 
 // A divider cuts connections between neighbouring pixel centres. It never
 // occupies a pixel, so both sides can be painted right up to the same edge.
-export function dividerEdges(paths, w, h, pad) {
+export function dividerEdges(paths, w, h, pad, existing) {
   if (!paths?.length) return
-  const edges = new Uint8Array(w * h)
+  const edges = existing ?? new Uint8Array(w * h)
   function cross(x0, y0, x1, y1, vertical) {
     if (y1 < y0) return cross(x1, y1, x0, y0, vertical)
     const limit = vertical ? w : h

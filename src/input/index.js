@@ -18,6 +18,8 @@ import { createViewport } from './viewport.js'
 import { createTextEditor } from '../text/editor.js'
 import { corners, selectedItems, selectDividers } from '../scene/selection.js'
 import { snapPoint } from '../geometry/divider-snap.js'
+import { guideAssist } from '../geometry/divider-section.js'
+import { placeVanishingPoint } from './perspective.js'
 import { isNodeMode } from '../scene/node-edit.js'
 
 export function setupInput({
@@ -138,7 +140,8 @@ export function setupInput({
     art,
     coords,
     isDrawing: brushDragging,
-    suspended: () => space || s.hand || s.picking || (pointers.size > 0 && !brushDragging()),
+    suspended: () =>
+      space || s.hand || s.picking || s.fillCheck || (pointers.size > 0 && !brushDragging()),
   })
   function fitSelection() {
     if (drag || pinch) return
@@ -210,6 +213,12 @@ export function setupInput({
     const p = coords(e),
       base = { p, start: point(e), time: e.timeStamp }
     const settingOrigin = s.picking === 'origin'
+    if (s.picking === 'vanishing' && e.button === 0 && !space && e.target === art) {
+      drag = { ...base, t: 'vanishing', previous: s.perspective }
+      placeVanishingPoint(s, p, s.vanishingIndex)
+      overlay()
+      return
+    }
     if (s.picking === 'dividers' && e.button === 0 && !space) {
       s.picking = false
       notify('')
@@ -285,13 +294,23 @@ export function setupInput({
       return
     }
     if (s.tracing) {
-      s.traceHit = sketch.traceAt(p, e.pointerType === 'touch' ? 15 : 9)
-      drag = { ...base, t: 'trace', source: s.traceHit }
+      const tolerance = e.pointerType === 'touch' ? 15 : 9
+      const assist = s.traceStyle === 'assist'
+      s.traceHit = sketch.traceAt(p, assist ? 24 : tolerance)
+      if (assist) {
+        const source = s.traceHit
+        s.traceHit = null
+        if (source) {
+          const adjust = guideAssist(source.layer.dividers, source.index, view.s, s.traceStrength)
+          drag = drawing.begin(e, { ...base, assist: adjust }, s.doc)
+          if (drag) paint()
+        } else notify('따라 그릴 밑그림 선 가까이에서 시작하세요.')
+      } else drag = { ...base, t: 'trace', source: s.traceHit, tolerance }
       overlay()
       return
     }
     if (s.sketching) {
-      drag = sketch.down(base)
+      drag = sketch.down({ ...base, tolerance: e.pointerType === 'touch' ? 15 : 9 })
       return
     }
     if (s.tool === 'pen' && s.pen.penMode === 'bezier') {
@@ -341,9 +360,16 @@ export function setupInput({
     if (!pointers.has(e.pointerId)) {
       if (e.target === art && s.tool === 'transform' && !space && !s.hand && !s.picking)
         guides.hover(p, e.shiftKey)
-      if (s.tracing && !drag && !pinch) {
-        const found = e.target === art && !space && !s.hand && !s.picking ? sketch.traceAt(p) : null
-        if (s.traceHit?.layer !== found?.layer || s.traceHit?.index !== found?.index) {
+      if ((s.tracing || (s.sketching && s.eraseDivider && s.eraseSection)) && !drag && !pinch) {
+        const found =
+          e.target === art && !space && !s.hand && !s.picking
+            ? sketch.traceAt(p, s.tracing && s.traceStyle === 'assist' ? 24 : 9)
+            : null
+        if (
+          s.traceHit?.layer !== found?.layer ||
+          s.traceHit?.index !== found?.index ||
+          s.traceHit?.section !== found?.section
+        ) {
           s.traceHit = found
           overlay()
         }
@@ -388,6 +414,11 @@ export function setupInput({
     const { t } = drag
     if (t === 'bezier') return curve.handle(p, drag.rawStart)
     if (t === 'origin') return moveOrigin(p)
+    if (t === 'vanishing') {
+      placeVanishingPoint(s, p, s.vanishingIndex)
+      overlay()
+      return
+    }
 
     if (t === 'pan') {
       if (drag.canClick && dist(point(e), drag.start) <= 4) return
@@ -404,6 +435,7 @@ export function setupInput({
     }
     if (t === 'sketch') return sketch.move(drag, p, e.shiftKey)
     if (t === 'fill') return fill.move(drag, p)
+    if (t === 'trace' && drag.source?.section) return sketch.previewSection(drag, p)
     if (t === 'insert' || t === 'trace') return
     if (t === 'marquee' || t === 'area') {
       if (drag.canOffer && dist(point(e), drag.start) >= (e.pointerType === 'touch' ? 6 : 3))
@@ -423,7 +455,7 @@ export function setupInput({
     finger.reset()
     stage.classList.remove('moving-selection')
     s.dividerSnapPoint = null
-    if (drag?.t === 'fill') fill.clear()
+    if (drag?.t === 'fill' && !drag.check) fill.clear()
     if (drag?.t === 'sketch' || drag?.t === 'trace') sketch.clear()
     s.transformGuide = null
     if (drag?.t === 'bezier' && s.curve) curve.undo()
@@ -432,6 +464,11 @@ export function setupInput({
       s.picking = false
     }
     if (drag?.t === 'origin') s.symOrigin = drag.previous
+    if (drag?.t === 'vanishing') {
+      s.perspective = drag.previous
+      s.picking = false
+      notify('')
+    }
     if (drag?.t === 'marquee') {
       Object.assign(s, drag.previous)
       s.marquee = null
@@ -481,7 +518,14 @@ export function setupInput({
     } else if (drag.t === 'trace') {
       s.traceHit = null
       const source = drag.source
-      sketch.trace(source ? [source.layer.dividers[source.index]] : [])
+      if (s.traceStyle === 'section' && !sketch.onSection(drag, coords(e)))
+        notify('같은 레이어에서 교차점으로 나뉜 구간의 안쪽을 눌러 주세요.')
+      else sketch.trace(source ? [source.section?.d ?? source.layer.dividers[source.index]] : [])
+      overlay()
+    } else if (drag.t === 'vanishing') {
+      placeVanishingPoint(s, coords(e), s.vanishingIndex)
+      s.picking = false
+      notify('')
       overlay()
     } else if (drag.t === 'insert') {
       selection.addNode(e, true)

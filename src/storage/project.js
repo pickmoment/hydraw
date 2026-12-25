@@ -112,9 +112,10 @@ function validItem(i) {
     optionalPaint(i.stroke) &&
     validAppearance(i) &&
     (i.raster === undefined
-      ? i.rasterWidth === undefined && i.rasterHeight === undefined
+      ? i.rasterWidth === undefined && i.rasterHeight === undefined && i.workOnly === undefined
       : !i.gradient &&
         !i.text &&
+        optional(i.workOnly, bool) &&
         string(i.raster) &&
         /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(i.raster) &&
         validSize({ width: i.rasterWidth, height: i.rasterHeight })) &&

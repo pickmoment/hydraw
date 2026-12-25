@@ -20,6 +20,7 @@ const itemFields = [
   'raster',
   'rasterWidth',
   'rasterHeight',
+  'workOnly',
 ]
 const gradientFields = ['type', 'angle', 'end', 'startAlpha', 'endAlpha', 'x1', 'y1', 'x2', 'y2']
 const itemLists = ['contourFills', 'cuts', 'm', 'groups']

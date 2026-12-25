@@ -5,6 +5,7 @@ import { icon } from '../icons.js'
 import { pickerHex } from '../../scene/gradient.js'
 import { mediumChoices } from './board.js'
 import { sketchReference } from '../sketches.js'
+import { gapRadius } from '../../geometry/gaps.js'
 
 function layerChoices(layers, ids, { checkbox, reopen, $ }, updateCursor) {
   return [...layers]
@@ -205,7 +206,10 @@ export function fillSettings(context, controls) {
   body += `<label class="ref-scope"><h3>참조 범위</h3>${selector}</label>`
   if (mode === 'custom') {
     body += `<div class="ref-list" role="group" aria-label="참조 레이어">
-      ${layerChoices(layers, ids, controls, input.updateDrawingCursor)}
+      ${layerChoices(layers, ids, controls, () => {
+        if (state.fillCheck) input.fill.clear()
+        input.overlay()
+      })}
     </div>`
   }
   body += `<div class="ref-destination">${icon('Layers', 16)}채색 대상<span>${esc(destination.name)}</span></div>`
@@ -227,6 +231,24 @@ export function fillSettings(context, controls) {
   if (!state.showDividers && dividers?.length && !blocked && !warning)
     body +=
       '<button class="soft" data-action="toggleSketch">숨긴 밑그림도 경계에 포함돼요 · 선 표시</button>'
+  if (sketchOnly) {
+    body += cmd(
+      icon('ScanSearch', 17) + (state.fillCheck ? '영역 확인 끝내기' : '영역 확인'),
+      () => {
+        context.close()
+        if (state.fillCheck) state.fillCheck.close()
+        else input.fill.checkArea()
+      },
+      state.fillCheck ? 'active' : 'soft',
+      '',
+      !!warning,
+    )
+    if (!warning)
+      body += note(
+        `캔버스를 눌러 칠해질 면과 ${gapRadius}px 이내의 틈을 찾아보세요. 연결하면 현재 레이어에 밑그림 선이 추가돼요.`,
+      )
+  } else if (dividers?.length)
+    body += note('채색 경계를 밑그림으로 바꾸면 영역과 틈을 확인할 수 있어요.')
   if (!sketchOnly)
     body += range(
       '틈새 허용치',

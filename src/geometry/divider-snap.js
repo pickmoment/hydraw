@@ -4,7 +4,7 @@ import { length } from './common.js'
 // Keep the original paths for a whole drag. Projecting against a moving
 // copy of the source would make the dragged point stick to itself.
 const cache = new WeakMap()
-function targets(paths) {
+export function targets(paths) {
   if (!cache.has(paths)) {
     cache.set(
       paths,
@@ -42,7 +42,7 @@ export function nearestDivider(paths, point, radius) {
   return index < 0 ? null : { index, distance: radius }
 }
 
-function nearest(paths, point, radius, index, side) {
+export function nearest(paths, point, radius, index, side) {
   let anchor, line
   let anchorDistance = radius,
     lineDistance = radius

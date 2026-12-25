@@ -1,7 +1,8 @@
 import { icon } from '../ui/icons.js'
-import { timeline } from './timeline.js'
+import { replayPhotoItems, timeline } from './timeline.js'
 import { painter } from './painter.js'
 import { encodeMovie, frameTime, saveVideo, webmType } from './encoding.js'
+import { pendingImages } from '../scene/raster.js'
 
 const previewSize = 600
 const exportSize = 960
@@ -10,6 +11,8 @@ function timeLabel(milliseconds) {
   const seconds = (milliseconds / 1000).toFixed(1)
   return `0:${seconds.padStart(4, '0')}`
 }
+
+export const waitForMoviePhotos = (history) => Promise.all(pendingImages(replayPhotoItems(history)))
 
 export function showMovie(history, dialog) {
   if (dialog.open) return

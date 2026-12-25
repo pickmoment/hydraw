@@ -52,7 +52,7 @@ export function bindKeyboard({
       }
       return
     }
-    if (e.key === 'Escape' && s.picking === 'color') {
+    if (e.key === 'Escape' && (s.picking === 'color' || s.picking === 'vanishing')) {
       e.preventDefault()
       action('cancelPick')
       document.querySelector('#art').focus({ preventScroll: true })
@@ -170,6 +170,7 @@ export function bindKeyboard({
     }
     if (k === 'escape') {
       if (s.picking === 'node' || s.picking === 'area' || s.picking === 'dividers') action('cancelPick')
+      else if (s.fillCheck) s.fillCheck.close()
       else if (document.body.classList.contains('focus-mode') && !s.hand && !s.picking)
         action('focusMode')
       else resetTool()

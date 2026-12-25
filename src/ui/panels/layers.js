@@ -135,6 +135,7 @@ export function layersPanel(context, { reopen, ico, cmd, row, rule, sel, range, 
               : '') +
               '<canvas aria-hidden="true"></canvas><span>' +
               name +
+              (o.items.some((item) => item.workOnly) ? ' <small>· 작업용</small>' : '') +
               '</span>',
             select,
             'grow',
@@ -183,6 +184,26 @@ export function layersPanel(context, { reopen, ico, cmd, row, rule, sel, range, 
         moveButton(1) + moveButton(-1) + ico('Copy', '선택 레이어 복제', () => duplicate(ids)) + remove,
       )
     return body
+  }
+  const photos = l.items.filter((item) => item.raster)
+  if (photos.length) {
+    const workOnly = photos.every((photo) => photo.workOnly)
+    body +=
+      cmd(
+        '사진을 작업용으로만 보기',
+        () =>
+          change(() => {
+            for (const photo of photos) {
+              if (workOnly) delete photo.workOnly
+              else photo.workOnly = true
+            }
+          }),
+        workOnly ? 'active' : 'soft',
+        '',
+        false,
+        workOnly,
+        'photo-work-only',
+      ) + '<small>작업용 사진은 Hydraw 파일에 포함되고 PNG·SVG와 과정 영상에서 빠져요.</small>'
   }
   body += row(
     ico('Plus', '새 레이어', () =>

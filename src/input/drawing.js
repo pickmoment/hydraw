@@ -3,7 +3,8 @@ import { eraserPath } from '../geometry/stroke.js'
 import { createPenPreview } from '../geometry/pen.js'
 import { sound } from '../audio/sound.js'
 import { layerEditable } from '../scene/hierarchy.js'
-import { dist, snapLine } from './coordinates.js'
+import { dist } from './coordinates.js'
+import { ruledLine } from './perspective.js'
 
 export function createDrawing({ state: s, stage, activeLayer, commit, notify, coords }) {
   const view = s.view
@@ -109,8 +110,9 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
     const drag = { ...base, before, t: 'pen', lastTime: e.timeStamp, last: p }
     const erase = s.tool === 'eraser'
     const head = {
-      points: [sample(e, p, base.time)],
+      points: [sample(e, base.assist ? base.assist(p) : p, base.time)],
       ...(erase ? { size: s.eraser, edge: s.eraserEdge } : s.pen),
+      ...(base.assist && { penMode: 'free' }),
       fill: erase ? '#000000' : s.color,
     }
     const items = matrices().map((m, k) => {
@@ -143,9 +145,9 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
       for (const pe of events?.length ? events : [e]) {
         // A touch batch can include aiming motion from before the button press.
         if (pe.timeStamp < drag.time) continue
-        const q = coords(pe)
+        const q = drag.assist ? drag.assist(coords(pe)) : coords(pe)
         if (drag.items[0].penMode === 'line') {
-          pts[1] = sample(pe, e.shiftKey ? snapLine(pts[0], q) : q, drag.time)
+          pts[1] = sample(pe, ruledLine(s, pts[0], q, e.shiftKey), drag.time)
         } else if (dist(q, pts.at(-1)) > 0.65) pts.push(sample(pe, q, drag.time))
       }
       if (last !== pts.at(-1)) {

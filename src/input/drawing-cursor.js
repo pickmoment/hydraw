@@ -141,7 +141,7 @@ export function createDrawingCursor({ state, stage, art, coords, isDrawing, susp
     if (
       !pointer ||
       (!pen && !state.sketching && state.tool !== 'fill' && state.tool !== 'touch') ||
-      state.tracing ||
+      (state.tracing && state.traceStyle !== 'assist') ||
       suspended()
     ) {
       show(false)

@@ -98,6 +98,10 @@ export function createState(doc) {
     gap: 5,
     fillBoundary: 'both',
     traceMode: false,
+    traceStyle: 'whole',
+    traceStrength: 0.75,
+    perspective: [],
+    eraseSection: false,
     traceScope: 'all',
     get traceLayers() {
       const layers = this.traceScope === 'current' ? [this.currentLayer] : this.doc.layers

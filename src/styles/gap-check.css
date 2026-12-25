@@ -1,0 +1,42 @@
+.gap-check {
+  left: var(--center);
+  top: calc(var(--dock) + 10px);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - var(--rail) - var(--sidebar) - 16px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: 5px;
+  border-radius: 12px;
+  gap: 2px;
+  font-size: 13px;
+}
+.gap-check.lower {
+  top: auto;
+  bottom: calc(var(--control-bottom, 0px) + var(--phone-controls, 58px) + 6px);
+}
+.gap-check span {
+  padding: 5px 9px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  word-break: keep-all;
+}
+.gap-check div {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.gap-check button {
+  min-height: 38px;
+  padding: 0 10px;
+}
+@media (max-width: 380px) {
+  .gap-check button {
+    font-size: 12px;
+    padding: 0 7px;
+  }
+}

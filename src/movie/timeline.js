@@ -1,4 +1,5 @@
 import { isPen, refresh } from '../scene/source.js'
+import { withoutWorkOnlyPhotos } from '../scene/photo-mode.js'
 import paper from 'paper'
 
 function reveal(doc, count) {
@@ -54,10 +55,35 @@ function drawStrokeTo(doc, stroke, fraction) {
   return { ...doc, layers }
 }
 
+function* photoRevisions(history) {
+  if (!history.records) return
+  for (let index = 0; index <= history.index; index++) {
+    for (const [, item] of history.records[index].items) if (item.raster) yield item
+  }
+}
+
+function latestWorkOnlyPhotos(photos) {
+  // Carry the last setting through earlier scenes, even if the photo was deleted later.
+  const excluded = new Set()
+  for (const photo of photos) {
+    if (photo.workOnly) excluded.add(photo.id)
+    else excluded.delete(photo.id)
+  }
+  return excluded
+}
+
+export function replayPhotoItems(history) {
+  const photos = [...photoRevisions(history)]
+  const excluded = latestWorkOnlyPhotos(photos)
+  return photos.filter((photo) => !photo.workOnly && !excluded.has(photo.id))
+}
+
 export function timeline(history) {
+  const excluded = latestWorkOnlyPhotos(photoRevisions(history))
+  const get = (index) => withoutWorkOnlyPhotos(history.get(index), excluded)
   const end = history.index
-  const initial = history.get(0)
-  const final = end ? history.get(end) : initial
+  const initial = get(0)
+  const final = end ? get(end) : initial
   const initialItems = initial.layers.reduce(
     (count, layer) => count + (layer.visible && layer.opacity ? layer.items.length : 0),
     0,
@@ -73,7 +99,7 @@ export function timeline(history) {
     if (index === end) return final
     if (index === pair?.index) return pair.before
     if (pair && index === pair.index + 1) return pair.after
-    return history.get(index)
+    return get(index)
   }
 
   return {

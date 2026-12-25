@@ -5,6 +5,7 @@ import { layerEditable } from '../scene/hierarchy.js'
 import { setFaceStyle } from '../scene/regions.js'
 import { escape as esc } from '../shared/escape.js'
 import { dist } from './coordinates.js'
+import { createGapCheck } from './gap-check.js'
 
 function endpoints(face) {
   if (!face) return
@@ -16,6 +17,7 @@ function endpoints(face) {
 }
 
 export function fillGuide(s, px) {
+  if (s.fillCheck) return s.fillCheck.guide(px)
   let html = ''
   const dot = (p, kind, color = 'white') =>
     `<circle data-fill-handle="${kind}" cx="${p.x}" cy="${p.y}" r="${px * 5}" fill="${esc(color)}" stroke="#3356cc" stroke-width="${px * 1.6}"/>`
@@ -33,7 +35,16 @@ export function fillGuide(s, px) {
 
 export function createFill(s, { drawing, overlay, panels, paint, commit, notify, refreshPalette }) {
   function clear() {
+    s.fillCheck?.remove()
     s.fillFace = s.gradientDraft = null
+  }
+  function checkArea() {
+    clear()
+    s.picking = s.hand = false
+    s.fillCheck = createGapCheck(s, { commit, notify, overlay, panels })
+    notify('')
+    overlay()
+    panels()
   }
   function editableFace() {
     const face = s.fillFace
@@ -82,6 +93,7 @@ export function createFill(s, { drawing, overlay, panels, paint, commit, notify,
     refreshPalette()
   }
   function down(base) {
+    if (s.fillCheck) return { ...base, t: 'fill', check: s.fillCheck }
     const near = (p) => dist(base.p, p) * s.view.s < 10
     const drag = { ...base, t: 'fill' }
     if (s.fillStyle.type !== 'solid') {
@@ -110,6 +122,10 @@ export function createFill(s, { drawing, overlay, panels, paint, commit, notify,
     overlay()
   }
   function up(drag, p) {
+    if (drag.check) {
+      if (drag.check === s.fillCheck && dist(drag.p, p) * s.view.s < 10) drag.check.tap(drag.p)
+      return
+    }
     move(drag, p)
     const tap = dist(drag.p, p) * s.view.s < 3
     if (s.gradientDraft) {
@@ -128,5 +144,5 @@ export function createFill(s, { drawing, overlay, panels, paint, commit, notify,
     }
     overlay()
   }
-  return { down, move, up, clear, updateStyle }
+  return { down, move, up, clear, updateStyle, checkArea }
 }

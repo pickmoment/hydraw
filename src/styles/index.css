@@ -1,6 +1,7 @@
 @import './base.css';
 @import './header.css';
 @import './workspace.css';
+@import './gap-check.css';
 @import './tools.css';
 @import './panels.css';
 @import './text.css';
