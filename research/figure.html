@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hydraw · 인체 모형 개선 연구</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#192f39;--teal:#00685e;--red:#b84725;--line:#d5dfde;--muted:#516671}
+body{margin:0;background:#f7f8f5;color:var(--ink);font:16px/1.72 "Pretendard","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{width:min(1080px,92%);margin:auto;padding:24px 0 50px}
+header,nav,.row,.options,.caption{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+header,.row,.caption{justify-content:space-between}
+header{border-bottom:1px solid var(--line);padding-bottom:16px}
+header strong{font-size:21px;letter-spacing:-.05em}
+nav{font-size:14px;gap:20px}
+a{color:var(--teal);text-underline-offset:4px}
+h1,h2,h3{line-height:1.32;letter-spacing:-.045em;text-wrap:balance}
+h1{font-size:clamp(31px,4.1vw,46px);margin:36px 0 10px}
+h2{font-size:clamp(23px,2.6vw,28px);margin:8px 0 14px}
+h3{font-size:18px;margin:0 0 8px}
+p{margin:8px 0}
+.lead{font-size:18px;max-width:850px;margin-bottom:26px}
+section,details{scroll-margin-top:20px}
+.box{border:1px solid var(--line);background:white;border-radius:18px;overflow:hidden;margin:22px 0}
+.split{display:grid;grid-template-columns:1.06fr 1fr}
+article,.pad{padding:30px 34px}
+.board{background-color:#eaf2ef;background-image:radial-gradient(#bdceca .8px,transparent .9px);background-size:17px 17px}
+figure{margin:0;padding:16px 18px;display:grid;align-content:center}
+.caption,small,.note,footer,figcaption,details{color:var(--muted);font-size:14px}
+.caption{font-weight:bold;padding:0 5px}
+figcaption{text-align:center}
+svg{display:block;width:100%;height:auto}
+#model{max-height:426px}
+.tag{color:var(--teal);font-size:14px;font-weight:bold}
+.options{gap:7px;margin:16px 0}
+button{font:inherit;font-size:14px;font-weight:bold;color:var(--ink);background:white;border:1px solid #a9bfba;min-height:42px;border-radius:9px;cursor:pointer;padding:6px 14px}
+button:hover{border-color:var(--teal)}
+button[aria-pressed=true]{background:var(--teal);color:white;border-color:var(--teal)}
+:focus-visible{outline:3px solid #de8039;outline-offset:3px}
+label{display:grid;grid-template-columns:90px 1fr 54px;align-items:center;gap:10px;font-size:15px;font-weight:bold;min-height:42px}
+input{accent-color:var(--teal);width:100%;margin:0;min-width:0;height:32px}
+output,.result{font-variant-numeric:tabular-nums;text-align:right;color:var(--teal)}
+.note{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}
+.chart{border-radius:12px;padding:14px}
+.chart .row{font-size:15px;font-weight:bold;gap:4px}
+.result{font-size:23px}
+.old .result{color:var(--red)}
+.chart svg{max-height:236px}
+.mini{margin:16px auto 4px;max-width:620px}
+.mini label{grid-template-columns:110px 1fr 68px}
+.columns{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-top:24px}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#496068;color:#fff;border-radius:12px;overflow:hidden;margin:18px 0}
+.metrics div{padding:16px 22px;background:#203e48;font-size:14px}
+.metrics b{display:block;font-size:31px;letter-spacing:-.04em;color:#abe7d6}
+dl{display:grid;grid-template-columns:175px 1fr;margin:20px 0}
+dt,dd{margin:0;border-top:1px solid var(--line);padding:15px 0}
+dt{font-weight:bold;color:var(--teal)}
+summary{font-weight:bold;cursor:pointer;color:var(--ink);font-size:16px}
+details{padding:17px 22px;background:#eaf0ed;border-radius:12px}
+li+li{margin-top:8px}ul{padding-left:20px}
+footer{margin-top:22px}code{font-size:.95em}
+@media(max-width:800px){
+  .split,.columns{grid-template-columns:1fr;gap:0}
+  .columns>div+div{margin-top:16px}
+  article,.pad{padding:21px}
+  #model{max-height:350px}
+  .chart{padding:10px}
+  .compare{gap:8px}
+  .lead{font-size:16px}
+  .metrics div{padding:10px 12px}
+  .metrics b{font-size:23px}
+  dl{grid-template-columns:1fr}dd{border:0;padding-top:0}dt{padding-bottom:4px}
+}
+@media(max-width:500px){
+  main{padding-top:14px}
+  h1{margin-top:24px}
+  figure{padding:12px 8px}
+  .chart .row{font-size:14px}
+  .result{font-size:20px}
+  .compare{grid-template-columns:1fr;margin-inline:-10px}
+  .chart svg{max-height:158px}
+  #shapes{display:grid;grid-template-columns:1fr 1fr}
+  #shape article{display:flex;flex-direction:column}
+  #shape article>p:first-of-type{order:1;margin-top:18px}
+  #shape article>.note{order:2}
+  .metrics div{font-size:13px;padding:9px}
+  label,.mini label{grid-template-columns:auto 1fr 52px;gap:6px;font-size:14px}
+  button{padding-inline:10px}
+  nav{gap:13px}
+}
+@media print{.box{break-inside:avoid}nav{display:none}*{print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<main>
+<header><strong>Hydraw <small>　도구 연구 / 인체 모형</small></strong>
+<nav><a href="#shape">체형과 자세</a><a href="#bend">관절 실험</a><a href="#line">윤곽 검사</a><a href="#plan">개발 순서</a></nav></header>
+<h1>인체 모형으로 자연스러운 자세 잡기</h1>
+<p class="tag">개선 전 연구 기록 · 아래 ‘현재 계산’은 a1345c1 기준입니다.</p>
+<p>개선판은 이동할 때마다 직전 굽힘 방향을 새 관절 축에 맞춰 회전합니다. 같은 실험에서 팔꿈치는 1.38단위, 무릎은 1.39단위 움직였고 기본 포즈와 시점 432개가 윤곽 검사를 통과했습니다. 아래 수치와 조작 예시는 초기 연구 결과입니다.</p>
+<p class="lead">손목을 조금 옮겨도 팔꿈치가 반대편으로 튀는 문제부터 고칩니다. 다음으로 어깨와 골반을 따로 조절해 같은 기본 자세에서 더 다양한 실루엣을 만들 수 있게 합니다.</p>
+
+<section class="box split" id="shape">
+  <figure class="board">
+    <div class="caption"><span>정면 · 비율 시안</span><span>점선은 기본 자세</span></div>
+    <svg id="model" viewBox="-230 -305 460 590" role="img" aria-label="상체와 체형을 조절할 수 있는 정면 인체 모형">
+      <defs>
+        <linearGradient id="clay"><stop stop-color="#c1dcd5"/><stop offset=".38" stop-color="#fffef6"/><stop offset="1" stop-color="#91b9b4"/></linearGradient>
+        <linearGradient id="bone"><stop stop-color="#d9c7aa"/><stop offset=".36" stop-color="#fffaf0"/><stop offset="1" stop-color="#d3c2aa"/></linearGradient>
+      </defs>
+      <g stroke="#77988f" stroke-dasharray="4 6"><path d="M0 -290V255M-160 244H160"/></g>
+      <g id="ghost" fill="none" stroke="#74938b" stroke-width="1.6" stroke-dasharray="5 5"></g>
+      <g id="body" fill="url(#bone)" stroke="#42575a" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"></g>
+      <g id="axes" fill="none" stroke-width="3.5" stroke-linecap="round"></g>
+    </svg>
+    <figcaption><b style="color:#00685e">━ 어깨선</b>　 <b style="color:#b84725">━ 골반선</b>　 발목 위치 고정</figcaption>
+  </figure>
+  <article>
+    <div class="tag">조작 시안　/　2D 개념도</div>
+    <h2>어깨를 기울이고 골반은 그대로</h2>
+    <p>지금은 체격 하나로 어깨와 골반 너비, 팔다리 굵기를 함께 바꿉니다. 상체의 앞뒤 기울기는 달리기 21°, 걷기 5°로 정해져 있습니다.</p>
+    <div class="options" id="shapes" role="group" aria-label="체형 시안">
+      <button>기본</button><button>옆으로 기울기</button><button>넓은 어깨</button><button>넓은 골반</button>
+    </div>
+    <label>상체 기울기<input id="lean" type="range" min="-22" max="22" value="14"><output for="lean"></output></label>
+    <label>어깨 너비<input id="shoulder" type="range" min="80" max="125" value="100"><output for="shoulder"></output></label>
+    <label>골반 너비<input id="hip" type="range" min="80" max="130" value="100"><output for="hip"></output></label>
+    <p class="note">그림에서 허리 위만 좌우로 기울여 보세요. 제안한 범위는 조작 비교용입니다. 실제 구현에서는 골반을 기준으로 흉곽을 3차원 회전하고 어깨와 머리를 함께 옮깁니다. 이 시안은 원근과 뼈 길이 제약을 생략했습니다.</p>
+  </article>
+</section>
+
+<section class="box pad" id="bend">
+  <div class="tag">실험 01　/　관절 이동</div>
+  <div class="row"><h2>손목과 발목을 3단위 옮기면</h2>
+    <div class="options" id="limbs" role="group" aria-label="비교 부위"><button>팔꿈치</button><button>무릎</button></div>
+  </div>
+  <p id="explain"></p>
+  <div class="compare">
+    <div class="board chart old"><div class="row">현재 계산 <span id="before" class="result"></span></div>
+      <svg id="current" role="img" aria-label="현재 관절 계산 결과"></svg></div>
+    <div class="board chart"><div class="row">직전 방향 유지 <span id="after" class="result"></span></div>
+      <svg id="stable" role="img" aria-label="이전 굽힘 방향을 유지한 결과"></svg></div>
+  </div>
+  <div class="mini">
+    <label><span id="deltaTitle">손목 이동</span><input id="delta" type="range" min="0" max="3" step="0.1" value="3"><output for="delta"></output></label>
+    <figcaption>점선은 출발 자세, 파란 점은 움직인 끝점입니다. 숫자는 시작점부터의 화면상 거리이며 520 × 600 편집기 좌표 기준입니다.</figcaption>
+  </div>
+  <div class="columns">
+    <div><h3>어떤 동작에서 튈까?</h3><p>손목과 어깨의 위치만으로는 팔꿈치를 어느 쪽으로 접을지 정할 수 없습니다. 지금은 고정된 방향을 참고합니다. 팔이 그 방향과 나란해질 때 작은 손목 이동으로도 계산 결과가 뒤집힙니다. 무릎도 원리가 같습니다.</p></div>
+    <div><h3>먼저 안정화한 뒤 직접 조절</h3><p>직전 굽힘 방향을 새 팔의 축에 수직인 평면에 투영합니다. 팔을 다 펴면 마지막 유효 방향을 기억합니다. 원하는 팔을 선택했을 때만 ‘팔꿈치 방향’을 보여 주고, 깊이와 별개로 조절하게 합니다.</p></div>
+  </div>
+  <p class="note">두 예시는 방향이 뒤집히는 경계를 의도적으로 통과합니다. ‘직전 방향 유지’는 각 위치를 출발 자세에서 한 번에 계산합니다. 실제 드래그에서는 매번 직전 방향을 갱신하며, 팔을 펴고 접을 때와 시점을 돌린 뒤에도 방향이 유지되는지 추가 검증해야 합니다.</p>
+</section>
+
+<section class="box pad" id="line">
+  <div class="tag">실험 02　/　윤곽 모드</div>
+  <h2>선을 줄인 뒤에도 작은 빈틈이 남을까?</h2>
+  <p>여섯 기본 포즈를 72개 시점에서 검사했습니다. 윤곽을 합친 뒤 곡선을 단순화하는 과정에서 한 번은 선이 자신과 교차했고, 여섯 번은 아주 작은 내부 윤곽의 면적이 거의 사라졌습니다.</p>
+  <div class="metrics">
+    <div><b>432</b>검사한 조합</div><div><b>7</b>기준 미달</div><div><b>7 / 7</b>보정 후 통과</div>
+  </div>
+  <div class="columns">
+    <div><h3>문제가 있는 선만 다시 계산</h3><p>기본 자세에서 좌우 75°, 상하 45°로 보면 윤곽이 교차합니다. 단순화 허용값을 1에서 0.5로 낮추자 이 경우를 포함해 6건이 통과했습니다. 남은 손 흔들기 1건은 합친 직후의 곡선을 써서 통과했습니다.</p></div>
+    <div><h3>드래그 중에는 모형을 먼저 표시</h3><p>모형 SVG 생성은 중앙값 0.17ms, 덩어리는 3.93ms, 윤곽은 15.21ms였습니다. 윤곽의 느린 쪽 5%는 약 20ms 이상입니다. 드래그 중에는 모형을 바로 갱신하고 작은 윤곽 미리보기의 갱신 빈도를 줄입니다. 추가할 때는 최종 자세로 다시 계산합니다.</p></div>
+  </div>
+  <p class="note">Node에서 경로 생성 시간만 측정했습니다. 브라우저 표시 시간과 모바일 체감 속도는 별도로 확인해야 합니다. 작은 면적은 기하 검사 기준이며 실제 채색 실패 여부나 사용자에게 보이는 결함 빈도를 뜻하지 않습니다.</p>
+</section>
+
+<section class="pad" id="plan">
+  <div class="tag">권장 개발 순서</div>
+  <h2>밑그림으로 쓰는 흐름은 유지하기</h2>
+  <dl>
+    <dt>1　조작과 윤곽 안정화</dt><dd>관절 방향을 몸 좌표에 보관합니다. 위 두 사례에서 중간 관절의 화면 이동을 3 이내로 유지하고 뼈 길이와 끝점 깊이가 변하지 않는지 검사합니다. 윤곽은 단순화 뒤에도 검사하고, 팔과 몸 사이 빈 공간이 채우기와 따라 그리기에서 유지되는지 확인합니다.</dd>
+    <dt>2　자세와 체형</dt><dd>기본 화면에는 기존 파란 점 다섯 개를 유지합니다. ‘몸통’에서 좌우 기울기와 앞뒤 숙이기를, ‘신체 비율’에서 어깨·골반 너비를 따로 바꿉니다. 다음 단계에서 가슴 비틀기와 발 고정을 조합해 한쪽 발에 무게를 싣는 자세를 시험합니다. 기존 6개 포즈의 기본 렌더링을 비교하고 4·9등신에서 관절이 벌어지는지 확인합니다.</dd>
+    <dt>3　다시 쓰는 포즈</dt><dd>‘내 부품’에는 지금처럼 선을 저장합니다. ‘내 포즈’에는 버전과 자세, 시점, 체형, 굽힘 방향, 표시 방식을 별도로 저장합니다. 꺼내서 손만 바꾸고 새 밑그림을 추가합니다. 앞서 지우거나 고친 선은 그대로 두고, 저장한 자세가 새로고침 후에도 같은 선으로 나오는지 비교합니다.</dd>
+    <dt>4　손발과 그리기 보조</dt><dd>손끝과 발끝이 현재는 팔뚝과 정강이 방향에 묶여 있습니다. 손바닥·주먹·쥐기와 발바닥 각도를 먼저 시험합니다. 어깨선·골반선·무게중심 참고선은 편집기 안에서만 표시해 채색 영역이 잘게 나뉘지 않도록 합니다.</dd>
+  </dl>
+  <p><b>사용성 확인 과제</b>　휴대폰과 데스크톱에서 ‘왼손을 허리에 대기’, ‘한쪽으로 기울여 인사하기’, ‘저장한 자세에서 팔만 바꾸기’를 비교합니다. 완료 시간, 잘못 움직인 관절 수, 시점을 다시 돌린 횟수를 기록합니다. 우선순위는 구현 분석과 계산 실험에 근거한 제안이며 사용자 조사는 진행하지 않았습니다.</p>
+</section>
+<details>
+  <summary>실험 재현 방법과 한계</summary>
+  <ul>
+    <li>Hydraw <code>a1345c1</code>의 <code>src/figure/rig.js</code>, <code>render.js</code>, <code>src/ui/figure.js</code> 기준입니다. 프로젝트 루트에서 <code>node research/figure-check.mjs</code>를 실행하면 작업 중인 버전으로 다시 측정합니다. 개선 전에는 모형 단위 테스트 9개가 통과했습니다.</li>
+    <li>기본 자세, 정면, 7등신, 체격 100%에서 왼손목 깊이 −40%, (350.3085, 236.3165) → (353.3085, 236.3165), 왼발목 깊이 +60%, (307.8533, 303.9397) → (310.8533, 303.9397)입니다. 각 예시는 독립적입니다. 위 비교 그림은 해당 구간의 계산을 옮긴 도식입니다.</li>
+    <li>좌우 −180°부터 165°까지 15° 간격, 상하 −45°·0°·45°로 시점을 덮어썼습니다. 경로를 다시 읽어 닫힘, 자기 교차 없음, 시계 방향 외곽 1개, 개별 절대 면적 1 초과를 확인했습니다. 면적 기준은 현재 단순화 전 필터에서 가져왔습니다. 서로 다른 선끼리의 모든 교차나 픽셀 채색은 검사하지 않았습니다.</li>
+    <li>검사 미달 조합은 좌우·상하 순서로 기본 자세 (75°, 45°), 손 흔들기 (45°·75°·135°, 45°), 달리기 (−135°, 0°), 앉기 (±75°, −45°)입니다. 재시도 실험은 모형 SVG에서 채워진 부품을 읽어 같은 순서로 합집합을 구합니다.</li>
+    <li>Node 24.24.0에서 모드별 20회 예열 후 432개를 한 번씩 측정했습니다. 시간은 환경에 따라 달라집니다. 실제 앱에서의 재검사 비용은 제외했습니다.</li>
+  </ul>
+</details>
+<footer>
+  <b>참고 자료</b>
+  <p><a href="https://docs.unity3d.com/Packages/com.unity.animation.rigging@1.2/manual/constraints/TwoBoneIKConstraint.html">Unity Two Bone IK</a>의 끝점과 굽힘 방향 분리 ·
+  <a href="https://justsketch.me/">JustSketchMe</a>의 어깨 너비와 손 포즈 선택 ·
+  <a href="https://paperjs.org/reference/path/">Paper.js Path</a>의 곡선 단순화와 교차 검사</p>
+  <p>Hydraw · 2026.12.25　이 페이지의 시안은 앱과 독립적으로 작동합니다.</p>
+</footer>
+</main>
+<script>
+const el = id => document.getElementById(id)
+function buttons(id, select, initial) {
+  const all = [...el(id).querySelectorAll('button')]
+  const mark = index => all.forEach((b,i) => b.setAttribute('aria-pressed', i === index))
+  all.forEach((b,i) => b.onclick = () => { mark(i); select(i) })
+  all[initial].click()
+  return mark
+}
+function value(id, suffix) {
+  const x = el(id).valueAsNumber
+  document.querySelector('output[for="'+id+'"]').value = x + suffix
+  return x
+}
+const path = d => '<path d="'+d+'"/>'
+const circle = (x,y,r,attrs='') => '<circle cx="'+x+'" cy="'+y+'" r="'+r+'" '+attrs+'/>'
+const group = (transform,d) => '<g transform="'+transform+'">'+d+'</g>'
+const sides = draw => [-1,1].map(s => group('scale('+s+' 1)',draw(s))).join('')
+function mannequin(angle,w,h,base) {
+  const chest = 30+w*.36
+  const torso = path('M-29 -82 Q-20 -40 -28 -8 H28 Q20 -40 29 -82Z')
+    +path('M-11 -190 L-14 -134 H14 L11 -190Z')
+    +path('M0 -157 Q'+w+' -154 '+chest+' -124 Q'+(chest-5)+' -65 23 -60 Q0 -53 -23 -60 Q-'+(chest-5)+' -65 -'+chest+' -124 Q-'+w+' -154 0 -157Z')
+    +group('rotate('+(-angle*.5)+' 0 -204)',path('M0 -237 C37 -237 29 -197 12 -176 Q0 -165 -12 -176 C-29 -197 -37 -237 0 -237Z')
+      +'<path d="M0 -237V-171M-24 -204Q0 -199 24 -204" fill="none"/>')
+    +sides(s => group('translate('+w+' -141) rotate('+(-14-angle*.38*s)+')',
+      path('M-12 0 Q-18 28 -10 81 Q0 90 10 81 Q18 35 12 0Z')
+      +group('translate(0 81) rotate(5)',path('M-10 0 Q-16 21 -6 80 L6 80 Q17 18 10 0Z')
+        +path('M-6 79 L-11 91 L-10 101 L-6 97 L-3 114 Q6 118 8 110 L10 93 L6 79Z')
+        +circle(0,0,9)+circle(0,79,6))
+      +circle(0,0,16)))
+  const pelvis = path('M-27 -33 Q0 -40 27 -33 Q'+(h+23)+' -27 '+(h+10)+' 12 Q0 43 -'+(h+10)+' 12 Q-'+(h+23)+' -27 -27 -33Z')
+  const legs = sides(() => group('translate('+h+' 0) skewX('+Math.atan((47-h)/213)*180/Math.PI+')',
+    path('M-20 0 Q-18 -24 5 -18 Q33 -9 13 105 L-13 105 Q-28 21 -20 0Z')
+    +path('M-13 106 Q-20 128 -8 213 H8 Q21 133 13 106Z')
+    +path('M-8 213 L-10 235 Q-11 244 -4 244 H24 Q31 238 16 229 L8 213Z')
+    +circle(0,106,13)+circle(0,213,8)))
+  return group('rotate('+angle+' 0 -30)',torso)+(base?pelvis:'<g fill="url(#clay)">'+pelvis+'</g>')+legs
+}
+function shape() {
+  const angle = value('lean','°'), w = 56*value('shoulder','%')/100, h = 32*value('hip','%')/100
+  el('body').innerHTML = mannequin(angle,w,h,false)
+  el('ghost').innerHTML = angle || w!==56 || h!==32 ? mannequin(0,56,32,true) : ''
+  const axis = (r,y,color) => '<g stroke="'+color+'" fill="white">'+path('M-'+r+' '+y+'H'+r)+circle(-r,y,5)+circle(r,y,5)+'</g>'
+  el('axes').innerHTML = group('rotate('+angle+' 0 -30)',axis(w,-141,'#00685e'))+axis(h,0,'#b84725')
+}
+const sliders = ['lean','shoulder','hip']
+const markShape = buttons('shapes', i => {
+  const settings = [[0,100,100],[14,100,100],[-8,125,90],[6,90,130]][i]
+  sliders.forEach((id,j) => el(id).value = settings[j])
+  shape()
+},1)
+sliders.forEach(id => el(id).oninput = () => {markShape(-1);shape()})
+
+// Exact front-view slice of the two test cases in figure-check.mjs.
+const unit = v => v.map(x => x / Math.hypot(...v))
+let knee = false
+function compare() {
+  const delta = value('delta','')
+  const [rx,ry,z,r,x0,y,pole] = knee
+    ? [292,303.3571428571429,.6,.52,307.8533,303.9397,[.08,0,1]]
+    : [316,160.34285714285716,-.4,.41,350.3085,236.3165,[.52,.86,-.8]]
+  const reach = (470-470/7)*r, depthScale = 850/(850-z*reach)
+  function solve(dx,hint) {
+    const v = [((x0+dx-260)/depthScale-rx+260)/reach,((y-300)/depthScale-ry+300)/reach,z]
+    const axis = unit(v)
+    const dot = axis.reduce((t,n,i) => t+n*hint[i],0)
+    const normal = hint.map((n,i) => n-dot*axis[i])
+    const direction = unit(Math.hypot(...normal)<1e-6 ? [-axis[1],axis[0],0] : normal)
+    const offset = Math.sqrt(1-Math.hypot(...v)**2)
+    const [a,b,c] = v.map((n,i) => reach*(n+direction[i]*offset)/2)
+    const s = 850/(850-c)
+    return {x:260+(rx-260+a)*s,y:300+(ry-300+b)*s,direction}
+  }
+  const start = solve(0,pole)
+  function draw(svg,out,q,color) {
+    const distance = Math.hypot(q.x-start.x,q.y-start.y)
+    el(out).textContent = distance.toFixed(2)
+    const pos = p => p.x+' '+p.y
+    const line = (p,dx) => path('M'+rx+' '+ry+'L'+pos(p)+'L'+(x0+dx)+' '+y)
+    const endpoint = x0+delta
+    const [cx,cy] = knee ? [300,304] : [336,200]
+    el(svg).setAttribute('viewBox',knee ? '180 260 240 88' : (cx-108)+' '+(cy-72)+' 216 144')
+    el(svg).innerHTML =
+      '<g fill="none" stroke="#8ba19e" stroke-width="2.2" stroke-dasharray="4 4">'+line(start,0)+circle(start.x,start.y,8)+'</g>'+
+      '<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="'+color+'" stroke-width="6">'+line(q,delta)+'</g>'+
+      circle(rx,ry,6,'fill="#264654" stroke="white" stroke-width="2"')+
+      circle(q.x,q.y,7,'fill="'+color+'" stroke="white" stroke-width="2"')+
+      circle(endpoint,y,5.5,'fill="#215ec4" stroke="white" stroke-width="2"')
+    const label = (x,y,t) => '<text x="'+x+'" y="'+y+'" font-size="11" text-anchor="middle" font-weight="bold" fill="#244450" stroke="#eaf2ef" stroke-width="2" paint-order="stroke">'+t+'</text>'
+    el(svg).innerHTML += label(rx,ry-13,knee?'고관절':'어깨')+label(endpoint,y+21,knee?'발목':'손목')
+      +label(knee?q.x:q.x+(q.x<rx?-19:12),q.y-14,knee?'무릎':'팔꿈치')
+  }
+  draw('current','before',solve(delta,pole),'#b84725')
+  draw('stable','after',solve(delta,start.direction),'#00685e')
+}
+buttons('limbs', index => {
+  knee = !!index
+  el('deltaTitle').textContent = knee ? '발목 이동' : '손목 이동'
+  el('explain').textContent = knee
+    ? '정면에서 왼발목 깊이를 +60%로 설정한 사례입니다. 슬라이더를 가운데로 옮기면 무릎이 좌우로 바뀌는 위치를 볼 수 있습니다.'
+    : '정면에서 왼손목 깊이를 −40%로 설정한 사례입니다. 슬라이더를 가운데로 옮기면 ‘현재 계산’에서 팔꿈치가 반대편으로 넘어갑니다.'
+  el('delta').value = 3
+  compare()
+},0)
+el('delta').oninput = compare
+</script>
+</body>
+</html>

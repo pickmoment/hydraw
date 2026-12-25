@@ -67,7 +67,7 @@ dialog:has(.figure-editor) > .heading button:hover {
 
 .figure-workspace {
   display: grid;
-  grid-template-rows: minmax(390px, 1fr) auto;
+  grid-template-rows: minmax(260px, 1fr) auto;
   gap: 15px;
   min-width: 0;
 }
@@ -109,8 +109,21 @@ dialog:has(.figure-editor) > .heading button:hover {
   cursor: grabbing;
 }
 
-.figure-mannequin {
+.figure-mannequin,
+.figure-guides {
   pointer-events: none;
+}
+
+.figure-guides {
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+.figure-handle.pinned {
+  cursor: pointer;
+}
+.figure-handle.pinned .figure-handle-dot {
+  fill: #a6451e;
+  stroke-width: 3;
 }
 
 .figure-handle {
@@ -188,8 +201,66 @@ dialog:has(.figure-editor) > .heading button:hover {
   background: #fff;
 }
 
+.figure-guide-toggle {
+  inset-inline: 11px auto;
+}
+.figure-guide-toggle[aria-pressed='true'] {
+  color: #373998;
+  background: #ededff;
+  border-color: #787aca;
+}
+.figure-preset-heading,
+.figure-library-actions,
+.figure-pin {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.figure-preset-heading {
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
 .figure-presets h3 {
-  margin: 0 0 7px 1px;
+  margin: 0 0 0 1px;
+}
+.figure-preset-heading button,
+#figure-library button {
+  background: var(--figure-wash);
+  color: var(--figure-accent);
+  font-size: 12px;
+  min-height: 30px;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 7px;
+}
+.figure-preset-heading button:hover,
+#figure-library button:hover {
+  background: var(--figure-accent-light);
+}
+#figure-library:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 8px;
+}
+#figure-library input,
+#figure-library select {
+  min-width: 0;
+  width: 100%;
+  padding: 4px 8px;
+  font-size: 12px;
+  border: 1px solid var(--figure-border);
+  background: var(--figure-wash);
+  color: var(--ink);
+  border-radius: 7px;
+}
+#figure-library p {
+  grid-column: 1/-1;
+  color: var(--figure-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.figure-preset-list[hidden] {
+  display: none;
 }
 
 .figure-preset-list {
@@ -234,6 +305,42 @@ dialog:has(.figure-editor) > .heading button:hover {
   min-width: 0;
   border: 1px solid var(--figure-border);
   border-radius: 12px;
+}
+
+.figure-nav {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  gap: 2px;
+  padding: 5px;
+  background: var(--figure-wash);
+  border-bottom: 1px solid var(--figure-border);
+}
+.figure-nav button {
+  color: var(--figure-muted);
+  font-weight: 650;
+  font-size: 12px;
+  min-width: 0;
+  flex: 1 0 auto;
+  padding: 4px;
+  min-height: 31px;
+  border-radius: 6px;
+}
+.figure-nav button:hover,
+.figure-nav button:focus-visible {
+  background: var(--figure-paper);
+  color: var(--figure-accent);
+}
+@media (min-width: 706px) {
+  .figure-layout {
+    grid-template-rows: clamp(455px, calc(100dvh - 208px), 665px);
+  }
+  .figure-sidebar {
+    overflow-y: auto;
+    scroll-padding-top: 42px;
+    scrollbar-width: thin;
+  }
 }
 
 .figure-sidebar > section {
@@ -376,6 +483,21 @@ dialog:has(.figure-editor) > .heading button:hover {
   color: var(--figure-muted);
   font-size: 10px;
 }
+.figure-depth h4,
+.figure-pin {
+  font-size: 12px;
+  color: var(--figure-muted);
+  margin: 9px 0 5px;
+}
+.figure-pin input {
+  accent-color: var(--figure-accent);
+}
+.figure-depth .figure-mode-list {
+  grid-template-columns: repeat(4, 1fr);
+}
+.figure-slider input:disabled {
+  opacity: 0.4;
+}
 
 .figure-footer {
   position: sticky;
@@ -420,7 +542,7 @@ dialog:has(.figure-editor) > .heading button:hover {
     width: min(525px, calc(100vw - 22px));
     max-height: calc(100dvh - 22px);
     border-radius: 13px;
-    scroll-padding-block: calc(41dvh + 65px) 76px;
+    scroll-padding-block: calc(41dvh + 104px) 76px;
   }
 
   dialog:has(.figure-editor) > .heading {
@@ -440,6 +562,16 @@ dialog:has(.figure-editor) > .heading button:hover {
 
   .figure-workspace {
     display: contents;
+  }
+  .figure-nav {
+    top: calc(53px + min(41dvh, 390px));
+    border-radius: 10px 10px 0 0;
+  }
+  .figure-stage-wrap .figure-front {
+    top: 6px;
+    font-size: 11px;
+    padding-inline: 6px;
+    min-height: 29px;
   }
 
   .figure-stage-wrap {

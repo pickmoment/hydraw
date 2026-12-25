@@ -50,7 +50,7 @@ const poses = {
     ],
   },
 }
-const joints = ['leftWrist', 'rightWrist', 'leftAnkle', 'rightAnkle']
+export const joints = ['leftWrist', 'rightWrist', 'leftAnkle', 'rightAnkle']
 export const presets = Object.entries(poses).map(([id, { name }]) => ({ id, name }))
 
 export function createRig(id = 'standing') {
@@ -62,9 +62,19 @@ export function createRig(id = 'standing') {
     pitch: pose.pitch ?? 0,
     heads: 7,
     build: 1,
+    shoulderWidth: 1,
+    hipWidth: 1,
+    lean: pose.lean ?? 0,
+    tilt: 0,
+    twist: 0,
     headYaw: 0,
     headPitch: 0,
     targets: Object.fromEntries(joints.map((key, i) => [key, [...pose.targets[i]]])),
+    hints: {},
+    bends: Object.fromEntries(joints.map((key) => [key, 0])),
+    hands: { leftWrist: 'normal', rightWrist: 'normal' },
+    feet: { leftAnkle: 0, rightAnkle: 0 },
+    pinned: { leftAnkle: false, rightAnkle: false },
   }
 }
 
@@ -73,6 +83,12 @@ const add = (a, b) => a.map((v, i) => v + b[i])
 const mul = (a, t) => a.map((v) => v * t)
 const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0)
 const unit = (v) => mul(v, 1 / Math.hypot(...v))
+const cross = ([x, y, z], [a, b, c]) => [y * c - z * b, z * a - x * c, x * b - y * a]
+const roll = ([x, y, z], angle) => {
+  const s = Math.sin(angle * rad),
+    c = Math.cos(angle * rad)
+  return [x * c - y * s, x * s + y * c, z]
+}
 const yaw = ([x, y, z], angle) => {
   const s = Math.sin(angle * rad),
     c = Math.cos(angle * rad)
@@ -85,24 +101,74 @@ const pitch = ([x, y, z], angle) => {
 }
 const view = (rig, v) => pitch(yaw(v, rig.yaw), rig.pitch)
 const world = (rig, v) => yaw(pitch(v, -rig.pitch), -rig.yaw)
+const torso = (rig, v) => roll(pitch(yaw(v, rig.twist), rig.lean), rig.tilt)
+const local = (rig, v) => yaw(pitch(roll(v, -rig.tilt), -rig.lean), -rig.twist)
+// Preset arm offsets already include the original forward lean.
+const armVector = (rig, v) => torso(rig, pitch(v, -(poses[rig.preset].lean ?? 0)))
+const toView = (rig, key, v) => view(rig, key.endsWith('Wrist') ? armVector(rig, v) : v)
+
+function perpendicular(axis, pole) {
+  const normal = add(pole, mul(axis, -dot(axis, pole)))
+  if (Math.hypot(...normal) > 1e-6) return unit(normal)
+  return unit(cross(axis, Math.abs(axis[2]) < 0.9 ? [0, 0, 1] : [0, 1, 0]))
+}
+
+function bendDirection(rig, key) {
+  const sign = key.startsWith('left') ? 1 : -1
+  const pole = key.endsWith('Wrist') ? [sign * 0.52, 0.86, -0.8] : [sign * 0.08, 0, 1]
+  return perpendicular(unit(rig.targets[key]), rig.hints[key] ?? pole)
+}
+
+// Rotate the previous bend plane along the shortest arc between target axes.
+// The hint survives full extension, where the actual bend radius vanishes.
+function retarget(rig, key, v) {
+  const from = unit(rig.targets[key]),
+    to = unit(v)
+  const hint = bendDirection(rig, key)
+  const denom = 1 + dot(from, to)
+  const next = denom < 1e-6 ? hint : add(hint, mul(add(from, to), -dot(hint, to) / denom))
+  rig.hints[key] = perpendicular(to, next)
+  rig.targets[key] = v
+}
 
 // Equal-length links put the middle joint on a circle perpendicular to the
 // target. Project a preferred bend direction into that plane to pick a point.
-function bend(v, pole) {
+function bend(rig, key) {
+  const v = rig.targets[key]
   const axis = unit(v)
-  let normal = add(pole, mul(axis, -dot(axis, pole)))
-  if (Math.hypot(...normal) < 1e-6) normal = [-axis[1], axis[0], 0]
-  return add(mul(v, 0.5), mul(unit(normal), 0.5 * Math.sqrt(Math.max(0, 1 - dot(v, v)))))
+  const hint = bendDirection(rig, key)
+  const angle = rig.bends[key] * rad
+  const normal = add(mul(hint, Math.cos(angle)), mul(cross(axis, hint), Math.sin(angle)))
+  return add(mul(v, 0.5), mul(normal, 0.5 * Math.sqrt(Math.max(0, 1 - dot(v, v)))))
+}
+
+const bodyLength = (rig) => 470 - 470 / rig.heads
+const hipPoint = (rig, sign) => [sign * 32 * rig.build * rig.hipWidth, 235 - bodyLength(rig) * 0.575, 0]
+
+// Keep pinned ankles fixed in body space. Reject an unreachable resize atomically.
+export function resizeRig(rig, key, value) {
+  const next = { ...rig, [key]: value }
+  const changes = []
+  for (const joint of ['leftAnkle', 'rightAnkle']) {
+    if (!rig.pinned[joint]) continue
+    const sign = joint === 'leftAnkle' ? 1 : -1
+    const ankle = add(hipPoint(rig, sign), mul(rig.targets[joint], bodyLength(rig) * 0.52))
+    const v = mul(add(ankle, mul(hipPoint(next, sign), -1)), 1 / (bodyLength(next) * 0.52))
+    if (Math.hypot(...v) > 1 + 1e-8 || Math.hypot(...v) < 0.1 - 1e-8) return false
+    changes.push([joint, v])
+  }
+  rig[key] = value
+  for (const [joint, v] of changes) retarget(rig, joint, v)
+  return true
 }
 
 function skeleton(rig) {
   const radius = 235 / rig.heads
-  const body = 470 - 2 * radius
+  const body = bodyLength(rig)
   const hip = 235 - body * 0.575
-  const lean = poses[rig.preset].lean ?? 0
-  const upper = (x, y, z = 0) => add([0, hip, 0], pitch([x, y - hip, z], lean))
+  const upper = (x, y, z = 0) => add([0, hip, 0], torso(rig, [x, y - hip, z]))
   const head = upper(0, -235 + radius)
-  const skull = (v) => add(head, pitch(yaw(pitch(v, rig.headPitch), rig.headYaw), lean))
+  const skull = (v) => add(head, torso(rig, yaw(pitch(v, rig.headPitch), rig.headYaw)))
   const p = {
     head,
     crown: skull([0, -radius, 0]),
@@ -114,23 +180,40 @@ function skeleton(rig) {
   }
   for (const side of ['left', 'right']) {
     const sign = side === 'left' ? 1 : -1
-    const wrist = rig.targets[side + 'Wrist']
-    const lift = Math.max(0, -wrist[1])
-    const shoulder = upper(sign * (56 - 7 * lift) * rig.build, hip - body * (0.355 + 0.037 * lift))
-    const socket = [sign * 32 * rig.build, hip, 0]
+    const handKey = side + 'Wrist'
+    const wrist = armVector(rig, rig.targets[handKey])
+    const lift = Math.max(0, -rig.targets[handKey][1])
+    const shoulder = upper(
+      sign * (56 - 7 * lift) * rig.build * rig.shoulderWidth,
+      hip - body * (0.355 + 0.037 * lift),
+    )
+    const socket = hipPoint(rig, sign)
     const ankle = rig.targets[side + 'Ankle']
-    const elbow = bend(wrist, [sign * 0.52, 0.86, -0.8])
-    const knee = bend(ankle, [sign * 0.08, 0, 1])
+    const elbow = armVector(rig, bend(rig, handKey))
+    const knee = bend(rig, side + 'Ankle')
     p[side + 'Shoulder'] = shoulder
     p[side + 'Elbow'] = add(shoulder, mul(elbow, body * 0.41))
     p[side + 'Wrist'] = add(shoulder, mul(wrist, body * 0.41))
-    p[side + 'Hand'] = add(p[side + 'Wrist'], mul(add(wrist, mul(elbow, -1)), body * 0.18))
+    const hand = rig.hands[handKey]
+    const forearm = add(wrist, mul(elbow, -1))
+    p[side + 'Hand'] = add(
+      p[handKey],
+      mul(forearm, body * (hand === 'fist' ? 0.095 : hand === 'grip' ? 0.125 : 0.18)),
+    )
+    if (hand === 'palm' || hand === 'grip') {
+      const inward = perpendicular(unit(forearm), torso(rig, [-sign, 0, 0.35]))
+      const thumb = add(mul(forearm, body * 0.1), mul(inward, body * (hand === 'palm' ? 0.045 : 0.029)))
+      p[side + 'Thumb'] = add(p[handKey], thumb)
+    }
     p[side + 'Hip'] = socket
     p[side + 'Knee'] = add(socket, mul(knee, body * 0.52))
     p[side + 'Ankle'] = add(socket, mul(ankle, body * 0.52))
     // Let the foot follow a lifted shin so the toes do not fold into the calf.
     const shin = Math.atan2(knee[2] - ankle[2], ankle[1] - knee[1]) / rad
-    const foot = pitch([sign * 0.015, 0.042, 0.101], clamp(shin, -20, 92) * 0.84)
+    const foot = pitch(
+      [sign * 0.015, 0.042, 0.101],
+      clamp(shin, -20, 92) * 0.84 + rig.feet[side + 'Ankle'],
+    )
     p[side + 'Toe'] = add(p[side + 'Ankle'], mul(foot, body))
   }
   return p
@@ -156,18 +239,44 @@ function frame(rig) {
   return { points, cy, zoom }
 }
 
-export function projectRig(rig) {
+export function projectRig(rig, guides = false) {
   const { points, cy, zoom } = frame(rig)
   const projected = {}
   for (const [key, [x, y, z]] of Object.entries(points)) {
     const scale = zoom * magnification(z)
     projected[key] = { x: 260 + x * scale, y: cy + y * scale, z, scale }
   }
+  for (const side of ['left', 'right']) projected[side + 'Hand'].shape = rig.hands[side + 'Wrist']
+  if (guides) {
+    // A drawing reference, using approximate segment masses in 3D before projection.
+    let center = add(mul(points.head, 0.08), add(mul(points.chest, 0.3), mul(points.pelvis, 0.22)))
+    for (const side of ['left', 'right']) {
+      for (const [part, weight] of [
+        ['Elbow', 0.04],
+        ['Wrist', 0.01],
+        ['Hip', 0.05],
+        ['Knee', 0.08],
+        ['Ankle', 0.02],
+      ])
+        center = add(center, mul(points[side + part], weight))
+    }
+    const level = Math.max(
+      ...['leftToe', 'rightToe', 'leftAnkle', 'rightAnkle'].map((key) => world(rig, points[key])[1]),
+    )
+    const [x, , z] = world(rig, center)
+    for (const [key, [a, b, c]] of [
+      ['balance', center],
+      ['ground', view(rig, [x, level, z])],
+    ]) {
+      const scale = zoom * magnification(c)
+      projected[key] = { x: 260 + a * scale, y: cy + b * scale, z: c, scale }
+    }
+  }
   return projected
 }
 
 export function getDepth(rig, key) {
-  return joints.includes(key) ? clamp(view(rig, rig.targets[key])[2] * 100, -100, 100) : 0
+  return joints.includes(key) ? clamp(toView(rig, key, rig.targets[key])[2] * 100, -100, 100) : 0
 }
 
 // Intersect the reach sphere with a plane of constant camera depth. Keep
@@ -175,12 +284,13 @@ export function getDepth(rig, key) {
 function aim(rig, key, x, y, z, distance = Math.hypot(x, y)) {
   const d = Math.hypot(x, y)
   const radius = clamp(distance, Math.sqrt(Math.max(0, 0.01 - z * z)), Math.sqrt(Math.max(0, 1 - z * z)))
-  rig.targets[key] = world(rig, d ? [(x / d) * radius, (y / d) * radius, z] : [0, radius, z])
+  const v = world(rig, d ? [(x / d) * radius, (y / d) * radius, z] : [0, radius, z])
+  retarget(rig, key, key.endsWith('Wrist') ? pitch(local(rig, v), poses[rig.preset].lean ?? 0) : v)
 }
 
 export function setDepth(rig, key, value) {
-  if (!joints.includes(key) || !Number.isFinite(value)) return
-  const [x, y, z] = view(rig, rig.targets[key])
+  if (!joints.includes(key) || rig.pinned[key] || !Number.isFinite(value)) return
+  const [x, y, z] = toView(rig, key, rig.targets[key])
   // Retain the fraction of available reach and the bend direction even
   // when a limb points directly at the camera.
   const depth = clamp(value / 100, -1 + 1e-8, 1 - 1e-8)
@@ -198,7 +308,7 @@ function turn(rig, x, y, { points, cy, zoom }) {
   const sign = dot(add(points.nose, mul(points.head, -1)), ray) > 0 ? 1 : -1
   const height = Math.sqrt(Math.max(0, (235 / rig.heads) ** 2 - dot(offset, offset)))
   const normal = world(rig, unit(add(offset, mul(ray, sign * height))))
-  const [dx, dy, dz] = pitch(normal, -(poses[rig.preset].lean ?? 0))
+  const [dx, dy, dz] = local(rig, normal)
   rig.headYaw = clamp(Math.atan2(dx, dz) / rad, -80, 80)
   rig.headPitch = clamp(Math.asin(clamp(dy, -1, 1)) / rad, -50, 50)
 }
@@ -206,7 +316,7 @@ function turn(rig, x, y, { points, cy, zoom }) {
 export function moveJoint(rig, key, x, y) {
   if (![x, y].every(Number.isFinite)) return
   if (key === 'head' || key === 'nose') return turn(rig, x, y, frame(rig))
-  if (!joints.includes(key)) return
+  if (!joints.includes(key) || rig.pinned[key]) return
   const root = key.replace('Wrist', 'Shoulder').replace('Ankle', 'Hip')
   const reach = (470 - 470 / rig.heads) * (key.endsWith('Wrist') ? 0.41 : 0.52)
   const dz = getDepth(rig, key) / 100

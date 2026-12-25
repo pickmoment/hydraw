@@ -82,6 +82,9 @@ function skeleton(p) {
     for (const joint of ['Shoulder', 'Elbow', 'Wrist', 'Hip', 'Knee', 'Ankle']) {
       paths.push(envelope([[p[side + joint], 3.5]]))
     }
+    const hand = p[side + 'Hand']
+    if (hand.shape === 'fist') paths.push(envelope([[hand, 9]]))
+    if (p[side + 'Thumb']) paths.push(line(mix(p[side + 'Wrist'], hand, 0.35), p[side + 'Thumb']))
   }
   return paths
 }
@@ -134,7 +137,11 @@ function mannequin(p, build) {
     limb(ankle, point('Toe'), 10, 12, 9, 0.58)
     limb(shoulder, elbow, 14, 15, 10)
     limb(elbow, wrist, 10, 12, 6.5)
-    limb(wrist, point('Hand'), 6, 10, 6, 0.42)
+    const hand = point('Hand')
+    if (hand.shape === 'fist') limb(wrist, hand, 7, 12, 12, 0.65)
+    else if (hand.shape === 'grip') limb(wrist, hand, 7, 11, 9, 0.55)
+    else limb(wrist, hand, 6, 10, 6, 0.42)
+    if (point('Thumb')) limb(mix(wrist, hand, 0.22), point('Thumb'), 5, 6, 4)
     for (const [joint, radius] of [
       [shoulder, 17],
       [elbow, 10.5],
@@ -175,6 +182,30 @@ const detached = { insert: false }
 const path = (d) => new paper.Path({ pathData: d, ...detached })
 const contours = (item) => item.children || [item]
 
+// Recheck the serialized contour. A tiny hole can collapse or reverse its
+// winding during fitting, even when the original union is well formed.
+function outlineData(original) {
+  // Rounding a near-tangent original can also create a crossing. Try a
+  // tighter fit in that case before giving up on the entire silhouette.
+  for (const tolerance of [1, 0.5, 0, 0.1]) {
+    const candidate = original.clone(detached)
+    if (tolerance) {
+      candidate.flatten(0.18)
+      candidate.simplify(tolerance)
+    }
+    const d = candidate.getPathData(null, tolerance ? 3 : 6)
+    const result = path(d)
+    if (
+      result.closed &&
+      result.clockwise === original.clockwise &&
+      Math.abs(result.area) > 1 &&
+      !result.getCrossings().length
+    )
+      return d
+  }
+  return null
+}
+
 export function figurePaths(points, build = 1, mode = 'volume') {
   if (mode === 'skeleton') return skeleton(points)
   if (!paper.project) paper.setup([1200, 900])
@@ -182,13 +213,10 @@ export function figurePaths(points, build = 1, mode = 'volume') {
   const shapes = parts.map((part) => path(part.d))
   if (mode === 'outline') {
     const outline = shapes.reduce((a, b) => a.unite(b, detached))
-    return contours(outline)
+    const paths = contours(outline)
       .filter((p) => Math.abs(p.area) > 1)
-      .map((p) => {
-        p.flatten(0.18)
-        p.simplify(1)
-        return p.getPathData(null, 3)
-      })
+      .map(outlineData)
+    return paths.includes(null) ? [] : paths
   }
   // Cut only the strokes behind nearer solids. Tracing the subtraction
   // boundaries would duplicate the line at every overlapping joint.

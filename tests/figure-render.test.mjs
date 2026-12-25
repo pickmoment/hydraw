@@ -61,3 +61,59 @@ test('foreshortening and turning the face away yield valid preview and guide lin
       .every((p) => p.closed),
   )
 })
+
+test('outline fitting keeps small openings and prevents self intersections in oblique views', () => {
+  for (const [id, yaw, pitch, count] of [
+    ['standing', 75, 45, 1],
+    ['waving', 45, 45, 2],
+    ['waving', 75, 45, 2],
+    ['waving', 135, 45, 2],
+    ['running', -135, 0, 2],
+    ['seated', -75, -45, 3],
+    ['seated', 75, -45, 3],
+  ]) {
+    const paths = figurePaths(projectRig({ ...createRig(id), yaw, pitch }), 1, 'outline').map(parse)
+    assert.equal(paths.length, count)
+    assert.equal(paths.filter((p) => p.clockwise).length, 1)
+    assert.ok(paths.every((p) => p.closed && Math.abs(p.area) > 1 && !p.getCrossings().length))
+  }
+})
+
+test('hand shapes change the drawing while construction guides stay editor-only', () => {
+  const rig = createRig()
+  const results = new Set()
+  for (const shape of ['normal', 'fist', 'palm', 'grip']) {
+    rig.hands.leftWrist = shape
+    const points = projectRig(rig, true)
+    assert.ok(Number.isFinite(points.balance.y) && points.ground.y > points.balance.y)
+    const outline = figurePaths(points, 1, 'outline')
+    assert.deepEqual(outline, figurePaths(projectRig(rig), 1, 'outline'))
+    assert.ok(outline.length)
+    results.add(outline.join(''))
+  }
+  assert.equal(results.size, 4)
+})
+
+test('small holes survive rounding with a deeply bent and twisted torso', () => {
+  for (const [id, heads, count] of [
+    ['seated', 9, 3],
+    ['stretch', 4, 4],
+  ]) {
+    const rig = {
+      ...createRig(id),
+      heads,
+      build: 0.7,
+      yaw: -90,
+      tilt: 30,
+      lean: 55,
+      twist: 65,
+      hipWidth: 1.3,
+      shoulderWidth: 1.25,
+    }
+    rig.hands.leftWrist = 'palm'
+    rig.hands.rightWrist = 'grip'
+    const paths = figurePaths(projectRig(rig), rig.build, 'outline').map(parse)
+    assert.equal(paths.length, count)
+    assert.ok(paths.every((p) => p.closed && Math.abs(p.area) > 1 && !p.getCrossings().length))
+  }
+})
