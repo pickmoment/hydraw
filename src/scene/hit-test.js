@@ -1,5 +1,5 @@
 import { local } from './model.js'
-import { bitmap, path } from './canvas.js'
+import { bitmap, path, paintPath } from './canvas.js'
 import { evaluate } from './object.js'
 import { geometry } from './geometry.js'
 import { clippingBaseBelow, layerEditable, layerVisible } from './hierarchy.js'
@@ -12,7 +12,7 @@ let scratch
 function pick(i, q, margin, textBox) {
   const view = evaluate(i)
   const { x, y } = q
-  const inside = (shape) => scratch.isPointInPath(path(shape.d), x, y, shape.rule)
+  const inside = (shape) => scratch.isPointInPath(paintPath(shape), x, y, shape.rule)
   if (view.geometry.hardCuts.some((d) => scratch.isPointInPath(path(d), x, y, 'evenodd'))) return
   // The fringe and any partially erased center are still selectable.
   for (const cut of view.geometry.softCuts) {
@@ -25,7 +25,7 @@ function pick(i, q, margin, textBox) {
     if (paint.clip && !inside(paint.clip)) continue
     if (paint.stroke) {
       scratch.lineWidth = paint.width + 2 * margin
-      if (!scratch.isPointInStroke(path(paint.d), x, y)) continue
+      if (!scratch.isPointInStroke(paintPath(paint), x, y)) continue
     } else if (!inside(paint)) continue
     return { view, paint, n, q }
   }

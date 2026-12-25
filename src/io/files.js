@@ -10,12 +10,14 @@ const formats = {
   backup: '.hydraw-backup',
   svg: '.svg',
   image: '.png,.jpg,.jpeg,.webp',
+  vectorize: '.png,.jpg,.jpeg,.webp,.bmp',
 }
 const errors = {
   project: '프로젝트를 열 수 없어요. Hydraw 파일(.hydraw)을 선택하세요.',
   backup: '백업을 열 수 없어요. 그림 목록 백업(.hydraw-backup)을 선택하세요.',
   svg: 'SVG를 가져올 수 없어요. 벡터 도형이 있는 SVG 파일을 선택하세요.',
   image: '사진을 읽을 수 없어요. PNG, JPG 또는 WebP 파일을 선택하세요.',
+  vectorize: '이미지를 변환할 수 없어요. PNG, JPG, WebP 또는 BMP 파일을 선택하세요.',
 }
 
 export function createFiles({
@@ -72,6 +74,23 @@ export function createFiles({
       notify('더 낮은 해상도로 시도해 주세요.')
     }
   }
+  function importLayer(layer, name, newSize, source) {
+    if (newSize) {
+      const drawing = project({ name }, newSize)
+      drawing.layers = [layer]
+      displayDoc(drawings.create(drawing))
+      notify(source + '로 새 그림을 만들었어요.')
+      return
+    }
+    const previous = state.pin
+    state.doc.layers.push(layer)
+    state.pin = layer.id
+    state.selected = null
+    tool('transform')
+    commit(previous)
+    update()
+    notify('현재 그림에 ' + source + '를 새 레이어로 가져왔어요.')
+  }
   let request
   function load(mode = 'project', newSize) {
     request = { mode, newSize, doc: state.doc }
@@ -89,11 +108,22 @@ export function createFiles({
     e.target.value = ''
     const doc = intent?.doc ?? state.doc
     const ext = f.name.slice(f.name.lastIndexOf('.')).toLowerCase()
-    const format = Object.keys(formats).find((key) => formats[key].split(',').includes(ext))
-    const mode = intent?.mode ?? format
+    const mode =
+      intent?.mode ?? Object.keys(formats).find((key) => formats[key].split(',').includes(ext))
+    const name = f.name.slice(0, -ext.length).trim().slice(0, 60)
     try {
       // A native file picker can let the user override the accept filter.
-      if (!format || format !== mode) throw Error()
+      if (!formats[mode]?.split(',').includes(ext)) throw Error()
+      if (mode === 'vectorize') {
+        const { readBitmap, previewShapes } = await import('./image-shapes.js')
+        const image = await readBitmap(f)
+        if (doc !== state.doc || modal.open) return notify('이미지를 다시 선택하세요.')
+        previewShapes(image, modal, dialog, doc, (layer, newSize) => {
+          if (doc !== state.doc) return notify('그림이 바뀌었어요. 이미지를 다시 선택하세요.')
+          importLayer(layer, name, newSize, '이미지')
+        })
+        return
+      }
       if (mode === 'image') {
         const reference = await photoLayer(f, doc)
         if (doc !== state.doc) return notify('그림이 바뀌었어요. 사진을 다시 선택하세요.')
@@ -109,23 +139,7 @@ export function createFiles({
       if (mode === 'svg') {
         const { readSVG } = await import('./svg.js')
         if (doc !== state.doc) return notify('그림이 바뀌었어요. 파일을 다시 선택하세요.')
-        const layer = readSVG(text, intent?.newSize ?? doc)
-        if (intent?.newSize) {
-          const name = f.name.slice(0, -ext.length).trim().slice(0, 60)
-          const drawing = project({ name }, intent.newSize)
-          drawing.layers = [layer]
-          displayDoc(drawings.create(drawing))
-          notify('SVG로 새 그림을 만들었어요.')
-          return
-        }
-        const previous = state.pin
-        doc.layers.push(layer)
-        state.pin = layer.id
-        state.selected = null
-        tool('transform')
-        commit(previous)
-        update()
-        notify('현재 그림에 SVG를 새 레이어로 가져왔어요.')
+        importLayer(readSVG(text, intent?.newSize ?? doc), name, intent?.newSize, 'SVG')
       } else {
         const data = JSON.parse(text)
         if (data?.version !== projectVersion) {

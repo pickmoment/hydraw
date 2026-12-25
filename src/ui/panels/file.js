@@ -19,6 +19,7 @@ export function filePanel({ state, preference }, { action, segment, checkbox }) 
     action('gallery:insert', 'PencilRuler', '밑그림 템플릿 추가') +
     action('addFigure', 'PersonStanding', '인체 모형 추가') +
     action('load:svg', 'FileCode2', '현재 그림에 SVG 추가') +
+    action('load:vectorize', 'Scan', '이미지를 도형으로 변환') +
     action('load:image', 'Images', '사진 밑그림 추가') +
     '</div><div class="menu-group"><h3>작업 화면</h3>' +
     '<div role="group" aria-label="화면 테마">' +

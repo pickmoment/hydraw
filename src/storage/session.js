@@ -7,7 +7,20 @@ const conflicts = {
     '다른 탭에서 그림이 변경되거나 삭제됐어요. 다른 탭의 변경을 유지했어요. 새로고침하면 최신 목록을 볼 수 있어요.',
 }
 const recovered =
-  '일부 저장 기록을 열지 못해 읽을 수 있는 그림만 열었어요. 원본 복구 데이터를 내려받을 수 있어요.'
+  '일부 그림의 저장 기록을 열지 못했어요. 알림을 확인한 뒤에도 그림 목록에서 복구 데이터를 받을 수 있어요.'
+
+// Remember only the affected revisions. A new problem with the same drawing
+// must still be reported, and the original records stay in IndexedDB.
+const recoveryKey = 'hydraw-reviewed-recovery'
+function reviewedDamage() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(recoveryKey)))
+  } catch {
+    return new Set()
+  }
+}
+const damageKey = ({ id, head }) =>
+  JSON.stringify([String(id), typeof head?.revision === 'string' ? head.revision : null])
 
 export async function startSession(state, notify, status) {
   let library
@@ -19,7 +32,9 @@ export async function startSession(state, notify, status) {
   }
   const { drawings } = library
   state.doc = drawings.history.get()
-  let warning = library.damaged.length ? recovered : ''
+  const reviewed = reviewedDamage()
+  const damageWarning = () => (library.damaged.some((d) => !reviewed.has(damageKey(d))) ? recovered : '')
+  let warning = damageWarning()
   let token = 0
   let pending
   const loading = new Map()
@@ -28,6 +43,17 @@ export async function startSession(state, notify, status) {
     saved: library.failed ? 'failed' : 'saved',
     recovery: library.failed ? failure : warning,
     recoveryBackup: library.damaged.length ? { drawings: library.damaged } : null,
+    acknowledgeRecovery() {
+      if (session.saved !== 'saved') return
+      if (warning === recovered) {
+        for (const d of library.damaged) reviewed.add(damageKey(d))
+        try {
+          localStorage.setItem(recoveryKey, JSON.stringify([...reviewed]))
+        } catch {}
+      }
+      warning = session.recovery = damageWarning()
+      status()
+    },
     ensureDrawing(id) {
       if (drawings.isLoaded(id)) return Promise.resolve(true)
       if (!drawings.histories.has(id)) return Promise.resolve(false)
@@ -64,9 +90,9 @@ export async function startSession(state, notify, status) {
     }
     if (!issue) return true
     if (issue === 'damaged') session.recoveryBackup = { drawings: library.damaged }
-    warning = issue === 'damaged' ? recovered : conflicts[issue]
+    warning = issue === 'damaged' ? damageWarning() : conflicts[issue]
     if (session.saved !== 'failed') session.recovery = warning
-    notify(warning)
+    if (warning) notify(warning)
     status()
     return false
   }
@@ -74,11 +100,12 @@ export async function startSession(state, notify, status) {
   // into the next transaction and cannot be marked saved by this one.
   async function flush() {
     let n, ok
+    let conflict
     do {
       n = token
       try {
-        const conflict = await save(library)
-        if (conflict) warning = conflicts[conflict]
+        const issue = await save(library)
+        if (issue) conflict = issue
         ok = true
       } catch {
         ok = false
@@ -87,6 +114,7 @@ export async function startSession(state, notify, status) {
     } while (n !== token)
     pending = undefined
     session.saved = ok ? 'saved' : 'failed'
+    if (ok) warning = conflicts[conflict] || damageWarning()
     const message = ok ? warning : failure
     if (message && session.recovery !== message) notify(message)
     session.recovery = message

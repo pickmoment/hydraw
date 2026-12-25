@@ -1,5 +1,5 @@
 import { length, reducePoints, smoothNodes } from './common.js'
-import { nodesPath } from './curves.js'
+import { nodesPath } from './path-data.js'
 
 // Marching squares. A shared grid edge has a single integer ID, even where
 // the intersection is exactly on a vertex. Keep the interior on the right

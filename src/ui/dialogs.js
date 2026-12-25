@@ -38,12 +38,13 @@ export function createDialogs({ state, modal, session, tools, defaultKeys, commi
     modal.showModal()
   }
   function saveRecovery() {
-    const warning = () => session.recovery || '그림을 이 브라우저에 자동 저장하지 못했어요.'
+    const warning = () => session.recovery || '열지 못한 그림의 원본 기록을 내려받을 수 있어요.'
     dialog(
       '자동 저장 복구',
       `<div class="stack">
         <p class="recovery-message" role="status">${esc(warning())}</p>
         <div class="row drawing-actions">
+          <button class="primary" type="button" id="acknowledgeRecovery">알림 확인</button>
           <button class="primary" type="button" id="retrySave">다시 저장</button>
           <button class="soft" data-action="save">Hydraw 파일 저장</button>
           <button class="soft" data-action="libraryBackup">목록 백업</button>
@@ -53,6 +54,16 @@ export function createDialogs({ state, modal, session, tools, defaultKeys, commi
     )
     const message = modal.querySelector('.recovery-message')
     const retry = modal.querySelector('#retrySave')
+    const acknowledge = modal.querySelector('#acknowledgeRecovery')
+    function refreshActions() {
+      acknowledge.hidden = session.saved !== 'saved' || !session.recovery
+      retry.hidden = session.saved === 'saved'
+    }
+    refreshActions()
+    acknowledge.onclick = () => {
+      session.acknowledgeRecovery()
+      modal.close()
+    }
     retry.onclick = async () => {
       retry.disabled = true
       message.textContent = '저장 중…'
@@ -60,6 +71,7 @@ export function createDialogs({ state, modal, session, tools, defaultKeys, commi
       if (!modal.open || !message.isConnected) return
       message.textContent = saved && !session.recovery ? '그림을 이 브라우저에 저장했어요.' : warning()
       retry.disabled = false
+      refreshActions()
     }
     const download = modal.querySelector('#downloadRecovery')
     if (download)
@@ -193,7 +205,8 @@ export function createDialogs({ state, modal, session, tools, defaultKeys, commi
           ['Hydraw 파일 저장', 'Ctrl S'],
         ])}
         <p class="small">그림은 이 브라우저에 자동 저장돼요. 다른 기기에서 이어 그리려면 그림 메뉴에서 ‘Hydraw 파일 저장’을 선택하세요.</p>
-        <p class="small">‘SVG로 새 그림’은 별도 그림을 만듭니다. 편집 중인 그림에 레이어를 추가하려면 그림 메뉴에서 ‘현재 그림에 SVG 추가’를 선택하세요. PNG, JPG, WebP는 ‘사진 밑그림 추가’로 가져올 수 있어요.</p>
+        <p class="small">‘SVG로 새 그림’은 별도 그림을 만듭니다. 편집 중인 그림에 레이어를 추가하려면 그림 메뉴에서 ‘현재 그림에 SVG 추가’를 선택하세요.</p>
+        <p class="small">그림 메뉴의 ‘이미지를 도형으로 변환’으로 PNG, JPG, WebP, BMP의 색 영역을 각각 편집하세요. 원본 위에 그릴 때는 ‘사진 밑그림 추가’를 사용하세요.</p>
       </div>`,
     )
   }

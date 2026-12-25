@@ -98,6 +98,7 @@ export function createDrawingLibrary({ state, modal, session, dialog }) {
         <div class="row drawing-actions">
           <button data-action="libraryBackup">${icon('Download', 16)}목록 백업</button>
           <button data-action="libraryRestore">${icon('Upload', 16)}백업 복원</button>
+            ${session.recoveryBackup ? `<button data-action="saveRecovery">${icon('HardDrive', 16)}복구 데이터</button>` : ''}
         </div>
       </div>
       <div class="drawing-filters">

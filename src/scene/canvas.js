@@ -28,6 +28,17 @@ export function path(d) {
   return cache.get(d)
 }
 
+// A large traced layer can cycle through the entire string cache every
+// frame. Keep a parsed path only as long as its paint is still in use.
+const paintPaths = new WeakMap()
+export function paintPath(paint) {
+  const old = paintPaths.get(paint)
+  if (old && old.d === paint.d) return old.path
+  const outline = path(paint.d)
+  paintPaths.set(paint, { d: paint.d, path: outline })
+  return outline
+}
+
 // Clip in item coordinates. Intersect the complements one at a time so
 // overlapping passes never toggle a previously erased area back on.
 function clipCuts(ctx, item) {
@@ -77,14 +88,14 @@ function drawPaint(ctx, view, p, board) {
     if (p.stroke) {
       ctx.strokeStyle = style
       ctx.lineWidth = p.width
-      ctx.stroke(path(p.d))
+      ctx.stroke(paintPath(p))
     } else {
       ctx.fillStyle = style
-      ctx.fill(path(p.d), p.rule)
+      ctx.fill(paintPath(p), p.rule)
       if (p.offset > 0) {
         ctx.strokeStyle = style
         ctx.lineWidth = p.offset * 2
-        ctx.stroke(path(p.d))
+        ctx.stroke(paintPath(p))
       }
     }
   }
