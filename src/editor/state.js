@@ -21,6 +21,11 @@ export function createState(doc) {
   const state = {
     doc,
     tool: defaultTool,
+    get fingerTool() {
+      return (
+        navigator.maxTouchPoints > 0 && ['pen', 'sketch', 'fill', 'touch', 'eraser'].includes(this.tool)
+      )
+    },
     panel: '',
     color: ink,
     get currentLayer() {

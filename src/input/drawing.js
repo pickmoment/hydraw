@@ -141,6 +141,8 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
       const pts = drag.items[0].points
       const last = pts.at(-1)
       for (const pe of events?.length ? events : [e]) {
+        // A touch batch can include aiming motion from before the button press.
+        if (pe.timeStamp < drag.time) continue
         const q = coords(pe)
         if (drag.items[0].penMode === 'line') {
           pts[1] = sample(pe, e.shiftKey ? snapLine(pts[0], q) : q, drag.time)

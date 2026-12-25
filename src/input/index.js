@@ -9,6 +9,7 @@ import { createSelection } from './selection.js'
 import { startTouch, moveTouch } from './touch.js'
 import { createBezier } from './bezier.js'
 import { createDrawingCursor } from './drawing-cursor.js'
+import { createFingerInput } from './finger.js'
 import { finishErase } from '../scene/erase.js'
 import { layerEditable, pruneGroups } from '../scene/hierarchy.js'
 import { transform } from './transform.js'
@@ -57,6 +58,7 @@ export function setupInput({
     guides.overlay(space)
     text.layout()
     drawingCursor.update()
+    finger.update()
   }
   const text = createTextEditor({
     state: s,
@@ -69,7 +71,15 @@ export function setupInput({
     close,
     overlay,
   })
-  const { coords, fit, fitPoints, zoom, layout, zoomScale, reflow } = createViewport({
+  const {
+    coords: viewportCoords,
+    fit,
+    fitPoints,
+    zoom,
+    layout,
+    zoomScale,
+    reflow,
+  } = createViewport({
     stage,
     paper,
     view,
@@ -77,6 +87,16 @@ export function setupInput({
     paint,
     overlay,
   })
+  const finger = createFingerInput({
+    state: s,
+    stage,
+    viewportCoords,
+    begin: beginTool,
+    finish,
+    cancel,
+    available: () => !space && !s.hand && !s.picking,
+  })
+  const { coords } = finger
   const drawing = createDrawing({ state: s, stage, activeLayer, commit, notify, coords })
   const curve = createBezier(s, {
     activeLayer,
@@ -213,6 +233,11 @@ export function setupInput({
       ((settingOrigin && (e.target === art || marker)) ||
         (s.panel === 'sym' && dist(p, s.center) * view.s <= (e.pointerType === 'touch' ? 22 : 14)))
     const placeText = s.panel === 'tool' && s.tool === 'text' && e.target === art
+    if (e.pointerType === 'touch' && finger.enabled() && !origin && !pinch) {
+      if (s.panel && (floating || !['tool', 'layers'].includes(s.panel))) close()
+      finger.track(e)
+      return
+    }
     if (floating && e.button === 0 && !space && !s.picking && !placeText) {
       // A tap only dismisses the panel. Keep the press for a possible drag or pinch,
       // without starting a stroke, changing the selection or creating an undo step.
@@ -247,6 +272,10 @@ export function setupInput({
       overlay()
       return
     }
+    beginTool(e, base)
+  }
+  function beginTool(e, base) {
+    const { p } = base
     if (s.tool === 'text') {
       drag = { ...base, t: 'text' }
       return
@@ -291,8 +320,9 @@ export function setupInput({
     if (drag) paint()
   }
   function move(e) {
-    const p = coords(e)
+    const p = finger.aiming(e) ? finger.track(e) : coords(e)
     if (
+      !finger.active &&
       ((e.target === art && s.tool === 'eraser' && s.eraseMode === 'stroke') ||
         (e.pointerType === 'touch' && drag?.t === 'touch')) &&
       !space &&
@@ -390,6 +420,7 @@ export function setupInput({
     if (s.tool === 'transform') overlay()
   }
   function cancel() {
+    finger.reset()
     stage.classList.remove('moving-selection')
     s.dividerSnapPoint = null
     if (drag?.t === 'fill') fill.clear()
@@ -423,6 +454,11 @@ export function setupInput({
     if (!pointers.delete(e.pointerId)) return
     stage.classList.remove('moving-selection')
     if (!pointers.size) pinch = null
+    if (e.type === 'pointercancel' && finger.aiming(e)) return cancel()
+    finish(e)
+    if (finger.aiming(e)) finger.releaseAim()
+  }
+  function finish(e) {
     if (drag?.t === 'dismiss') {
       drag = null
       return
@@ -498,6 +534,12 @@ export function setupInput({
   stage.addEventListener('pointerup', up)
   stage.addEventListener('pointerup', drawingCursor.resume)
   stage.addEventListener('pointercancel', up)
+  stage.addEventListener('lostpointercapture', (e) => {
+    if (finger.aiming(e)) {
+      pointers.delete(e.pointerId)
+      cancel()
+    }
+  })
   art.addEventListener('pointerleave', () => {
     cursor.style.display = 'none'
     if (!drag && (s.dividerSnapPoint || s.traceHit)) {
@@ -553,7 +595,7 @@ export function setupInput({
     state: s,
     close,
     text,
-    isDragging: () => !!drag,
+    isDragging: () => !!drag || finger.active,
     setSpace: (value) => {
       space = value
     },
@@ -564,12 +606,15 @@ export function setupInput({
   })
   window.addEventListener('blur', () => {
     space = false
-    if (drag) cancel()
+    if (drag || finger.active) cancel()
     pointers.clear()
     pinch = null
   })
   return {
-    isDragging: () => !!drag,
+    isDragging: () => !!drag || finger.active,
+    cancelFinger() {
+      if (finger.active) cancel()
+    },
     fit,
     fitSelection,
     zoom,

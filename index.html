@@ -75,6 +75,13 @@
       <button id="node-delete" data-action="delete" class="float danger" hidden>노드 삭제</button>
       <div id="toast" role="status"></div>
       <div id="cursor"></div>
+      <button id="finger-draw" aria-pressed="false" hidden>그리기</button>
+      <div id="finger-tip" aria-hidden="true" hidden>
+        <svg width="32" height="32" viewBox="-16 -16 32 32">
+          <circle r="9" />
+          <path d="M-14 0H-5M5 0H14M0 -14V-5M0 5V14" />
+        </svg>
+      </div>
       <div id="pen-cursor" aria-hidden="true" hidden>
         <svg class="pen-cursor-tip" width="1" height="1">
           <defs></defs>

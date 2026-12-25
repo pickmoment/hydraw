@@ -6,6 +6,7 @@ import { toolPanel, dividerSelectionControls } from './tools.js'
 import { selectedItems } from '../../scene/selection.js'
 import { geometryFields, bindGeometry } from './geometry.js'
 import { pickerHex } from '../../scene/gradient.js'
+import { fingerSettings, fingerPreferences } from './finger.js'
 
 const storageKey = 'hydraw-studio-view'
 const desktop = matchMedia('(min-width: 900px) and (min-height: 600px)')
@@ -35,8 +36,10 @@ export function createStudio(context, panels) {
   s.dots = false
   s.smartGuides = true
   s.selectAllLayers = false
+  let savedFinger
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey)) || {}
+    savedFinger = saved.finger
     if (['light', 'dark', 'system'].includes(saved.theme)) s.theme = saved.theme
     if (Number.isFinite(saved.width)) width = Math.min(420, Math.max(min, saved.width))
     s.dots = saved.dots === true
@@ -46,6 +49,7 @@ export function createStudio(context, panels) {
     if (['sketch', 'art', 'both'].includes(saved.fillBoundary)) s.fillBoundary = saved.fillBoundary
     if (saved.traceScope === 'current') s.traceScope = 'current'
   } catch {}
+  s.finger = fingerPreferences(savedFinger)
   const sketchButton = $('#zoom [data-action=toggleSketch]')
   function sketchStatus() {
     sketchButton.setAttribute('aria-pressed', String(s.showDividers))
@@ -83,6 +87,7 @@ export function createStudio(context, panels) {
           showDividers: s.showDividers,
           fillBoundary: s.fillBoundary,
           traceScope: s.traceScope,
+          finger: s.finger,
         }),
       )
     } catch {}
@@ -200,12 +205,14 @@ export function createStudio(context, panels) {
     const transform = s.tool === 'transform'
     const overview = transform ? selectionOverview(controls) : ''
     const settings = toolPanel(context, controls)
+    const finger = fingerSettings(context, controls)
     const headingButton = inline
       ? controls.cmd(icon('X', 17), close, 'panel-close', '닫기')
       : btn('panel:tool', 'Settings2', '세부 설정으로 이동', 'detail-button', 17)
     properties.innerHTML =
       `<div class="line properties-heading"><h2${inline ? ' id="panel-title"' : ''}>${tools[s.tool]}</h2>
-      <div class="row"><kbd>${s.keys[s.tool]}</kbd>${headingButton}</div></div>` +
+      ${finger.toggle}<div class="row"><kbd>${s.keys[s.tool]}</kbd>${headingButton}</div></div>` +
+      finger.body +
       overview +
       settings +
       (transform ? dividerSelectionControls(s) : '')

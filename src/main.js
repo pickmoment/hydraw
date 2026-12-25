@@ -402,6 +402,7 @@ document.addEventListener('click', (e) => {
   const previous = state.panel
   const b = e.target.closest('[data-action]')
   if (b && !b.disabled) {
+    input.cancelFinger()
     action(b.dataset.action)
     if (e.detail && b.dataset.action.startsWith('tool:') && !input.text.active)
       art.focus({ preventScroll: true })
