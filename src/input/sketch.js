@@ -95,7 +95,9 @@ export function createSketch(
       }
     }
     if (found && (erase || s.traceStyle === 'section')) {
-      found.section = dividerSection(found.layer.dividers, found.index, p, 2 / s.view.s)
+      found.section = dividerSection(found.layer.dividers, found.index, p, 2 / s.view.s, {
+        allowWhole: !erase,
+      })
       if (!found.section) return null
     }
     return found

@@ -85,11 +85,14 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
     if (target) target.l.items.splice(target.l.items.indexOf(target.i), 1)
   }
 
-  function updateStroke(items, erase, preview) {
+  function updateStroke({ items, eraser, assist }, preview) {
     const head = items[0]
-    if (erase) head.d = eraserPath(head.points, head.size)
+    if (eraser) head.d = eraserPath(head.points, head.size)
     else if (preview) Object.assign(head, preview)
-    else refresh(head)
+    else {
+      if (assist?.spine) head.spine = assist.spine()
+      refresh(head)
+    }
     for (let index = 1; index < items.length; index++) {
       const item = items[index]
       if (head.spine) item.spine = head.spine
@@ -100,7 +103,7 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
   function finish(drag) {
     s.penPreview = null
     // Even if pointerup beats the next frame, always commit from all source samples.
-    updateStroke(drag.items, false)
+    updateStroke(drag)
   }
 
   function begin(e, base, before) {
@@ -112,7 +115,7 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
     const head = {
       points: [sample(e, base.assist ? base.assist(p) : p, base.time)],
       ...(erase ? { size: s.eraser, edge: s.eraserEdge } : s.pen),
-      ...(base.assist && { penMode: 'free' }),
+      ...(base.assist && { penMode: base.assist.spine ? 'edited' : 'free' }),
       fill: erase ? '#000000' : s.color,
     }
     const items = matrices().map((m, k) => {
@@ -120,7 +123,6 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
       if (k) item.m = values(m)
       return item
     })
-    updateStroke(items, erase)
     drag.items = items
     if (erase) {
       s.eraserPreview = { layer: l, items }
@@ -128,8 +130,9 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
     } else {
       l.items.push(...items)
       const preview = createPenPreview(head)
-      drag.preview = () => updateStroke(items, false, preview?.())
+      drag.preview = () => updateStroke(drag, preview?.())
     }
+    updateStroke(drag)
     s.selected = erase ? null : items[0].id
     if (!erase) sound.start()
     return drag
@@ -151,7 +154,7 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
         } else if (dist(q, pts.at(-1)) > 0.65) pts.push(sample(pe, q, drag.time))
       }
       if (last !== pts.at(-1)) {
-        if (drag.eraser) updateStroke(drag.items, true)
+        if (drag.eraser) updateStroke(drag)
         else s.penPreview = drag.preview
       }
       sound.move(dist(p, drag.last) / Math.max(1, e.timeStamp - drag.lastTime))

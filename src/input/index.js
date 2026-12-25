@@ -133,7 +133,9 @@ export function setupInput({
     commit,
   })
   const brushDragging = () =>
-    drag?.t === s.tool || (drag?.t === 'bezier' && (s.tool === 'pen' || s.sketching))
+    drag?.t === s.tool ||
+    drag?.t === 'trace' ||
+    (drag?.t === 'bezier' && (s.tool === 'pen' || s.sketching))
   const drawingCursor = createDrawingCursor({
     state: s,
     stage,
@@ -519,7 +521,7 @@ export function setupInput({
       s.traceHit = null
       const source = drag.source
       if (s.traceStyle === 'section' && !sketch.onSection(drag, coords(e)))
-        notify('같은 레이어에서 교차점으로 나뉜 구간의 안쪽을 눌러 주세요.')
+        notify('교차점을 피해 점선을 누르고 강조된 선 위에서 손을 떼세요.')
       else sketch.trace(source ? [source.section?.d ?? source.layer.dividers[source.index]] : [])
       overlay()
     } else if (drag.t === 'vanishing') {

@@ -6,6 +6,70 @@ const button = (page, name) => page.getByRole('button', { name, exact: true })
 const guides = (page) => page.locator('[data-divider]')
 const points = (d) => editablePath(d)[0].nodes
 
+test('all tracing modes keep the pen cursor while hovering, pressing and releasing', async ({
+  page,
+}) => {
+  const { drag } = await setup(page, '', true)
+  await page.keyboard.press('b')
+  await button(page, '직선').click()
+  await drag(200, 450, 1000, 450)
+  await drag(400, 250, 400, 650)
+  await page.keyboard.press('p')
+  const art = page.locator('#art')
+  const icon = page.locator('.pen-cursor-pointer')
+  const ink = page.locator('.pen-cursor-ink')
+  const label = page.locator('.pen-cursor-label')
+  await art.hover()
+  const pen = await icon.innerHTML()
+  const tip = await ink.getAttribute('d')
+  await page.getByRole('checkbox', { name: '따라 그리기' }).check()
+  for (const mode of ['한 획', '교차점까지', '손 보정']) {
+    await button(page, mode).click()
+    await art.hover()
+    await expect(art).toHaveCSS('cursor', 'none')
+    await expect(icon).toBeVisible()
+    expect(await icon.innerHTML()).toBe(pen)
+    await expect(ink).toBeVisible()
+    await expect(ink).toHaveAttribute('d', tip)
+    await expect(label.locator('small')).toHaveText('12 px')
+    await expect(
+      page.locator(mode === '교차점까지' ? '[data-divider-section]' : '[data-divider][data-selected]'),
+    ).toHaveCount(1)
+    await page.mouse.down()
+    await expect(icon).toBeVisible()
+    await expect(label).toBeHidden()
+    await expect(ink).toBeHidden()
+    await page.mouse.up()
+    await expect(icon).toBeVisible()
+    await expect(ink).toBeVisible()
+    await expect(label).toBeVisible()
+  }
+})
+
+test('section mode highlights and traces an isolated line but never erases it', async ({ page }) => {
+  const { click, drag } = await setup(page, '', true)
+  await page.keyboard.press('b')
+  await button(page, '직선').click()
+  await drag(200, 450, 1000, 450)
+  const original = await guides(page).getAttribute('d')
+  await page.keyboard.press('p')
+  await page.getByRole('checkbox', { name: '따라 그리기' }).check()
+  await button(page, '교차점까지').click()
+  await page.locator('#art').hover()
+  await expect(page.locator('[data-divider-section]')).toHaveAttribute('d', original)
+  await drag(600, 450, 600, 200)
+  expect(await save(page)).toHaveLength(0)
+  await click(600, 450)
+  expect((await save(page)).map((item) => item.spine)).toEqual([original])
+  await page.keyboard.press('Control+z')
+  expect(await save(page)).toHaveLength(0)
+  await page.keyboard.press('b')
+  await button(page, '밑그림 선 지우기').click()
+  await button(page, '교차점까지').click()
+  await click(600, 450)
+  await expect(guides(page)).toHaveAttribute('d', original)
+})
+
 test('trim and trace just the section between two intersections and undo independently', async ({
   page,
 }) => {
@@ -41,9 +105,7 @@ test('trim and trace just the section between two intersections and undo indepen
   await expect(guides(page).first()).toHaveAttribute('d', original)
 })
 
-test('assisted tracing follows the drawn portion, keeps freehand samples and restores pen mode', async ({
-  page,
-}) => {
+test('full assist locks beyond 32px, keeps input samples and restores pen mode', async ({ page }) => {
   const { click, drag } = await setup(page)
   await page.keyboard.press('b')
   await button(page, '직선').click()
@@ -55,16 +117,25 @@ test('assisted tracing follows the drawn portion, keeps freehand samples and res
   await button(page, '손 보정').click()
   await page.getByRole('slider', { name: '따라 그리기 강도' }).press('End')
   await click(600, 200)
-  await drag(350, 457, 650, 457)
+  await drag(350, 457, 650, 710)
   const ink = await save(page)
   expect(ink).toHaveLength(1)
-  expect(ink[0].penMode).toBe('free')
+  expect(ink[0].penMode).toBe('edited')
   expect(ink[0].points.length).toBeGreaterThan(2)
   for (const p of ink[0].points) {
     expect(p.y).toBeCloseTo(450, 0)
     expect(p.x).toBeGreaterThan(300)
     expect(p.x).toBeLessThan(700)
   }
+  const [a, b] = points(ink[0].spine)
+  expect(a.y).toBeCloseTo(450, 0)
+  expect(b.y).toBeCloseTo(450, 0)
+  expect(b.x).toBeCloseTo(650, 0)
+  await page.getByRole('slider', { name: '따라 그리기 강도' }).press('ArrowLeft')
+  await drag(350, 457, 650, 710)
+  const partial = (await save(page))[1]
+  expect(partial.penMode).toBe('free')
+  expect(partial.points.at(-1).y).toBeCloseTo(710, 0)
   await trace.uncheck()
   await expect(button(page, '직선')).toHaveAttribute('aria-pressed', 'true')
 })

@@ -10,40 +10,46 @@ function intersections(path, group) {
   for (const other of group) {
     if (other !== path && !other.bounds.intersects(path.bounds, epsilon)) continue
     for (const hit of path.getIntersections(other)) {
-      if (hit.hasOverlap()) return []
+      if (hit.hasOverlap()) return null
       offsets.push(hit.offset)
       if (other === path) offsets.push(hit.intersection.offset)
     }
   }
   const length = path.length
   const sorted = offsets.map((o) => (path.closed && o > length - epsilon ? 0 : o)).sort((a, b) => a - b)
-  return sorted.filter(
-    (offset, i) =>
-      (path.closed || (offset > epsilon && offset < length - epsilon)) &&
-      (!i || offset - sorted[i - 1] > epsilon),
-  )
+  return sorted.filter((offset, i) => !i || offset - sorted[i - 1] > epsilon)
 }
 
 // Keep uncut Bézier handles. Opening a loop at the preceding intersection
 // also handles arcs spanning the original start point.
-export function dividerSection(paths, index, point, guard = 0) {
+export function dividerSection(paths, index, point, guard = 0, { allowWhole = false } = {}) {
   const group = targets(paths)
   const path = group[index]
   if (!cache.has(paths)) cache.set(paths, new Map())
   const byIndex = cache.get(paths)
-  if (!byIndex.has(index)) byIndex.set(index, { cuts: intersections(path, group) })
-  const entry = byIndex.get(index)
-  const { cuts } = entry
-  if (cuts.length < (path.closed ? 2 : 1)) return null
-  const offset = path.getNearestLocation([point.x, point.y]).offset
   const length = path.length
+  if (!byIndex.has(index)) {
+    const hits = intersections(path, group)
+    // Endpoint contacts are ambiguous to tap, but don't split an open line.
+    const cuts = path.closed ? hits : hits?.filter((o) => o > epsilon && o < length - epsilon)
+    byIndex.set(index, { hits, cuts })
+  }
+  const entry = byIndex.get(index)
+  const { hits, cuts } = entry
+  if (!hits || length < epsilon) return null
+  const offset = path.getNearestLocation([point.x, point.y]).offset
   if (
-    cuts.some((cut) => {
+    hits.some((cut) => {
       const distance = Math.abs(cut - offset)
       return (path.closed ? Math.min(distance, length - distance) : distance) <= Math.max(guard, epsilon)
     })
   )
     return null
+  if (cuts.length < (path.closed ? 2 : 1)) {
+    if (!allowWhole) return null
+    entry.result ??= { d: paths[index], rest: [] }
+    return entry.result
+  }
   const next = cuts.findIndex((o) => o > offset)
   const start = next === 0 ? (path.closed ? cuts.at(-1) : 0) : cuts.at(next === -1 ? -1 : next - 1)
   const end = next === -1 ? (path.closed ? cuts[0] : length) : cuts[next]
@@ -67,10 +73,48 @@ export function dividerSection(paths, index, point, guard = 0) {
   return entry.result
 }
 
-// A stroke follows just its starting guide. Crossings never switch the
-// target, and outside the attraction radius the user's motion is unmodified.
+// Projecting individual samples is insufficient at full strength. Fitting a
+// freehand spline through them can cut corners and overshoot tight curves.
+// Instead keep the interval visited on the original path, including reversals.
+function lockedAssist(path) {
+  const { length, closed } = path
+  let first, last, low, high
+  function project(p) {
+    const loc = path.getNearestLocation([p.x, p.y])
+    let offset = loc.offset
+    if (first === undefined) first = low = high = offset
+    else if (closed && length) {
+      // Unwrap a crossing of the seam onto the nearest turn of the loop.
+      offset += Math.round((last - offset) / length) * length
+    }
+    last = offset
+    low = Math.min(low, offset)
+    high = Math.max(high, offset)
+    return { x: loc.point.x, y: loc.point.y }
+  }
+  project.spine = () => {
+    const span = high - low
+    if (span < epsilon) {
+      const p = path.getPointAt(first) ?? path.firstSegment.point
+      return `M${p.x} ${p.y}`
+    }
+    let part = path.clone({ insert: false })
+    if (span < length - epsilon) {
+      const start = closed ? (low + length) % length : low
+      if (closed || start > epsilon) part = part.splitAt(start)
+      if (part.length > span + epsilon) part.splitAt(span)
+    }
+    if (first - low > high - first) part.reverse()
+    return part.pathData
+  }
+  return project
+}
+
+// Partial assistance fades with screen distance. At 100% a stroke stays
+// locked to the original divider, regardless of zoom or pointer distance.
 export function guideAssist(paths, index, zoom, strength) {
   const path = targets(paths)[index]
+  if (strength === 1) return lockedAssist(path)
   return (p) => {
     const loc = path.getNearestLocation([p.x, p.y])
     if (!loc || loc.distance * zoom >= 32) return p
