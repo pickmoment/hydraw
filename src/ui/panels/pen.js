@@ -23,18 +23,20 @@ const spines = {
 const samples = new Map()
 const modes = { free: '자유곡선', line: '직선', bezier: '베지어' }
 const bezierHelp = '점을 찍거나 드래그해 굽힙니다. 첫 점을 누르면 닫히고 Enter로 완료합니다.'
-function sample(tip, compact) {
-  const key = tip + (compact ? '-compact' : '')
-  if (samples.has(key)) return samples.get(key)
+const addTemplate = (cls = '') =>
+  `<button class="${cls}" data-action="gallery:insert">밑그림 템플릿 추가</button>`
+
+function sample(tip) {
+  if (samples.has(tip)) return samples.get(tip)
   const pen = presetPen(tip)
   const points = [0.15, 0.85, 0.56, 0.1].map((p, i) => ({ x: i * 50, y: 0, t: i * 40, p }))
   const d = penOutline({ ...pen, spine: spines[tip], points })
   const grain = pen.penStyle.grain
-  const id = 'brush-grain-' + key
+  const id = 'brush-grain-' + tip
   const defs = grain ? `<defs>${grainPattern(id, 'currentColor', grain)}</defs>` : ''
   const fill = grain ? `url(#${id})` : 'currentColor'
   const svg = `<svg aria-hidden="true" viewBox="0 0 176 64">${defs}<path d="${d}" fill="${fill}" opacity="${pen.opacity}"/></svg>`
-  samples.set(key, svg)
+  samples.set(tip, svg)
   return svg
 }
 
@@ -60,7 +62,7 @@ export function sketchSettings(context, controls) {
     s.eraseDivider = erase
     input.overlay()
   }
-  let body = '<button class="soft" data-action="gallery:insert">밑그림 선 템플릿 추가</button>'
+  let body = addTemplate('soft')
   if (!s.showDividers) body += '<button class="soft" data-action="toggleSketch">밑그림 선 표시</button>'
   body +=
     '<div class="segment">' +
@@ -116,7 +118,7 @@ function traceOption({ state: s, input, toggleSketch }, { checkbox, reopen, $, n
     },
     !available,
   )
-  const add = available ? '' : '<button data-action="gallery:insert">밑그림 추가</button>'
+  const add = available ? '' : addTemplate()
   return (
     `<div class="line trace-option"><label class="row option">${toggle}따라 그리기</label>${add}</div>` +
     (s.tracing
@@ -126,7 +128,7 @@ function traceOption({ state: s, input, toggleSketch }, { checkbox, reopen, $, n
 }
 
 export function penSettings(context, controls, item) {
-  const { state: s, input, commit, paint, compact } = context
+  const { state: s, input, commit, paint } = context
   const { cmd, segment, range, sel, row, note, reopen, advanced } = controls
   const drawing = !item
   const settings = item
@@ -192,7 +194,7 @@ export function penSettings(context, controls, item) {
     Object.entries(penPresets)
       .map(([tip, { label }]) =>
         cmd(
-          sample(tip, compact) + label,
+          sample(tip) + label,
           () => {
             const { size, opacity, penStyle } = presetPen(tip)
             update({ tip, opacity, ...(drawing ? { size } : {}) }, penStyle)
@@ -209,7 +211,6 @@ export function penSettings(context, controls, item) {
     '</div>'
   body += slider(drawing ? '굵기' : '선 굵기', 'size', 1, 180, ' px', 1)
   body += slider('불투명도', 'opacity', 1)
-  if (compact) return body
   let details = ''
   if (!s.tracing && (!settings.penMode || settings.penMode === 'free'))
     details += slider('손떨림 보정', 'smoothing')

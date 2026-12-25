@@ -385,7 +385,7 @@ test('the board spans the page while all six media stay inside the face', async 
     materials.add(JSON.stringify(sample))
   }
   expect(materials.size).toBe(6)
-  await panel.getByLabel('바탕색').fill('#fef0df')
+  await panel.getByLabel('배경색').fill('#fef0df')
   await panel.getByLabel('결 크기 값').fill('135')
   await panel.getByLabel('결 크기 값').press('Enter')
   await panel.locator('summary').click()

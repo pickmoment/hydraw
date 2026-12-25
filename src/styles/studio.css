@@ -26,24 +26,6 @@
   background: var(--pale);
   color: var(--blue);
 }
-#inspector-tabs button {
-  font-size: 13px;
-  font-weight: 550;
-  color: var(--gray);
-}
-#inspector-tabs button.active {
-  color: var(--ink);
-  font-weight: 650;
-}
-#inspector-tabs {
-  margin: 11px 14px 0;
-  flex: none;
-  padding: 4px;
-  border-radius: 10px;
-}
-#inspector-tabs button.active {
-  box-shadow: 0 1px 4px #22294020;
-}
 #properties {
   padding: 13px 16px 18px;
   gap: 12px;
@@ -58,7 +40,7 @@
   padding: 1px 5px;
   border-bottom-width: 1px;
 }
-.detail-button {
+.properties-heading :is(.detail-button, .panel-close) {
   color: var(--gray);
   min-height: 28px;
   min-width: 28px;
@@ -246,11 +228,10 @@
   #panel:not(.popover) h2 {
     font-size: 14px;
   }
-  #panel .row:has([title='새 레이어']) {
-    justify-content: space-between;
-    gap: 1px;
+  #panel.inline-tool-settings {
+    padding: 0;
   }
-  #panel .row .soft {
+  #panel:not(.inline-tool-settings) .row .soft {
     padding-inline: 7px;
   }
   #dock .tool-settings-hint {
@@ -309,7 +290,8 @@
     padding: 0;
   }
   #side .layer-button {
-    max-width: 135px;
+    max-width: 145px;
+    white-space: nowrap;
   }
   #zoom {
     container-type: inline-size;
@@ -318,13 +300,9 @@
     #tool-summary {
       display: none;
     }
-    #side .layer-button {
-      max-width: 100px;
-    }
   }
   @container (width < 565px) {
-    #zoom .sep,
-    #side .layer-button span {
+    #zoom .sep {
       display: none;
     }
     #zoom button {
@@ -381,7 +359,7 @@
   #inspector-body {
     display: contents;
   }
-  #inspector-tabs,
+  #tool-return,
   #splitter,
   #properties,
   #recent-colors,
@@ -436,14 +414,6 @@
   #colors .swatch {
     scroll-snap-align: start;
   }
-  @supports (width: round(down, 100%, 40px)) {
-    #colors {
-      justify-content: space-evenly;
-    }
-    #colors .swatches {
-      flex: 0 0 round(down, calc(100% - 44px), 40px);
-    }
-  }
   #panel:not(.popover) {
     border-radius: 16px;
     padding: 12px 14px;
@@ -456,10 +426,6 @@
   }
   #panel .row .soft {
     padding-inline: 6px;
-  }
-  #panel .row:has([title='새 레이어']) {
-    justify-content: space-between;
-    gap: 1px;
   }
 }
 @media (max-width: 899px) and (min-height: 600px), (orientation: portrait) and (max-height: 599px) {
@@ -530,9 +496,6 @@
   #quick-tool span {
     display: none;
   }
-  #side .layer-button {
-    max-width: 64px;
-  }
 }
 @media (max-height: 599px) and (orientation: landscape) {
   #workspace-controls {
@@ -540,8 +503,13 @@
   }
 }
 @media (max-width: 620px) and (max-height: 599px) and (orientation: landscape) {
-  #side .layer-button span {
+  #side .layer-button .i {
     display: none;
+  }
+  #side .pinned::after {
+    left: auto;
+    right: -2px;
+    top: 0;
   }
 }
 @media (max-width: 540px) and (max-height: 599px) and (orientation: landscape) {
@@ -594,10 +562,103 @@
     animation: none !important;
   }
 }
-#side .board-label {
+#side .board-label,
+#side .layer-button small {
   display: none;
 }
+/* Leave the default seven colors and the color wheel within reach on phones. */
+@media (max-width: 600px) and (orientation: portrait) {
+  :root {
+    --phone-controls: 86px;
+  }
+  #workspace-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'tool options' 'colors colors';
+    height: var(--phone-controls);
+    padding: 4px 6px;
+    gap: 2px 4px;
+  }
+  #quick-tool {
+    grid-area: tool;
+    justify-self: start;
+    max-width: 100%;
+    background: var(--soft);
+    color: var(--ink);
+  }
+  #quick-tool span {
+    display: block;
+    max-width: none;
+  }
+  #quick-tool svg:last-child {
+    display: block;
+  }
+  #side {
+    grid-area: options;
+    padding: 0;
+    border: none;
+  }
+  #side button {
+    width: auto;
+    gap: 5px;
+    padding-inline: clamp(5px, 2vw, 12px);
+    font-size: 12px;
+  }
+  #side .layer-button {
+    max-width: 32vw;
+  }
+  #side .board-label {
+    display: inline;
+  }
+  #colors {
+    grid-area: colors;
+    padding: 0;
+    gap: max(0px, (100vw - 332px) / 7);
+    --chip: min(40px, (100vw - 12px) / 8);
+  }
+  #colors .swatches {
+    justify-content: space-between;
+  }
+  #colors button {
+    width: var(--chip);
+    height: var(--chip);
+  }
+  #panel:not(.popover),
+  #toast,
+  #selection.lower {
+    bottom: calc(var(--control-bottom) + var(--phone-controls) + 6px);
+  }
+  #panel:not(.popover) {
+    max-height: calc(100% - var(--control-bottom) - var(--phone-controls) - 16px);
+  }
+  #panel[data-pos='left'] .color-field {
+    height: clamp(92px, 12vh, 120px);
+  }
+  #panel[data-pos='left'] #panel-body {
+    gap: 9px;
+  }
+  #panel[data-pos='left'] {
+    max-height: min(48%, calc(100% - var(--control-bottom) - var(--phone-controls) - 16px));
+  }
+  #panel:is([data-pos='tool'], [data-pos='text']) {
+    max-height: min(45%, calc(100% - var(--control-bottom) - var(--phone-controls) - 16px));
+  }
+  #panel:is([data-pos='tool'], [data-pos='text']):has(details[open]) {
+    max-height: min(64%, calc(100% - var(--control-bottom) - var(--phone-controls) - 16px));
+  }
+}
 @container (width >= 840px) {
+  #footer-side #side .layer-button small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: inherit;
+  }
+  #footer-side #side .layer-button span {
+    flex: none;
+  }
+}
+@container (width >= 575px) {
   #footer-side #side button[data-action='panel:board'] {
     width: auto;
     gap: 5px;

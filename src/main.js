@@ -11,16 +11,18 @@ import { createActions } from './editor/actions.js'
 import { createFiles } from './io/files.js'
 import { setupInput } from './input/index.js'
 import { positionToolPanel, showPanels } from './ui/panels/index.js'
+import { drawLayerPreviews } from './ui/panels/layers.js'
 import { createStudio } from './ui/panels/studio.js'
 import { createToolbar } from './ui/toolbar.js'
 import { createDialogs } from './ui/dialogs.js'
 import { managePalettes } from './ui/panels/palettes.js'
-import { $, btn, notify } from './ui/dom.js'
+import { $, btn, notify, hintOnce } from './ui/dom.js'
 import { initFonts } from './text/fonts.js'
 import { selectedItems } from './scene/selection.js'
 import { recolor } from './scene/object.js'
 
 const state = createState(project(templates[0]))
+const starterId = state.doc.docId
 const session = await startSession(state, notify, () => status())
 const { drawings } = session
 try {
@@ -56,7 +58,6 @@ const {
   defaultKeys,
   commit,
   update,
-  dock,
 })
 const files = createFiles({
   state,
@@ -90,6 +91,7 @@ const input = setupInput({
 })
 const context = {
   state,
+  getFrame: () => drawings.history.frame,
   panel,
   btn,
   tools,
@@ -144,8 +146,16 @@ const action = createActions({
   shortcuts,
 })
 
+let layerUpdate
 function commit() {
-  if (drawings.add(state.doc)) session.persist()
+  if (drawings.add(state.doc)) {
+    session.persist()
+    if (state.panel === 'layers' && !layerUpdate)
+      layerUpdate = requestAnimationFrame(() => {
+        layerUpdate = null
+        if (state.panel === 'layers') drawLayerPreviews(panel, state.doc, drawings.history.frame)
+      })
+  }
   paint()
   input.overlay()
 }
@@ -162,11 +172,12 @@ function close() {
   const wasSym = state.panel === 'sym'
   state.panel = ''
   if (wasSym) input.overlay()
-  panel.hidden = true
-  panel.replaceChildren()
   for (const b of document.querySelectorAll('[data-action^="panel:"]')) b.classList.remove('active')
   rails()
   studio.render()
+  panel.hidden = true
+  panel.style.translate = ''
+  panel.replaceChildren()
   if (returnFocus && panelTrigger) {
     // The dock and inspector buttons may have been rebuilt while the panel was open.
     const target = panelTrigger.getClientRects().length
@@ -199,15 +210,30 @@ function open(p) {
   rails()
   panels()
   if (changed) {
-    panel.scrollTop = 0
+    if (!panel.classList.contains('inline-tool-settings')) panel.scrollTop = 0
+    if (p === 'layers' && (keyboard || !trigger.closest('.layer-button'))) {
+      panel.querySelector('.current .grow')?.focus({ preventScroll: true })
+      return
+    }
+    const advanced =
+      trigger.classList.contains('detail-button') && panel.querySelector('.advanced-settings')
+    if (advanced) {
+      advanced.open = true
+      const summary = advanced.querySelector('summary')
+      summary.scrollIntoView({ block: 'center' })
+      summary.focus({ preventScroll: true })
+      return
+    }
     if (
       panel.classList.contains('popover') ||
       inside ||
       (keyboard && !trigger.classList.contains('tool') && !input.text.active)
     ) {
-      const first = [...panel.querySelectorAll('#panel-body :is(button, select, input):enabled')].find(
-        (item) => item.getClientRects().length,
-      )
+      const first = [
+        ...panel.querySelectorAll(
+          ':is(#panel-body, #properties) :is(button, select, input):enabled:not(.panel-close)',
+        ),
+      ].find((item) => item.getClientRects().length)
       ;(first ?? panel.querySelector('.panel-close')).focus({ preventScroll: true })
     }
   }
@@ -236,6 +262,8 @@ function tool(t, explicit = false) {
   if (t !== 'transform') state.selected = null
   if (t === 'text') open('tool')
   else close()
+  if (explicit && !state.panel && !$('#inspector').offsetWidth)
+    hintOnce('settings', '선택한 도구를 한 번 더 누르면 설정이 열려요.')
   input.overlay()
 }
 function color(c) {
@@ -256,6 +284,8 @@ function color(c) {
   }
   colors()
   dock()
+  const background = panel.querySelector('.layer-background')
+  if (background) background.textContent = '배경색 적용 ' + state.color
 }
 function step(dir) {
   const doc = drawings.step(dir)
@@ -309,7 +339,7 @@ function canvasView() {
 }
 
 function panels() {
-  studio.render()
+  if (studio.render()) return
   if (!state.panel) {
     panel.hidden = true
     return
@@ -336,6 +366,8 @@ new ResizeObserver(() => positionToolPanel(panel)).observe(panel)
 
 update()
 input.fit()
+if (state.doc.docId === starterId)
+  hintOnce('welcome', '예제 그림을 눌러 편집하거나 왼쪽 위 로고로 새 그림을 시작하세요.')
 initFonts()
   .then(() => {
     if (state.tool === 'text') panels()

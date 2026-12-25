@@ -2,7 +2,7 @@ import { icon } from '../icons.js'
 import { createControls } from './controls.js'
 import { filePanel, exportPanel, soundPanel } from './file.js'
 import { toolPanel, symmetryPanel, dividerSelectionControls } from './tools.js'
-import { layersPanel, bindLayersPanel } from './layers.js'
+import { layersPanel, bindLayerSheet } from './layers.js'
 import { boardPanel } from './board.js'
 import { colorPanel, bindColorInputs } from './color.js'
 import { bindTextPanel } from './text.js'
@@ -13,7 +13,7 @@ const panels = {
   sound: { title: '소리', render: soundPanel },
   tool: { title: '도구 설정', render: toolPanel, mount: bindTextPanel },
   sym: { title: '대칭', render: symmetryPanel, position: 'right' },
-  layers: { title: '레이어', render: layersPanel, mount: bindLayersPanel, position: 'right' },
+  layers: { title: '레이어', render: layersPanel, mount: bindLayerSheet, position: 'layers' },
   board: { title: '그림판', render: boardPanel, position: 'right' },
   color: { title: '색상', render: colorPanel, mount: bindColorInputs, position: 'left' },
 }
@@ -31,6 +31,11 @@ export function positionToolPanel(panel) {
 export function showPanels(context) {
   const { state, panel, tools, open, close } = context
   const key = state.panel
+  panel.style.translate = ''
+  if (key !== 'layers' || panel.hidden || panel.dataset.pos !== 'layers') {
+    delete panel.dataset.sheet
+    delete panel.dataset.currentLayer
+  }
   const { title, render, mount, position } = panels[key]
   const controls = createControls(panel, () => open(key))
   const body =
@@ -58,11 +63,13 @@ export function showPanels(context) {
     panel.dataset.settings === settingsKey &&
     panel.classList.contains('settings-collapsed')
   const toggle =
-    key === 'color'
-      ? `<button class="mobile-palettes" data-action="palettes" aria-label="팔레트 관리" aria-haspopup="dialog">${icon('Palette', 17)}팔레트 관리</button>`
-      : key === 'tool'
-        ? `<button class="settings-toggle" type="button" aria-controls="panel-body">${icon('ChevronDown', 17)}</button>`
-        : ''
+    key === 'layers'
+      ? '<button type="button" class="sheet-toggle" aria-controls="panel-body"></button>'
+      : key === 'color'
+        ? `<button class="mobile-palettes" data-action="palettes" aria-label="팔레트 관리" aria-haspopup="dialog">${icon('Palette', 17)}팔레트 관리</button>`
+        : key === 'tool'
+          ? `<button class="settings-toggle" type="button" aria-controls="panel-body">${icon('ChevronDown', 17)}</button>`
+          : ''
   panel.hidden = false
   panel.dataset.settings = settingsKey
   panel.dataset.pos = isText ? 'text' : (position ?? key)

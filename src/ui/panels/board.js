@@ -71,7 +71,7 @@ export function boardPanel({ state, paint, commit }, controls) {
     controls,
     100,
   )
-  body += `<div class="board-color">${colorWell('바탕색', pickerHex(doc.bg), (v) => {
+  body += `<div class="board-color">${colorWell('배경색', pickerHex(doc.bg), (v) => {
     doc.bg = v
     commit()
     controls.reopen()
@@ -101,7 +101,7 @@ export function boardPanel({ state, paint, commit }, controls) {
   return (
     body +
     note(
-      '그림판을 바꾸면 그림 전체에 재질과 기본 바탕색이 적용됩니다. 면마다 다른 화풍은 채우기에서 고르세요.',
+      '그림판을 바꾸면 그림 전체에 재질과 기본 배경색이 적용됩니다. 면마다 다른 화풍은 채우기에서 고르세요.',
     )
   )
 }

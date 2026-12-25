@@ -1,0 +1,89 @@
+.layer-blend {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.layer-blend select {
+  width: 60%;
+  font-weight: 400;
+}
+#panel[data-pos='layers'] h2 {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#panel[data-pos='layers'] #panel-body > .row {
+  justify-content: space-between;
+  gap: 1px;
+}
+#panel[data-pos='layers'] {
+  scroll-padding-block: 58px 6px;
+}
+@media (min-width: 900px) and (min-height: 600px) {
+  #tool-return {
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 0 10px;
+    margin: 5px 6px 0;
+    color: var(--gray);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  #tool-return small {
+    margin-left: auto;
+    font-weight: 500;
+  }
+  #panel[data-pos='layers'] .sheet-toggle {
+    display: none;
+  }
+  #panel[data-pos='layers'] > .heading {
+    border-bottom: 1px solid var(--line);
+  }
+}
+@media (max-width: 899px), (max-height: 599px) {
+  #panel[data-pos='layers'] {
+    --sheet-max: calc(100% - var(--control-bottom) - 68px);
+    bottom: calc(var(--control-bottom) + 56px);
+    top: auto;
+    height: min(48%, var(--sheet-max));
+    max-height: var(--sheet-max);
+  }
+  #panel[data-sheet='full'] {
+    height: var(--sheet-max);
+  }
+  #panel[data-pos='layers'] > .heading {
+    touch-action: none;
+    padding: 10px 0 4px;
+    cursor: ns-resize;
+    margin: -12px 0 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  #panel[data-pos='layers'] > .heading::before {
+    content: '';
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 36px;
+    height: 4px;
+    border-radius: 4px;
+    background: var(--dot);
+  }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  #panel[data-pos='layers'] {
+    --sheet-max: calc(100% - var(--control-bottom) - var(--phone-controls) - 16px);
+    bottom: calc(var(--control-bottom) + var(--phone-controls) + 6px);
+  }
+}
+@media (max-height: 599px) and (orientation: landscape) {
+  #panel[data-pos='layers'] {
+    --sheet-max: calc(100% - var(--control-bottom) - 64px);
+    bottom: var(--control-bottom);
+    height: min(74%, var(--sheet-max));
+  }
+  #panel[data-sheet='full'] {
+    --sheet-max: calc(100% - var(--control-bottom) - 10px);
+    height: var(--sheet-max);
+  }
+}

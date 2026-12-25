@@ -88,6 +88,7 @@ header .title[aria-expanded='true'] {
   align-items: center;
   gap: 6px;
   font-size: 12px;
+  white-space: nowrap;
 }
 #status button,
 #save-alert button {

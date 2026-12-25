@@ -49,7 +49,7 @@ export function bindSize(modal, preview) {
   function refresh() {
     const size = readSize(modal)
     for (const button of modal.querySelectorAll(
-      '.gallery [data-action^="new:"], [data-action^="sketch:"], [data-action="applySize"]',
+      '.gallery [data-action^="new:"], [data-action="newSvg:gallery"], [data-action^="sketch:"], [data-action="applySize"]',
     ))
       button.disabled = !size
     swap.disabled = !size

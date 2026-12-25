@@ -20,6 +20,15 @@
   opacity: 1;
   transform: translate(-50%, 0);
 }
+#toast.hint {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: var(--float);
+  line-height: 1.5;
+  word-break: keep-all;
+  text-wrap: balance;
+}
 dialog {
   padding: 24px;
   width: min(620px, 94vw);
@@ -447,7 +456,6 @@ dialog:has(.gallery-layout, .drawing-library-content) > .heading {
   color: var(--gray);
 }
 .gallery-start {
-  grid-template-columns: 1fr 1fr;
   margin-top: -6px;
 }
 .gallery-start button {
@@ -608,6 +616,9 @@ dialog:has(.gallery-layout, .drawing-library-content) > .heading {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
+  .gallery-start [data-action='new:0'] {
+    grid-column: 1 / -1;
+  }
   dialog {
     padding: 16px;
   }
@@ -642,6 +653,7 @@ dialog:has(.gallery-layout, .drawing-library-content) > .heading {
   .drawing-open .drawing-info small {
     white-space: normal;
     line-height: 1.45;
+    word-break: keep-all;
   }
   .drawing-row-actions {
     padding-inline: 2px 0;
@@ -651,6 +663,20 @@ dialog:has(.gallery-layout, .drawing-library-content) > .heading {
   }
   .drawing-actions > button {
     padding-inline: 10px;
+  }
+  .drawing-library-actions .drawing-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .drawing-library-actions .primary {
+    grid-column: 1 / -1;
+  }
+  .drawing-library-actions .drawing-actions button {
+    padding-inline: 4px;
+    gap: 5px;
+    font-size: 12px;
+    white-space: nowrap;
   }
 }
 dialog #movie {

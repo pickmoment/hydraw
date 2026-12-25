@@ -64,7 +64,7 @@ test('new drawing shortcut offers file opening independently of size', async ({ 
   await page.locator('#canvasWidth').fill('0')
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
-    page.locator('.gallery').getByText('파일 열기').click(),
+    page.locator('.gallery').getByText('프로젝트 열기').click(),
   ])
   await expect(page.locator('#modal')).toBeHidden()
   await chooser.setFiles([])
@@ -174,19 +174,20 @@ test('the layer button follows automatic layers, manual selection and rename', a
   await page.setViewportSize({ width: 390, height: 844 })
   await setup(page)
   const label = page.locator('[data-action="panel:layers"]')
-  await expect(label).toHaveText('선화')
+  await expect(label.locator('span')).toHaveText('레이어 3')
+  await expect(label).toHaveAccessibleName(/선화 · 자동/)
   await page.locator('[data-action="tool:fill"]').click()
-  await expect(label).toHaveText('면 채색')
+  await expect(label).toHaveAccessibleName(/면 채색 · 자동/)
   await page.locator('[data-action="panel:layers"]').click()
   const panel = page.locator('#panel')
   await panel.getByRole('button', { name: '밑그림', exact: true }).click()
-  await expect(label).toHaveText('밑그림')
+  await expect(label).toHaveAccessibleName(/밑그림 · 직접 선택/)
   await panel.getByTitle('이름 변경').click()
   await page.getByRole('textbox', { name: '이름', exact: true }).fill('스케치')
   await page.getByRole('button', { name: '확인', exact: true }).click()
-  await expect(label).toHaveText('스케치')
+  await expect(label).toHaveAccessibleName(/스케치 · 직접 선택/)
   await page.keyboard.press('Control+z')
-  await expect(label).toHaveText('밑그림')
+  await expect(label).toHaveAccessibleName(/밑그림 · 직접 선택/)
 })
 
 test('pressing the active tool opens details without changing the drawing area', async ({
@@ -209,7 +210,7 @@ test('pressing the active tool opens details without changing the drawing area',
     const dock = page.locator('#workspace-controls')
     const settings = page.locator('#dock .tool.active')
     await expect(dock.getByRole('button', { name: '색상 만들기' })).toBeInViewport({ ratio: 1 })
-    await expect(page.locator('#side').getByRole('button', { name: '레이어' })).toBeVisible()
+    await expect(page.locator('#side .layer-button')).toBeVisible()
     await expect(dock.getByRole('button', { name: '도구 설정' })).toHaveCount(0)
     await expect(page.locator('#panel')).toBeHidden()
     await page.screenshot({ path: info.outputPath(width + '-canvas.png') })
@@ -223,7 +224,8 @@ test('pressing the active tool opens details without changing the drawing area',
     if (width >= 900) {
       expect(popup.x).toBeGreaterThan(before.x + before.width)
       expect(popup.x + popup.width).toBeCloseTo(width)
-      expect(popup.y).toBeGreaterThan((await page.locator('#inspector-tabs').boundingBox()).y)
+      const palette = await dock.boundingBox()
+      expect(popup.y).toBeCloseTo(palette.y + palette.height, 0)
     } else {
       expect(popup.y + popup.height).toBeLessThan(button.y)
       expect(popup.x).toBeLessThan(button.x + button.width / 2)
@@ -237,6 +239,8 @@ test('pressing the active tool opens details without changing the drawing area',
     else expect(expanded.height).toBeGreaterThan(popup.height)
     expect(expanded.y + expanded.height).toBeLessThanOrEqual(height)
     await page.screenshot({ path: info.outputPath(width + '-details.png') })
+    await panel.getByText('세부 설정', { exact: true }).click()
+    await expect(panel.getByRole('slider', { name: '필압 감도' })).toBeHidden()
     expect(await art.boundingBox()).toEqual(before)
     await settings.press('Enter')
     await expect(settings).toHaveAttribute('aria-expanded', 'false')
@@ -245,7 +249,7 @@ test('pressing the active tool opens details without changing the drawing area',
   }
 })
 
-test('expanded settings scroll below the fixed palette and inspector tabs', async ({ page }) => {
+test('expanded settings scroll below the fixed palette', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 600 })
   await page.goto('/')
   await page.locator('[data-action="tool:pen"]').click()
@@ -258,14 +262,11 @@ test('expanded settings scroll below the fixed palette and inspector tabs', asyn
   const initial = await panel.evaluate((el) => el.scrollHeight)
   await summary.click()
   expect(await panel.boundingBox()).toEqual(compact)
-  const tabs = await page.locator('#inspector-tabs').boundingBox()
-  expect(controls.y + controls.height).toBeLessThanOrEqual(tabs.y)
-  expect(tabs.y + tabs.height).toBeLessThanOrEqual(compact.y)
+  expect(controls.y + controls.height).toBeCloseTo(compact.y, 0)
   expect(await panel.evaluate((el) => el.scrollHeight)).toBeGreaterThan(initial)
   await panel.getByRole('slider', { name: '거칠기' }).scrollIntoViewIfNeeded()
   await expect(panel.getByRole('slider', { name: '거칠기' })).toBeInViewport()
   expect(await page.locator('#workspace-controls').boundingBox()).toEqual(controls)
-  expect(await page.locator('#inspector-tabs').boundingBox()).toEqual(tabs)
 
   await summary.click()
   await expect.poll(() => panel.boundingBox()).toEqual(compact)

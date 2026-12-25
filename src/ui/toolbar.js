@@ -26,8 +26,8 @@ export function createToolbar({ state, session, tools, activeLayer }) {
  <button class="drawing-library" data-action="drawingList" title="그림 목록" aria-label="그림 목록" aria-haspopup="dialog">${icon('Images', 18)}<span class="label">그림 목록</span></button>
  <div class="sep"></div><div class="history">${btn('undo', 'Undo2', '실행 취소 (Ctrl+Z)', '', 18)}${btn('redo', 'Redo2', '다시 실행 (Ctrl+Shift+Z)', '', 18)}</div>
  <div class="sep"></div>
- ${btn('focusMode', 'Focus', '집중 모드 (Tab)', 'focus-toggle', 18)}
- <button class="play" data-action="movie" title="타임랩스 재생" aria-label="과정 보기">${icon('Play', 16)}<span class="label">과정 보기</span></button>
+ <button class="focus-toggle" data-action="focusMode" title="집중 모드 (1)" aria-label="집중 모드" aria-keyshortcuts="1">${icon('Focus', 18)}</button>
+ <button class="play" data-action="movie" title="과정 보기" aria-label="과정 보기">${icon('Play', 16)}<span class="label">과정 보기</span></button>
  <button class="primary" data-action="panel:export" title="내보내기" aria-label="내보내기">${icon('Download', 17)}<span class="label">내보내기</span></button>`
     $('.doc-size').textContent =
       `${state.doc.width.toLocaleString('en-US')} × ${state.doc.height.toLocaleString('en-US')} px`
@@ -58,13 +58,20 @@ export function createToolbar({ state, session, tools, activeLayer }) {
     const headerStatus = $('#status')
     headerStatus.innerHTML = warning
       ? btn('saveRecovery', 'CloudOff', label, '', 17)
-      : icon(saved, 16) + '<span>' + (saved === 'Loader' ? '저장 중' : '저장됨') + '</span>'
+      : icon(saved, 16) + '<span>' + label + '</span>'
     headerStatus.title = label
     saveAlert.hidden = !warning
     const alertLabel = saveAlert.querySelector('span')
     if (alertLabel.textContent !== label) alertLabel.textContent = label
-    $('[data-action=undo]').disabled = !drawings.canStep(-1)
-    $('[data-action=redo]').disabled = !drawings.canStep(1)
+    for (const dir of [-1, 1]) {
+      const undo = dir < 0
+      const button = $(undo ? '[data-action=undo]' : '[data-action=redo]')
+      const label = undo ? '실행 취소 (Ctrl+Z)' : '다시 실행 (Ctrl+Shift+Z)'
+      const destination = drawings.stepDestination(dir)
+      button.disabled = !drawings.canStep(dir)
+      button.title = destination ? `${label} · ‘${destination}’ 그림으로 이동` : label
+      button.setAttribute('aria-label', button.title)
+    }
   }
   const recents = []
   $('.color-heading [data-action=pick]').innerHTML = icon('Pipette', 17)
@@ -169,6 +176,10 @@ export function createToolbar({ state, session, tools, activeLayer }) {
         return `<button class="tool ${active ? 'active' : ''}" tabindex="${active ? 0 : -1}" aria-keyshortcuts="${state.keys[k]}" aria-pressed="${active}"${settings} data-action="tool:${k}" title="${tools[k]} (${state.keys[k]}) · 한 번 더 눌러 설정">${toolArt(k)}<span>${tools[k]}</span>${hint}</button>`
       })
       .join('')
+    bar.insertAdjacentHTML(
+      'beforeend',
+      `<button class="symmetry-tool" data-action="panel:sym" tabindex="-1" aria-label="대칭" aria-pressed="${state.sym}" aria-controls="panel" aria-expanded="${state.panel === 'sym'}" title="대칭 설정 · ${state.sym ? '켬' : '끔'}">${icon('FlipHorizontal2', 21)}<span>대칭</span></button>`,
+    )
     if (focused) bar.querySelector(`[data-action="${focused}"]`)?.focus({ preventScroll: true })
   }
   function rails() {
@@ -180,23 +191,20 @@ export function createToolbar({ state, session, tools, activeLayer }) {
     side.innerHTML = [
       ['layers', 'Layers', '레이어'],
       ['board', 'PanelsTopLeft', '그림판'],
-      ['sym', 'FlipHorizontal2', '대칭'],
     ]
       .map(([k, i, n]) => {
         const layers = k === 'layers'
-        const label = layers ? `레이어 · ${esc(layer.name)}` : n
-        const title = layers && state.pin ? `직접 선택 · ${esc(layer.name)}` : label
-        const cls = [
-          on(k) || (k === 'sym' && state.sym ? 'active' : ''),
-          layers ? 'layer-button' : '',
-          layers && state.pin ? 'pinned' : '',
-        ].join(' ')
+        const label = layers
+          ? `레이어 ${state.doc.layers.length}개 · ${esc(layer.name)} · ${state.pin ? '직접 선택' : '자동'}${layer.locked ? ' · 잠김' : ''}${layer.visible ? '' : ' · 숨김'}`
+          : n
+        const title = layers && !Object.values(state.keys).includes('L') ? label + ' (L)' : label
+        const cls = [on(k), layers ? 'layer-button' : '', layers && state.pin ? 'pinned' : ''].join(' ')
         const caption = layers
-          ? `<span>${esc(layer.name)}</span>`
-          : k === 'board'
-            ? '<span class="board-label">그림판</span>'
-            : ''
-        return `<button data-action="panel:${k}" title="${title}" aria-label="${label}" aria-controls="panel" aria-expanded="${state.panel === k}" class="${cls}">${icon(i, 18)}${caption}</button>`
+          ? `<span>레이어 ${state.doc.layers.length}</span><small>· ${esc(layer.name)}</small>`
+          : `<span class="${k}-label">${n}</span>`
+        const shortcut =
+          layers && !Object.values(state.keys).includes('L') ? 'aria-keyshortcuts="L"' : ''
+        return `<button data-action="panel:${k}" ${shortcut} title="${title}" aria-label="${label}" aria-controls="panel" aria-expanded="${state.panel === k}" class="${cls}">${icon(i, 18)}${caption}</button>`
       })
       .join('')
     $('#utility').innerHTML =

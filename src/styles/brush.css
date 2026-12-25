@@ -4,6 +4,10 @@
   color: var(--blue);
   background: var(--pale);
 }
+#properties :is(.pen-properties, .brush-library) > summary {
+  min-height: 32px;
+  padding-block: 7px;
+}
 .trace-option label:has(:disabled) {
   color: var(--gray);
   cursor: default;

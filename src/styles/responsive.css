@@ -91,7 +91,7 @@
   #dock button {
     flex: 1;
     min-width: 0;
-    font-size: min(11px, 2.85vw);
+    font-size: min(11px, 2.8vw);
     height: 100%;
     gap: 4px;
     border-radius: 7px;
@@ -101,7 +101,7 @@
     height: 20px;
   }
   #dock [data-action='tool:touch'] {
-    flex-grow: 1.15;
+    flex-grow: 1.25;
   }
   #zoom {
     top: 10px;

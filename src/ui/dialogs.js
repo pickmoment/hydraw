@@ -10,7 +10,7 @@ const drawingNames = new Intl.Collator('ko-KR', { numeric: true })
 const modifiedDate = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
 const byModifiedDate = (a, b) => (b.modified || 0) - (a.modified || 0)
 
-export function createDialogs({ state, modal, drawings, tools, defaultKeys, commit, update, dock }) {
+export function createDialogs({ state, modal, drawings, tools, defaultKeys, commit, update }) {
   let previews
   let searchText = ''
   let sortBy = 'added'
@@ -56,7 +56,8 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
       `<div class="drawing-library-content stack"><div class="drawing-library-actions">
         <div class="row drawing-actions">
           <button class="primary" data-action="gallery">${icon('FilePlus2', 16)}새 그림</button>
-          <button class="soft" data-action="load:gallery">${icon('FolderOpen', 16)}파일 열기</button>
+          <button class="soft" data-action="newSvg">${icon('FileCode2', 16)}SVG로 새 그림</button>
+          <button class="soft" data-action="load">${icon('FolderOpen', 16)}프로젝트 열기</button>
         </div>
         <div class="row drawing-actions">
           <button data-action="libraryBackup">${icon('Download', 16)}목록 백업</button>
@@ -135,7 +136,7 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
         <p class="recovery-message" role="status">${esc(warning())}</p>
         <div class="row drawing-actions">
           <button class="primary" type="button" id="retrySave">다시 저장</button>
-          <button class="soft" data-action="save">현재 그림 저장</button>
+          <button class="soft" data-action="save">Hydraw 파일 저장</button>
           <button class="soft" data-action="libraryBackup">목록 백업</button>
           ${session.hasRecoveryBackup ? '<button class="soft" type="button" id="downloadRecovery">복구 데이터 받기</button>' : ''}
         </div>
@@ -173,7 +174,7 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
   }
   function gallery(mode) {
     if (mode === 'insert') {
-      dialog('현재 그림에 밑그림 선 추가', sketchGallery(true))
+      dialog('밑그림 템플릿 추가', sketchGallery(true))
       bindSketches(modal, state.doc)
       return
     }
@@ -193,7 +194,8 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
           <div class="gallery-size stack">${sizeFields()}</div>
           <div class="gallery gallery-start">
             <button data-action="new:0"><canvas aria-hidden="true"></canvas>빈 캔버스</button>
-            <button data-action="load:gallery">${icon('FolderOpen', 18)}파일 열기</button>
+            <button data-action="newSvg:gallery">${icon('FileCode2', 18)}SVG로 새 그림</button>
+            <button data-action="load">${icon('FolderOpen', 18)}프로젝트 열기</button>
           </div>
         </div>
         <section aria-labelledby="gallery-templates">
@@ -214,7 +216,7 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
             </button></li>`
             })
             .join('')}</ul>
-          <button class="soft gallery-save" data-action="save">${icon('Save', 16)}현재 그림 저장</button>
+          <button class="soft gallery-save" data-action="save">${icon('Save', 16)}Hydraw 파일 저장</button>
         </aside>
       </div>`,
     )
@@ -291,6 +293,7 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
       `<dl>${items.map(([label, key]) => `<div class="line"><dt>${label}</dt><dd><kbd>${key}</kbd></dd></div>`).join('')}</dl>`
     const toolKeys = Object.entries(tools).map(([id, label]) => [label, state.keys[id]])
     if (!Object.values(state.keys).includes('C')) toolKeys.push(['색상 패널', 'C'])
+    if (!Object.values(state.keys).includes('L')) toolKeys.push(['레이어 목록', 'L'])
     toolKeys.push(['스포이트', 'I'])
     dialog(
       '그리기 가이드',
@@ -301,13 +304,16 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
         <div class="line"><h3>도구 단축키</h3><button data-action="keys" class="soft">도구 단축키 변경</button></div>
         ${shortcuts(toolKeys)}
         <p class="small">선택한 도구를 한 번 더 누르면 설정이 열립니다. 선택 도구로 대상을 두 번 누르면 노드나 텍스트를 편집할 수 있어요.</p>
+        <p class="small">그림판 옆의 레이어 버튼을 누르면 목록이 열립니다. 다시 누르면 도구 속성으로 돌아갑니다. 작은 화면에서는 목록 제목을 위로 밀어 펼치고 아래로 밀어 닫을 수 있어요.</p>
+        <p class="small">도구 모음 끝의 대칭을 누르면 현재 도구를 유지하면서 대칭 축과 분할 수를 설정할 수 있어요.</p>
         <h3>메뉴와 화면 이동</h3>
         ${shortcuts([
           ['도움말 및 단축키', '?'],
           ['메뉴와 도구 탐색', '방향키'],
           ['항목 실행', 'Enter'],
           ['패널 닫기', 'Esc'],
-          ['집중 모드', '캔버스에서 Tab'],
+          ['다음 항목 · 이전 항목', 'Tab · Shift Tab'],
+          ['집중 모드 전환', '1'],
           ['화면 이동', 'Space + 드래그'],
           ['확대와 축소', '휠'],
           ['그림 전체 맞춤', '0'],
@@ -329,10 +335,11 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
         ])}
         <h3>파일</h3>
         ${shortcuts([
-          ['파일 열기', 'Ctrl O'],
-          ['프로젝트 저장', 'Ctrl S'],
+          ['프로젝트 열기', 'Ctrl O'],
+          ['Hydraw 파일 저장', 'Ctrl S'],
         ])}
-        <p class="small">그림은 이 브라우저에 자동 저장됩니다. 다른 기기에서 이어 그리려면 그림 메뉴에서 프로젝트를 Hydraw 파일로 저장하세요.</p>
+        <p class="small">그림은 이 브라우저에 자동 저장돼요. 다른 기기에서 이어 그리려면 그림 메뉴에서 ‘Hydraw 파일 저장’을 선택하세요.</p>
+        <p class="small">‘SVG로 새 그림’은 별도 그림을 만듭니다. 편집 중인 그림에 레이어를 추가하려면 그림 메뉴에서 ‘현재 그림에 SVG 추가’를 선택하세요. PNG, JPG, WebP는 ‘사진 밑그림 추가’로 가져올 수 있어요.</p>
       </div>`,
     )
   }
@@ -367,7 +374,7 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
         notify('이번 세션에서만 적용됩니다.')
       }
       modal.close()
-      dock()
+      update()
     }
   }
 

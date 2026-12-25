@@ -76,7 +76,7 @@ test('filter illustrations and insert a half-size pattern with independently pai
 }, info) => {
   const { click } = await setup(page)
   await page.keyboard.press('b')
-  await page.getByRole('button', { name: '밑그림 선 템플릿 추가' }).click()
+  await page.getByRole('button', { name: '밑그림 템플릿 추가' }).click()
   await page.getByRole('button', { name: '전체 도안' }).click()
   const cards = page.locator('.sketch-cards button')
   await page.getByLabel('템플릿 주제').selectOption('동물')

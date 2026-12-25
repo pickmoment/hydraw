@@ -10,6 +10,8 @@ import {
 } from '../scene/selection.js'
 import { placeDividers } from '../scene/model.js'
 import { readSize } from '../ui/size.js'
+import { hintOnce } from '../ui/dom.js'
+import { defaultSize } from '../shared/dimensions.js'
 import { pendingImages } from '../scene/raster.js'
 import { alignEndpoints } from '../geometry/divider-snap.js'
 
@@ -93,13 +95,6 @@ export function createActions({
     switch (a) {
       case 'focusMode':
         focusMode()
-        break
-      case 'layerList':
-        open('layers')
-        break
-      case 'properties':
-        if (state.panel === 'tool') close()
-        else open(state.tool === 'text' ? 'tool' : '')
         break
       case 'editColor':
         open(state.panel === 'color' ? '' : 'color')
@@ -279,6 +274,7 @@ export function createActions({
         if (!size) return
         modal.close()
         displayDoc(drawings.create(project(templates[Number(v) - 1], size)))
+        if (v === '0') hintOnce('blank', '선을 그리려면 스마트 펜을 선택하세요.')
         break
       }
 
@@ -286,8 +282,15 @@ export function createActions({
         files.saveProject()
         if (['file', 'export'].includes(state.panel)) close()
         break
+      case 'newSvg': {
+        const size = v === 'gallery' ? readSize(modal) : defaultSize
+        if (!size) return
+        modal.close()
+        files.load('svg', size)
+        break
+      }
       case 'load':
-        if (v === 'gallery') modal.close()
+        if (modal.open) modal.close()
         close()
         files.load(v)
         break
@@ -311,7 +314,7 @@ export function createActions({
           await Promise.all(pendingImages(history.items.values()))
           if (history === drawings.history) showMovie(history, modal)
         } catch {
-          notify('타임랩스를 열지 못했어요.')
+          notify('과정 보기를 열지 못했어요.')
         }
         break
       }

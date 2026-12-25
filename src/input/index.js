@@ -183,7 +183,13 @@ export function setupInput({
       return
     }
     if (drag && e.pointerType !== 'touch') return
+    const floating = s.panel && !$('#inspector').offsetWidth
     if (text.active && !s.picking && e.button === 0) {
+      if (floating && s.panel === 'color') {
+        close()
+        $('#text-editor').focus({ preventScroll: true })
+        return
+      }
       const outside = e.target !== art
       text.finish().then((ok) => {
         if (ok && (outside || s.tool === 'text')) resetTool()
@@ -217,21 +223,31 @@ export function setupInput({
       drag = { ...base, t: 'insert' }
       return
     }
-    if (
+    const origin =
       s.sym &&
       e.button === 0 &&
       !space &&
       !s.hand &&
       ((settingOrigin && (e.target === art || marker)) ||
         (s.panel === 'sym' && dist(p, s.center) * view.s <= (e.pointerType === 'touch' ? 22 : 14)))
-    ) {
-      drag = { ...base, t: 'origin', previous: s.symOrigin }
-      if (settingOrigin) moveOrigin(p)
+    const placeText = s.panel === 'tool' && s.tool === 'text' && e.target === art
+    if (floating && e.button === 0 && !space && !s.picking && !placeText) {
+      // A tap only dismisses the panel. Keep the press for a possible drag or pinch,
+      // without starting a stroke, changing the selection or creating an undo step.
+      close()
+      drag = { t: 'dismiss', event: e, base, origin }
       return
     }
-    const keepSettings =
-      s.panel === 'tool' && (s.tool === 'transform' || $('#inspector').offsetWidth > 0)
-    if (s.panel && s.panel !== 'layers' && !keepSettings) close()
+    if (s.panel && !origin && (floating || !['tool', 'layers'].includes(s.panel))) close()
+    begin(e, base, origin)
+  }
+  function begin(e, base, origin) {
+    const { p } = base
+    if (origin) {
+      drag = { ...base, t: 'origin', previous: s.symOrigin }
+      if (s.picking === 'origin') moveOrigin(p)
+      return
+    }
     const margin = e.target !== art && !guides.handles.some((h) => dist(p, h.p) < 12 / view.s)
     if (e.button === 1 || space || s.hand || margin) {
       // Defer a workspace click until release so panning and pinching keep the current tool.
@@ -418,6 +434,12 @@ export function setupInput({
       layout()
       return
     }
+    if (drag?.t === 'dismiss') {
+      const { event, base, origin } = drag
+      if (dist(point(e), base.start) <= (event.pointerType === 'touch' ? 8 : 4)) return
+      drag = null
+      begin(event, base, origin)
+    }
     if (!drag) return
     const { t } = drag
     if (t === 'bezier') return curve.handle(p, drag.rawStart)
@@ -480,8 +502,12 @@ export function setupInput({
     paint()
   }
   function up(e) {
-    pointers.delete(e.pointerId)
+    if (!pointers.delete(e.pointerId)) return
     if (!pointers.size) pinch = null
+    if (drag?.t === 'dismiss') {
+      drag = null
+      return
+    }
     if (!drag) return
     s.dividerSnapPoint = null
     s.transformGuide = null

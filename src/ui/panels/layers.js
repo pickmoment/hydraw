@@ -15,6 +15,14 @@ function layerSelection(state) {
   return selection.ids
 }
 
+function addLayer(state, active) {
+  const { layers } = state.doc
+  const next = layer('레이어 ' + (layers.length + 1))
+  layers.splice(layers.indexOf(active) + 1, 0, next)
+  state.pin = next.id
+  state.selected = null
+}
+
 export function layersPanel(
   { state: s, activeLayer, commit, input, rename, paint },
   { segment, reopen, ico, cmd, row, rule, sel, range, checkbox, $ },
@@ -83,7 +91,14 @@ export function layersPanel(
           ico(o.visible ? 'Eye' : 'EyeOff', o.visible ? '숨기기' : '보이기', () =>
             change(() => (o.visible = !o.visible)),
           ) +
-          cmd('<canvas></canvas><span>' + name + '</span>', select, 'grow') +
+          cmd(
+            '<canvas aria-hidden="true"></canvas><span>' + name + '</span>',
+            select,
+            'grow',
+            '',
+            false,
+            l === o,
+          ) +
           ico(o.locked ? 'Lock' : 'LockOpen', o.locked ? '잠금 해제' : '레이어 잠금', () =>
             change(() => (o.locked = !o.locked)),
           ) +
@@ -111,13 +126,7 @@ export function layersPanel(
       '</div></div>'
   }
   body += row(
-    ico('Plus', '새 레이어', () =>
-      change(() => {
-        const n = layer('레이어 ' + (doc.layers.length + 1))
-        doc.layers.splice(ix + 1, 0, n)
-        s.pin = n.id
-      }),
-    ) +
+    ico('Plus', '새 레이어', () => change(() => addLayer(s, l))) +
       ico('Pencil', '이름 변경', () => rename(l)) +
       ico('Copy', '레이어 복제', () => duplicate(new Set([l.id]))) +
       ico('ArrowUp', '위로', () => move(1), ix === doc.layers.length - 1) +
@@ -136,6 +145,7 @@ export function layersPanel(
   )
   body +=
     rule +
+    '<label class="line layer-blend"><span>혼합 모드</span>' +
     sel(
       '혼합 모드',
       {
@@ -152,8 +162,9 @@ export function layersPanel(
         commit()
       },
     ) +
+    '</label>' +
     range(
-      '불투명도',
+      '레이어 불투명도',
       l.opacity * 100,
       (v) => {
         l.opacity = v / 100
@@ -176,14 +187,15 @@ export function layersPanel(
     () => {
       doc.bg = s.color
       commit()
+      reopen()
     },
-    'soft',
+    'soft layer-background',
   )
   return body
 }
 
-export function bindLayersPanel({ panel, state, commit }, { reopen }) {
-  drawLayerPreviews({ panel, state })
+function bindLayersPanel({ panel, state, commit, getFrame }, { reopen }) {
+  drawLayerPreviews(panel, state.doc, getFrame())
   const list = panel.querySelector('.layer-list')
   const doc = state.doc
   let drag
@@ -195,13 +207,18 @@ export function bindLayersPanel({ panel, state, commit }, { reopen }) {
     reopen()
   }
   list.onkeydown = (event) => {
-    if (!event.target.closest('.layer-grip') || !['ArrowUp', 'ArrowDown'].includes(event.key)) return
+    if (!event.target.closest('.layer-grip, .grow') || !['ArrowUp', 'ArrowDown'].includes(event.key))
+      return
     const source = event.target.closest('.layerRow')
     const above = event.key === 'ArrowUp'
     const target = above ? source.previousElementSibling : source.nextElementSibling
     event.preventDefault()
     event.stopPropagation()
     if (!target) return
+    if (event.target.closest('.grow')) {
+      target.querySelector('.grow').focus()
+      return
+    }
     move(source, target, above)
     panel.querySelector(`[data-layer-id="${CSS.escape(source.dataset.layerId)}"] .layer-grip`)?.focus()
   }
@@ -255,9 +272,79 @@ export function bindLayersPanel({ panel, state, commit }, { reopen }) {
   list.onpointerup = list.onpointercancel = list.onlostpointercapture = finish
 }
 
-function drawLayerPreviews({ panel, state }) {
-  const doc = state.doc
-  panel.querySelectorAll('canvas').forEach((c, j) => {
+export function bindLayerSheet(context, controls) {
+  const { panel, close, activeLayer, state } = context
+  bindLayersPanel(context, controls)
+  const heading = panel.querySelector('.heading')
+  const toggle = heading.querySelector('.sheet-toggle')
+  const current = panel.querySelector('.layerRow.current')
+  const layer = activeLayer()
+  heading.querySelector('h2').textContent = '레이어 ' + state.doc.layers.length + ' · ' + layer.name
+  function reveal() {
+    requestAnimationFrame(() => {
+      if (current.isConnected) current.scrollIntoView({ block: 'nearest' })
+    })
+  }
+  function resize(full) {
+    panel.dataset.sheet = full ? 'full' : 'half'
+    toggle.title = full ? '레이어 패널 줄이기' : '레이어 패널 전체 펼치기'
+    toggle.setAttribute('aria-label', toggle.title)
+    toggle.setAttribute('aria-expanded', full)
+    toggle.innerHTML = icon(full ? 'Minimize2' : 'Maximize2', 17)
+  }
+  resize(panel.dataset.sheet === 'full')
+  if (panel.dataset.currentLayer !== layer.id) reveal()
+  panel.dataset.currentLayer = layer.id
+  toggle.onclick = () => {
+    resize(panel.dataset.sheet !== 'full')
+    reveal()
+  }
+  let drag
+  heading.onpointerdown = (e) => {
+    if (toggle.offsetWidth === 0 || e.button !== 0 || e.target.closest('button') || drag) return
+    drag = { id: e.pointerId, y: e.clientY }
+    heading.setPointerCapture(e.pointerId)
+  }
+  heading.onpointermove = (e) => {
+    if (drag?.id !== e.pointerId) return
+    panel.style.translate = '0 ' + Math.max(0, e.clientY - drag.y) + 'px'
+  }
+  heading.onpointerup =
+    heading.onlostpointercapture =
+    heading.onpointercancel =
+      (e) => {
+        if (drag?.id !== e.pointerId) return
+        panel.style.translate = ''
+        const distance = e.clientY - drag.y
+        drag = null
+        if (e.type !== 'pointerup') return
+        if (distance > 48) close()
+        else if (distance < -32) {
+          resize(true)
+          reveal()
+        }
+      }
+}
+
+const previews = new WeakMap()
+export function drawLayerPreviews(panel, doc, frame) {
+  const board = JSON.stringify(frame.board)
+  panel.querySelectorAll('.layerRow canvas').forEach((c, j) => {
+    const index = doc.layers.length - 1 - j
+    const items = doc.layers[index].items
+    const before = previews.get(c)
+    const next = frame.layers[index]
+    if (
+      before &&
+      before.width === frame.width &&
+      before.height === frame.height &&
+      before.board === board &&
+      before.layer.id === next.id &&
+      before.layer.items.length === next.items.length &&
+      before.layer.items.every((id, i) => id === next.items[i])
+    )
+      return
+    previews.set(c, { width: frame.width, height: frame.height, board, layer: next })
     c.width = 120
     c.height = 90
     const ctx = c.getContext('2d')
@@ -267,7 +354,6 @@ function drawLayerPreviews({ panel, state }) {
     ctx.beginPath()
     ctx.rect(0, 0, doc.width, doc.height)
     ctx.clip()
-    const items = doc.layers.at(-1 - j).items
     const paint = () => {
       ctx.clearRect(0, 0, doc.width, doc.height)
       for (const item of items) drawItem(ctx, item, doc.board)

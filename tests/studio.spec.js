@@ -306,7 +306,7 @@ test('shape recoloring keeps the original editable and follows the reference sco
   await page.getByRole('checkbox', { name: '면 채색' }).check()
   await action(page, 'panel:layers')
   await page.locator('.layerRow').filter({ hasText: '면 채색' }).getByTitle('레이어 잠금').click()
-  await page.getByText('선화', { exact: true }).click()
+  await page.locator('.layerRow').getByRole('button', { name: '선화', exact: true }).click()
   await action(page, 'panel:layers')
   await page.mouse.click(...(await xy(page, 560, 400)))
   const doc = await snapshot(page)

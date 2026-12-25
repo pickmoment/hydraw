@@ -17,7 +17,7 @@ export function sketchGallery(insert = false) {
         ['picture', '전체 도안'],
         ['pattern', '도형 패턴'],
       ]
-  return `<section class="sketch-gallery" aria-label="밑그림 선 템플릿">
+  return `<section class="sketch-gallery" aria-label="밑그림 템플릿">
     <div class="line sketch-options">
       <p class="small">${insert ? '선을 추가한 뒤 위치와 크기를 조절하세요.' : '도안을 고르면 새 그림에서 바로 색칠할 수 있어요.'}</p>
       <div class="row">

@@ -17,7 +17,7 @@ export function showMovie(history, dialog) {
   let movie = source
   dialog.innerHTML = `
     <div class="heading">
-      <h2 id="movie-title">타임랩스</h2>
+      <h2 id="movie-title">과정 보기</h2>
       <button type="button" aria-label="닫기" id="movie-close">${icon('X', 19)}</button>
     </div>
     <canvas id="movie" aria-label="그림이 완성되는 과정" style="display:block;background:#f3f5fa"></canvas>

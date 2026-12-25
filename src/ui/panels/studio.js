@@ -1,8 +1,8 @@
 import { $, btn } from '../dom.js'
 import { icon } from '../icons.js'
 import { createControls } from './controls.js'
-import { penSettings } from './pen.js'
-import { alignmentOptions, orderControls, toolPanel, dividerSelectionControls } from './tools.js'
+import { bindTextPanel } from './text.js'
+import { toolPanel, dividerSelectionControls } from './tools.js'
 import { frame, selectedItems } from '../../scene/selection.js'
 import { pickerHex } from '../../scene/gradient.js'
 
@@ -11,17 +11,24 @@ const desktop = matchMedia('(min-width: 900px) and (min-height: 600px)')
 const systemDark = matchMedia('(prefers-color-scheme: dark)')
 
 export function createStudio(context, panels) {
-  const { state: s, input, tools, close, commit, summary } = context
+  const { state: s, input, tools, panel, close, commit, summary } = context
   const root = document.documentElement
   const inspector = $('#inspector')
   const body = $('#inspector-body')
   const properties = $('#properties')
   const split = $('#splitter')
+  const toolReturn = $('#tool-return')
+  toolReturn.onclick = () => {
+    close()
+    $('#dock .tool.active').focus({ preventScroll: true })
+  }
   const min = 280
   const max = () => Math.max(min, Math.min(420, Math.floor(innerWidth * 0.35)))
   const clamp = (v) => Math.max(min, Math.min(max(), Math.round(v)))
   let width = 300
   let lastTool
+  let settingsScroll = 0
+  let scrollHost
   let drag
   s.theme = 'system'
   s.dots = false
@@ -136,22 +143,33 @@ export function createStudio(context, panels) {
   window.addEventListener('resize', () => {
     layout()
     input.reflow()
+    if (s.panel === 'layers')
+      panel.querySelector('.layerRow.current')?.scrollIntoView({ block: 'nearest' })
   })
-  // The floating panel uses the same controls in both layouts. Keep their focus and input values.
-  desktop.addEventListener('change', render)
+  desktop.addEventListener('change', () => {
+    if (s.panel !== 'tool') {
+      render()
+      return
+    }
+    const previous = desktop.matches ? panel : properties
+    const expanded = [...previous.querySelectorAll('details[open]')].map((item) => item.className)
+    panels()
+    const current = desktop.matches ? properties : panel
+    for (const item of current.querySelectorAll('details')) {
+      item.open = expanded.includes(item.className)
+    }
+  })
 
-  function selection(controls) {
-    if (s.dividerSelection.length) return toolPanel(context, controls)
-    const { cmd, row, checkbox } = controls
+  function selectionOverview({ cmd, row, checkbox }) {
+    if (s.dividerSelection.length) return ''
     const { width: w, height: h, bg } = s.doc
     const items = selectedItems(s)
     const guides = `<label class="line option">스마트 안내선${checkbox(s.smartGuides, (v) => preference('smartGuides', v))}</label>`
     if (!items.length)
       return `<div class="document-info">
-      <button data-action="resize:canvas" title="캔버스 크기 변경">${icon('Scaling', 17)}캔버스<span>${w} × ${h} px</span></button>
+      <button data-action="resize:canvas" title="그림 크기 변경">${icon('Scaling', 17)}그림 크기<span>${w} × ${h} px</span></button>
       <label>배경색<input type="color" aria-label="캔버스 배경색" value="${pickerHex(bg)}"></label>
-      </div>${guides}
-      <button class="soft" data-action="selectAll">${icon('Scan', 16)}전체 선택</button>`
+      </div>${guides}`
     const [a, , b] = frame(items)
     const dimensions = [
       ['X', a.x],
@@ -159,39 +177,40 @@ export function createStudio(context, panels) {
       ['W', b.x - a.x],
       ['H', b.y - a.y],
     ]
+    const groupActions =
+      items.length > 1
+        ? btn('duplicate', 'Copy', '선택 복제', 'soft', 15) +
+          btn('delete', 'Trash2', '선택 삭제', 'soft danger', 15)
+        : ''
     return (
       `<div class="line"><h3>${items.length}개 선택</h3><small>px</small></div>
       <div class="geometry">${dimensions.map(([field, n]) => `<span><small>${field}</small>${Math.round(n * 10) / 10}</span>`).join('')}</div>` +
       row(
-        '<button class="soft grow" data-action="duplicate" aria-label="선택 복제">' +
-          icon('Copy', 15) +
-          '복제</button>' +
-          cmd(icon('ScanSearch', 15) + '확대', input.fitSelection, 'soft grow', '선택 확대') +
-          '<button class="soft danger grow" data-action="delete" aria-label="선택 삭제">' +
-          icon('Trash2', 15) +
-          '삭제</button>',
+        cmd(icon('ScanSearch', 15) + '확대', input.fitSelection, 'soft grow', '선택 확대') +
+          groupActions,
       ) +
-      orderControls(s, items) +
-      alignmentOptions(s) +
       guides
     )
   }
 
-  function drawProperties() {
+  function drawProperties(inline) {
     const controls = createControls(properties, render)
-    const settings =
-      s.tool === 'transform'
-        ? selection(controls) + dividerSelectionControls(s)
-        : s.tool === 'pen'
-          ? penSettings({ ...context, compact: true }, controls)
-          : s.tool === 'text'
-            ? `<button class="soft" data-action="panel:tool">글꼴 및 문단 설정</button>`
-            : toolPanel(context, controls)
+    const transform = s.tool === 'transform'
+    const overview = transform ? selectionOverview(controls) : ''
+    const settings = toolPanel(context, controls)
+    const headingButton = inline
+      ? controls.cmd(icon('X', 17), close, 'panel-close', '닫기')
+      : btn('panel:tool', 'Settings2', '세부 설정으로 이동', 'detail-button', 17)
     properties.innerHTML =
-      `<div class="line"><h2>${tools[s.tool]}</h2><div class="row">
-      <kbd>${s.keys[s.tool]}</kbd>${btn('panel:tool', 'Settings2', '상세 설정', 'detail-button', 17)}</div></div>` +
-      settings
+      `<div class="line properties-heading"><h2${inline ? ' id="panel-title"' : ''}>${tools[s.tool]}</h2>
+      <div class="row"><kbd>${s.keys[s.tool]}</kbd>${headingButton}</div></div>` +
+      overview +
+      settings +
+      (transform ? dividerSelectionControls(s) : '')
+    if (!inline && !properties.querySelector('.advanced-settings'))
+      properties.querySelector('.detail-button').remove()
     controls.bind()
+    bindTextPanel(context, controls)
     const background = properties.querySelector('.document-info input[type=color]')
     if (background)
       background.onchange = () => {
@@ -201,19 +220,44 @@ export function createStudio(context, panels) {
   }
   function render() {
     summary()
-    const detail = ['tool', 'color', 'layers', 'board', 'sym'].includes(s.panel)
-    const quick = desktop.matches && !detail && !document.body.classList.contains('focus-mode')
-    for (const button of $('#inspector-tabs').children) {
-      const active = (button.dataset.action === 'layerList') === (s.panel === 'layers')
-      button.classList.toggle('active', active)
-      button.setAttribute('aria-pressed', active)
+    const detail = ['color', 'layers', 'board', 'sym'].includes(s.panel)
+    const sidebar = desktop.matches && !document.body.classList.contains('focus-mode')
+    const inline = sidebar && s.panel === 'tool'
+    const visible = sidebar && !detail
+    toolReturn.hidden = !sidebar || s.panel !== 'layers'
+    if (!toolReturn.hidden)
+      toolReturn.innerHTML = icon('ChevronRight', 15) + '도구 속성<small>' + tools[s.tool] + '</small>'
+    if (lastTool !== s.tool) {
+      settingsScroll = 0
+      properties.replaceChildren()
+    } else if (scrollHost) {
+      settingsScroll = scrollHost.scrollTop
     }
-    body.classList.toggle('detail', detail)
-    if (lastTool !== s.tool || detail) body.scrollTop = 0
     lastTool = s.tool
-    properties.hidden = !quick
-    if (quick) drawProperties()
-    else properties.replaceChildren()
+    body.classList.toggle('detail', detail || inline)
+    panel.classList.toggle('inline-tool-settings', inline)
+    if (inline) {
+      if (properties.parentElement !== panel) {
+        panel.replaceChildren(properties)
+        panel.classList.remove('popover', 'text-ready', 'settings-collapsed')
+        panel.onclick = panel.oninput = panel.onchange = panel.onkeydown = null
+        delete panel.dataset.settings
+      }
+      panel.dataset.pos = 'tool'
+      panel.hidden = false
+    } else if (properties.parentElement !== body) {
+      body.prepend(properties)
+      properties.querySelector('#panel-title')?.removeAttribute('id')
+    }
+    properties.hidden = !visible
+    scrollHost = visible ? (inline ? panel : body) : null
+    if (visible) {
+      drawProperties(inline)
+      scrollHost.scrollTop = settingsScroll
+    } else if (!sidebar && s.panel !== 'layers') {
+      properties.replaceChildren()
+    }
+    return inline
   }
   function focusMode() {
     document.body.classList.toggle('focus-mode')

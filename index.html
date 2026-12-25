@@ -43,17 +43,20 @@
           <div id="recent-colors" role="group" aria-label="최근 색상"></div>
           <nav id="side" aria-label="그림 설정"></nav>
         </div>
-        <div id="inspector-tabs" class="segment">
-          <button data-action="properties">도구 속성</button>
-          <button data-action="layerList">레이어</button>
-        </div>
+        <button id="tool-return" aria-controls="properties" aria-expanded="false" hidden></button>
         <div id="inspector-body">
           <section id="properties" class="stack"></section>
           <section id="panel" aria-labelledby="panel-title" hidden></section>
         </div>
       </aside>
       <div id="zoom" class="float"></div>
-      <button id="exit-focus" class="float" data-action="focusMode" title="집중 모드 종료 (Tab)">
+      <button
+        id="exit-focus"
+        class="float"
+        data-action="focusMode"
+        title="집중 모드 종료 (1)"
+        aria-keyshortcuts="1"
+      >
         집중 모드 종료
       </button>
       <nav id="curve-actions" class="float" aria-label="베지어 그리기" hidden>
@@ -90,7 +93,7 @@
       </div>
     </main>
     <dialog id="modal" aria-labelledby="modal-title"></dialog>
-    <input hidden id="file" type="file" accept=".hydraw,.hydraw-backup,.svg,.png,.jpg,.jpeg,.webp" />
+    <input hidden id="file" type="file" accept=".hydraw" />
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

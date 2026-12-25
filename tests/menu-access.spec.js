@@ -103,7 +103,7 @@ test('landscape palette and zoom controls do not cover each other', async ({ pag
     const zoom = await page.locator('#zoom').boundingBox()
     expect(palette.x + palette.width).toBeLessThan(zoom.x)
     await expect(page.locator('#colors .swatch').first()).toBeInViewport({ ratio: 1 })
-    await page.locator('#side [data-action="panel:sym"]').click()
+    await page.locator('#dock [data-action="panel:sym"]').click()
     await expect(page.locator('#panel h2')).toHaveText('대칭')
     await page.keyboard.press('Escape')
   }

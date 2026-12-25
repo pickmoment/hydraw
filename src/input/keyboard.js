@@ -75,12 +75,18 @@ export function bindKeyboard({
     if (e.target.matches('.trace-option input')) {
       if (e.key === ' ') return
     } else if (e.target.matches('input,select,textarea')) return
+    if (
+      e.target.matches('#panel[data-pos="layers"] *') &&
+      ['Delete', 'Backspace', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)
+    )
+      return
     if (plain && e.key === '?') {
       e.preventDefault()
       if (!e.repeat) action('help')
       return
     }
     if (popover && !command) return
+    if (e.target.matches('summary') && ['Enter', ' '].includes(e.key)) return
     if (plain && !e.shiftKey && e.key === 'Tab' && e.target.matches('#dock [aria-expanded="true"]')) {
       e.preventDefault()
       document.querySelector('#panel .panel-close').focus()
@@ -92,14 +98,7 @@ export function bindKeyboard({
       navigateButtons(e, [...document.querySelectorAll('#dock button')], true)
     )
       return
-    if (
-      e.key === 'Tab' &&
-      !e.shiftKey &&
-      !e.ctrlKey &&
-      !e.metaKey &&
-      !e.altKey &&
-      (e.target.id === 'art' || document.body.classList.contains('focus-mode'))
-    ) {
+    if (plain && !e.shiftKey && e.key === '1') {
       e.preventDefault()
       if (!e.repeat) action('focusMode')
       return
@@ -163,6 +162,8 @@ export function bindKeyboard({
     }
     if (k === 'escape') {
       if (s.picking === 'node' || s.picking === 'area' || s.picking === 'dividers') action('cancelPick')
+      else if (document.body.classList.contains('focus-mode') && !s.hand && !s.picking)
+        action('focusMode')
       else resetTool()
     }
     if (s.picking === 'node' && (k === 'delete' || k === 'backspace' || k.startsWith('arrow'))) return
@@ -175,6 +176,11 @@ export function bindKeyboard({
       action('delete')
     }
     const t = Object.keys(s.keys).find((t) => s.keys[t] === k.toUpperCase())
+    if (!t && k === 'l' && plain && !e.repeat && !document.body.classList.contains('focus-mode')) {
+      e.preventDefault()
+      action('panel:layers')
+      return
+    }
     if (!t && k === 'c' && !e.altKey && !e.repeat && !document.body.classList.contains('focus-mode'))
       action('panel:color')
     if (t) {

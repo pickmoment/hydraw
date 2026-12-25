@@ -37,6 +37,36 @@
   color: var(--blue);
   background: var(--pale);
 }
+#dock .symmetry-tool[aria-expanded='true'] {
+  background: var(--soft);
+}
+#dock .symmetry-tool[aria-pressed='true'] {
+  color: var(--blue);
+  background: var(--pale);
+  font-weight: 700;
+}
+#dock .symmetry-tool[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  right: 5px;
+  top: 5px;
+}
+@media (min-width: 900px) and (min-height: 600px) {
+  #dock .symmetry-tool {
+    margin-top: 11px;
+  }
+  #dock .symmetry-tool::before {
+    content: '';
+    position: absolute;
+    inset: -7px 0 auto;
+    height: 1px;
+    background: var(--line);
+  }
+}
 #dock .tool.active svg {
   stroke-width: 2;
 }

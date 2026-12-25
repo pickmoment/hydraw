@@ -165,6 +165,10 @@ export class Drawings {
   neighbor(dir) {
     return this.trail[this.trail.indexOf(this.id()) + dir]
   }
+  stepDestination(dir) {
+    if (this.history.records[this.history.index + dir]) return
+    return this.histories.get(this.neighbor(dir))?.frame.name
+  }
   canStep(dir) {
     return !!(this.history.records[this.history.index + dir] || this.neighbor(dir))
   }

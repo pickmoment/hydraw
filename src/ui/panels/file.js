@@ -9,14 +9,15 @@ export function filePanel({ state, preference }, { action, segment, checkbox }) 
     action('gallery', 'FilePlus2', '새 그림') +
     action('drawingList', 'Images', '그림 목록') +
     '</div>' +
-    action('load', 'FolderOpen', '파일 열기 <small>Hydraw, SVG</small>', 'Ctrl O') +
-    action('save', 'Save', '프로젝트 저장 <small>Hydraw</small>', 'Ctrl S') +
+    action('load', 'FolderOpen', '프로젝트 열기 <small>.hydraw</small>', 'Ctrl O') +
+    action('save', 'Save', 'Hydraw 파일 저장', 'Ctrl S') +
     action('panel:export', 'Download', '내보내기 <small>PNG, SVG, WebM</small>') +
     '</div><div class="menu-group"><h3>현재 그림</h3>' +
     action('rename', 'FilePenLine', '이름 변경') +
     action('resize', 'Scaling', `그림 크기 <small>${doc.width} × ${doc.height} px</small>`) +
-    action('panel:board', 'PanelsTopLeft', '그림판 <small>재질과 바탕색</small>') +
-    action('gallery:insert', 'PencilRuler', '밑그림 선 템플릿 추가') +
+    action('panel:board', 'PanelsTopLeft', '그림판 <small>재질과 배경색</small>') +
+    action('gallery:insert', 'PencilRuler', '밑그림 템플릿 추가') +
+    action('load:svg', 'FileCode2', '현재 그림에 SVG 추가') +
     action('load:image', 'Images', '사진 밑그림 추가') +
     '</div><div class="menu-group"><h3>작업 화면</h3>' +
     '<div role="group" aria-label="화면 테마">' +
@@ -30,7 +31,7 @@ export function filePanel({ state, preference }, { action, segment, checkbox }) 
     '<label class="line option">스마트 안내선' +
     checkbox(state.smartGuides, (v) => preference('smartGuides', v)) +
     '</label>' +
-    action('focusMode', 'Focus', '집중 모드') +
+    action('focusMode', 'Focus', '집중 모드', '1') +
     action('panel:sound', sound.volume ? 'Volume2' : 'VolumeX', '소리 설정') +
     action('help', 'CircleHelp', '도움말 및 단축키', '?') +
     '</div>'
@@ -54,9 +55,9 @@ export function exportPanel({ state: { doc } }, { action, rule, note }) {
     'PNG 저장</button>' +
     rule +
     '<div>' +
-    action('svg', 'FileCode2', '벡터 원본 · SVG') +
-    action('save', 'Save', '프로젝트 · Hydraw') +
-    action('movie', 'Film', '타임랩스 · WebM') +
+    action('svg', 'FileCode2', 'SVG 저장') +
+    action('save', 'Save', 'Hydraw 파일 저장') +
+    action('movie', 'Film', '과정 보기 · WebM') +
     '</div>' +
     note('SVG는 그림판과 화풍의 결을 이미지 패턴으로 포함합니다. 편집 기록은 Hydraw 파일에 보관하세요.')
   )
