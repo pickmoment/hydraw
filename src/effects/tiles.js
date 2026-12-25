@@ -1,3 +1,5 @@
+import { media } from './materials.js'
+
 // All media share a periodic noise field. Sampling in document units keeps
 // the grain fixed when zooming, replaying a drawing or exporting at 3×.
 // Power of two so both field interpolation and brush sampling wrap exactly.
@@ -30,6 +32,32 @@ function field(x, y, w, h = w) {
     mix(noise[index(x0, yn)], noise[index(xn, yn)], dx),
     dy,
   )
+}
+
+// The two coordinates of the flow are sampled independently. Nearby points
+// on either side of a narrow shape move together, even around a corner.
+export function washFlow(x, y) {
+  return 5 * field(x, y, 32) + 1.8 * field(x, y, 8) + 0.48 * field(x, y, 2)
+}
+
+function hatchLine(x, y, character) {
+  const t = x + y + 1.6 * field(x, y, 32) + 0.65 * field(x, y, 8)
+  const distance = Math.abs(t - 12.8 * Math.round(t / 12.8))
+  const pressure = field(x, t, 32, 4)
+  const width = 0.9 + 1.55 * character + 0.52 * pressure + 0.26 * noise[index(x, y)]
+  return Math.max(0, Math.min(1, width - distance))
+}
+
+// Black alpha is the paper left untouched. Removing it from the whole coat
+// also exposes previous colors through the gaps in gradients and textures.
+export function paperGap(kind, x, y, character) {
+  if (kind === 'wetwash') {
+    const dry = field(x, y, 16) + 0.5 * field(x, y, 4) + 0.24 * noise[index(x, y)]
+    const gaps = smooth(Math.max(0, Math.min(1, (dry - 1 + 0.72 * character) * 4)))
+    return Math.min(1, 0.21 + 0.17 * field(x, y, 64) + gaps)
+  }
+  const gap = 1 - hatchLine(x, y, character)
+  return kind === 'crosshatch' ? gap * (1 - hatchLine(x, -y + 63, character)) : gap
 }
 
 function relief(kind, x, y, r) {
@@ -153,7 +181,7 @@ function pigment(kind, x, y, r, character) {
 }
 
 const tiles = new Map()
-function makeTile(key, sample, finish) {
+function makeTile(key, sample, finish, mask = false) {
   if (tiles.has(key)) {
     const tile = tiles.get(key)
     tiles.delete(key)
@@ -170,9 +198,11 @@ function makeTile(key, sample, finish) {
       for (let x = 0; x < N; x++) {
         const i = index(x, y),
           value = sample(x, y, noise[i])
-        data[i * 4] = value > 0 ? 255 : 38
-        data[i * 4 + 1] = value > 0 ? 253 : 28
-        data[i * 4 + 2] = value > 0 ? 247 : 39
+        if (!mask) {
+          data[i * 4] = value > 0 ? 255 : 38
+          data[i * 4 + 1] = value > 0 ? 253 : 28
+          data[i * 4 + 2] = value > 0 ? 247 : 39
+        }
         data[i * 4 + 3] = 255 * Math.abs(value)
       }
     ctx.putImageData(pixels, 0, 0)
@@ -184,6 +214,8 @@ function makeTile(key, sample, finish) {
 }
 
 export function mediumTile(kind, character = 0.5) {
+  if (media[kind]?.paperGaps)
+    return makeTile(kind + ':' + character, (x, y) => paperGap(kind, x, y, character), null, true)
   return makeTile(kind + ':' + character, (x, y, r) => pigment(kind, x, y, r, character))
 }
 
@@ -256,6 +288,16 @@ function printTone(look, x, y, r) {
     }
     case 'storybook':
       return 0.08 + 0.29 * field(x, y, 16) + 0.2 * field(x + y, y, 2, 8) + 0.18 * r
+    case 'urban': {
+      // A drying wash leaves fine tide marks. Broken pen hatching follows
+      // the darker pools, with a whole number of strokes across each seam.
+      const grain = field(x, y, 2) + r
+      const wash = field(x, y, 64) + 0.5 * field(x, y, 16) + 0.14 * field(x, y, 4)
+      const tide = Math.max(0, 1 - Math.abs(wash - 0.28) * 13)
+      const path = x + y + 2 * field(x, y, 32) + 0.35 * grain
+      const hatch = Math.max(0, Math.cos((tau * path) / 8) - 0.64)
+      return 0.19 + 0.26 * wash + 0.065 * grain - 0.24 * tide - hatch * Math.max(0, -wash - 0.2)
+    }
     case 'wash': {
       const mist = field(x, y, 128, 64) + 0.68 * field(x, y, 32) + 0.13 * field(x, y, 4)
       return 0.18 + 0.6 * mist - 0.24 * Math.max(0, 1 - Math.abs(mist) * 13)

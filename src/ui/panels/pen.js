@@ -1,7 +1,7 @@
 import { drawModes as modes } from '../tool-labels.js'
 import { penPresets, presetPen } from '../../geometry/pen-style.js'
 import { penOutline } from '../../geometry/pen.js'
-import { grainPattern } from '../../scene/pencil.js'
+import { grainPattern, inkTexture } from '../../scene/pencil.js'
 import { refresh } from '../../scene/source.js'
 import { brushPresets } from './brush-presets.js'
 import { defaultPerspective } from '../../input/perspective.js'
@@ -11,6 +11,7 @@ import { defaultPerspective } from '../../input/perspective.js'
 const spines = {
   round: 'M12 44 C43 7 62 11 83 32 S123 61 164 17',
   pencil: 'M9 42 Q64 2 92 16 C110 26 36 52 67 50 S131 25 166 23',
+  fountain: 'M8 48 L48 13 L86 42 L128 20 L167 43',
   taper: 'M6 56 C33 26 57 7 79 28 S118 68 171 17',
   flat: 'M16 45 C77 -43 44 96 99 32 C144 -22 111 83 161 24',
   marker: 'M24 38 Q74 16 101 31 T153 28',
@@ -27,7 +28,7 @@ function sample(tip) {
   const d = penOutline({ ...pen, spine: spines[tip], points })
   const grain = pen.penStyle.grain
   const id = 'brush-grain-' + tip
-  const defs = grain ? `<defs>${grainPattern(id, 'currentColor', grain)}</defs>` : ''
+  const defs = grain ? `<defs>${grainPattern(id, 'currentColor', grain, inkTexture(pen))}</defs>` : ''
   const fill = grain ? `url(#${id})` : 'currentColor'
   const svg = `<svg aria-hidden="true" viewBox="0 0 176 64">${defs}<path d="${d}" fill="${fill}" opacity="${pen.opacity}"/></svg>`
   samples.set(tip, svg)
@@ -243,7 +244,7 @@ export function penSettings(context, controls, item) {
   function styleSlider(label, key, min = 0, max = 100, unit = '%', scale = 100) {
     return range(
       label,
-      style[key] * scale,
+      (style[key] ?? 0) * scale,
       (v) => update(null, { [key]: v / scale }),
       min,
       max,
@@ -324,8 +325,12 @@ export function penSettings(context, controls, item) {
     styleSlider('시작 가늘기', 'taperStart') +
     styleSlider('끝 가늘기', 'taperEnd') +
     '<h3>표면 질감</h3>' +
-    styleSlider('질감', 'grain') +
+    styleSlider(settings.tip === 'fountain' ? '잉크 농담' : '질감', 'grain') +
     styleSlider('거칠기', 'roughness')
+  if (settings.tip === 'fountain') {
+    details += styleSlider('선 떨림', 'wobble')
+    if (style.dash === 'solid') details += styleSlider('잉크 끊김', 'skips')
+  }
   const extra = advanced('pen-properties', details) + (drawing ? brushPresets(context, controls) : '')
   body += compactPen ? `<div class="pen-extras">${extra}</div>${curveHint}` : extra
   if (canDraw && s.pen.penMode === 'line') body += perspectiveSettings(context, controls)

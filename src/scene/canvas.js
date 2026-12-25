@@ -1,7 +1,8 @@
 import { evaluate, paintPasses } from './object.js'
+import { transformedBounds } from './geometry.js'
 import { rasterImage } from './raster.js'
 import { pencilTile } from './pencil.js'
-import { paintLayers, tilePattern } from '../effects/paint.js'
+import { paintLayers, tilePattern, washPaint } from '../effects/paint.js'
 import { applyLooks } from '../effects/looks.js'
 import { edgeBands } from '../effects/edges.js'
 export { colored } from './object.js'
@@ -55,13 +56,13 @@ function clipCuts(ctx, item) {
 }
 
 const textures = new Map()
-function pencil(ctx, color, grain) {
-  const key = color + ':' + grain
+function pencil(ctx, color, grain, ink) {
+  const key = color + ':' + grain + ':' + ink
   if (!textures.has(key)) {
     const tile = bitmap(1, { width: 32, height: 32 })
     const t = tile.getContext('2d')
     t.fillStyle = color
-    for (const { d, alpha } of pencilTile(grain)) {
+    for (const { d, alpha } of pencilTile(grain, ink)) {
       t.globalAlpha = alpha
       t.fill(path(d))
     }
@@ -104,7 +105,7 @@ function drawPaint(ctx, view, p, layers) {
     p.gradient
       ? gradientFill(ctx, p)
       : view.texture && !p.stroke
-        ? pencil(ctx, p.color, view.texture)
+        ? pencil(ctx, p.color, view.texture, view.ink)
         : p.color,
   )
   if (layers.length) {
@@ -112,6 +113,17 @@ function drawPaint(ctx, view, p, layers) {
     const alpha = ctx.globalAlpha
     for (const layer of layers) {
       ctx.globalAlpha = alpha * layer.strength
+      if (layer.gaps) {
+        ctx.globalCompositeOperation = 'destination-out'
+        for (const gap of layer.gaps) {
+          ctx.save()
+          if (gap.clip) ctx.clip(path(gap.clip), 'evenodd')
+          ctx.fillStyle = tilePattern(ctx, gap)
+          ctx.fillRect(layer.x, layer.y, layer.w, layer.h)
+          ctx.restore()
+        }
+        continue
+      }
       if (layer.width) {
         ctx.save()
         ctx.clip(paintPath(p), p.rule)
@@ -172,9 +184,27 @@ function edgeMask(ctx, p) {
 
 // Composite pigment and grain together before applying the face alpha.
 function compositePaint(ctx, view, p, layers) {
-  const tile = bitmap(1, ctx.canvas)
+  const matrix = ctx.getTransform()
+  let left = 0,
+    top = 0,
+    { width, height } = ctx.canvas
+  // Only isolate the painted region for paper gaps. Snap to device pixels so
+  // neighboring hatches keep the same pattern origin at every export scale.
+  const reserve = layers.at(-1)
+  if (reserve?.gaps) {
+    const { a, b, c, d, e, f } = matrix
+    const box = transformedBounds(reserve, a, b, c, d, e, f)
+    left = Math.max(0, Math.floor(box.x) - 1)
+    top = Math.max(0, Math.floor(box.y) - 1)
+    width = Math.min(width, Math.ceil(box.x + box.w) + 1) - left
+    height = Math.min(height, Math.ceil(box.y + box.h) + 1) - top
+    if (width <= 0 || height <= 0) return
+    matrix.e -= left
+    matrix.f -= top
+  }
+  const tile = bitmap(1, { width, height })
   const g = tile.getContext('2d')
-  g.setTransform(ctx.getTransform())
+  g.setTransform(matrix)
   g.lineJoin = g.lineCap = 'round'
   const fade = p.gradient?.startAlpha < 1 || p.gradient?.endAlpha < 1
   drawPaint(
@@ -200,7 +230,7 @@ function compositePaint(ctx, view, p, layers) {
   }
   ctx.save()
   ctx.resetTransform()
-  ctx.drawImage(tile, 0, 0)
+  ctx.drawImage(tile, left, top)
   ctx.restore()
 }
 
@@ -220,13 +250,14 @@ function drawContent(ctx, view, paints, board) {
   }
   ctx.lineJoin = ctx.lineCap = 'round'
   for (const source of paintPasses(paints)) {
-    const p = applyLooks(source, board)
+    const p = applyLooks(washPaint(source), board)
     const layers = paintLayers(p, board, view.transform, view.geometry, view.texture)
     const translucent = p.coatOpacity < 1
     if (p.clip || translucent) ctx.save()
     if (p.clip) ctx.clip(path(p.clip.d), p.clip.rule)
     if (translucent) ctx.globalAlpha *= p.coatOpacity
     if (
+      layers.at(-1)?.gaps ||
       (ctx.globalAlpha < 1 && layers.length) ||
       p.fade ||
       p.offset ||

@@ -6,7 +6,7 @@ import { cutMask, svgEdgeMask } from '../scene/cut-mask.js'
 import { escape } from '../shared/escape.js'
 import { grainPattern } from '../scene/pencil.js'
 import { boardTile } from '../effects/tiles.js'
-import { paintLayers } from '../effects/paint.js'
+import { paintLayers, washPaint } from '../effects/paint.js'
 import { applyLooks } from '../effects/looks.js'
 import { styledBoard } from '../effects/materials.js'
 import { lineStyle } from '../geometry/pen.js'
@@ -50,14 +50,14 @@ export function exportSVG(doc) {
     .map((l, j, layers) => {
       let g = ''
       for (const i of l.items) {
-        const { geometry, paints, transform: m, opacity, texture } = evaluate(i)
+        const { geometry, paints, transform: m, opacity, texture, ink } = evaluate(i)
         const pen = i.penStyle
         const transform = m ? ' transform="matrix(' + m.map(Number).join(' ') + ')"' : ''
         let body = i.raster
           ? `<image width="${i.rasterWidth}" height="${i.rasterHeight}" href="${escape(i.raster)}"/>`
           : ''
         for (const source of i.raster ? [] : paintPasses(paints)) {
-          const p = applyLooks(source, board)
+          const p = applyLooks(washPaint(source), board)
           const effects = paintLayers(p, board, m, geometry, texture)
           const color = escape(p.color)
           const paintStyle = (value) =>
@@ -91,15 +91,21 @@ export function exportSVG(doc) {
               `fill="none" stroke="${color}" stroke-width="${i.size}" stroke-linecap="${cap}" stroke-linejoin="${join}"` +
               (dash ? ` stroke-dasharray="${dash.join(' ')}"` : '')
           } else if (texture && !p.stroke) {
-            const key = 'grain' + ++n
-            defs += grainPattern(key, color, texture)
+            const signature = [color, texture, ink].join(':')
+            if (!patterns.has(signature)) {
+              const key = 'grain' + ++n
+              patterns.set(signature, key)
+              defs += grainPattern(key, color, texture, ink)
+            }
+            const key = patterns.get(signature)
             style = `fill="url(#${key})" fill-rule="${p.rule}"`
           }
           let mark = `<path d="${escape(d)}" ${style}/>`
           if (effects.length || (fade && p.offset > 0)) {
             let rim
             const overlay = effects
-              .map(({ tile, matrix, strength, clip, width, color, line, stops }) => {
+              .map(({ tile, matrix, strength, clip, width, color, line, stops, gaps }) => {
+                if (gaps) return ''
                 if (width) {
                   if (!rim) {
                     rim = 'rim' + ++n
@@ -141,6 +147,25 @@ export function exportSVG(doc) {
               defs += svgGradient('opaque' + n, color, { ...p.gradient, startAlpha: 1, endAlpha: 1 })
               mark = `<g mask="url(#fade${n})"><path d="${escape(d)}" ${paintStyle('url(#opaque' + n + ')')}/>${overlay}</g>`
             } else mark += overlay
+          }
+          const reserve = effects.at(-1)
+          if (reserve?.gaps) {
+            const { x, y, w, h, strength, gaps } = reserve
+            const box = `x="${x}" y="${y}" width="${w}" height="${h}"`
+            const key = 'paper' + ++n
+            let mask = `<rect ${box} fill="white"/>`
+            for (const { tile, matrix, clip } of gaps) {
+              const fill = pattern(tile, matrix)
+              const rect = `<rect ${box} fill="${fill}" opacity="${strength}"/>`
+              if (!clip) mask += rect
+              else {
+                const id = 'brush' + ++n
+                defs += `<clipPath id="${id}"><path d="${escape(clip)}" clip-rule="evenodd"/></clipPath>`
+                mask += `<g clip-path="url(#${id})">${rect}</g>`
+              }
+            }
+            defs += `<mask id="${key}" maskUnits="userSpaceOnUse" ${box}>${mask}</mask>`
+            mark = `<g mask="url(#${key})">${mark}</g>`
           }
           if (p.offset || p.fade) {
             const key = 'edge' + ++n

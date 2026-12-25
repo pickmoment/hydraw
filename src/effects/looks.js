@@ -45,6 +45,13 @@ function tint(color, look, strength) {
         return tone(1.5, 1.12, [0, 3, 10])
       case 'wash':
         return tone(0.1, 1, [-13, -7, -4])
+      case 'urban': {
+        // Lift midtones towards the paper while keeping dark pen marks legible.
+        const t = light / 255
+        const wash = t + 0.68 * t * (1 - t)
+        const pigment = (value, ink, paper) => ink + (paper - ink) * wash + (value - light) * 0.75
+        return [pigment(r, 32, 255), pigment(g, 40, 250), pigment(b, 52, 237)]
+      }
       case 'storybook':
         return tone(0.82, 0.79, [35, 20, 11])
       case 'pop':
@@ -111,6 +118,7 @@ export function applyLooks(p, board) {
 // Inner outlines never enlarge the shape or close holes in the drawing.
 const outlines = {
   cel: ['#231d42', 4, 0.85],
+  urban: ['#202834', 1.65, 0.89],
   storybook: ['#743823', 3, 0.65],
   pop: ['#130d29', 7, 1],
   print: ['#201d31', 5, 0.94],
@@ -135,7 +143,8 @@ export function addLook(layers, source, p, geometry, transform) {
   } else {
     // The page-wide pattern stays continuous across neighboring shapes.
     const matrix = transform ? new DOMMatrix(transform).inverse() : undefined
-    layers.push({ tile: lookTile(look), matrix, strength })
+    const opacity = look === 'urban' && p.stroke ? strength * 0.25 : strength
+    layers.push({ tile: lookTile(look), matrix, strength: opacity })
   }
   if (outlines[look] && !p.stroke) {
     const [color, width, alpha] = outlines[look]

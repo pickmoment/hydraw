@@ -48,6 +48,43 @@ test('styles preview, compare, cancel and commit selected coats as a single undo
   expect(await save(page)).toEqual(source)
 })
 
+test('urban sketch keeps thin ink inside the face and restores the original at zero', async ({
+  page,
+}) => {
+  await setup(page, picture)
+  const original = await save(page)
+  await open(page, 'all')
+  await page.getByRole('dialog').getByRole('button', { name: '어반 스케치' }).click()
+  const preview = page.locator('#look-preview')
+  async function sample() {
+    await expect(preview).not.toHaveAttribute('aria-busy', 'true')
+    return preview.evaluate((canvas) => {
+      const x = canvas.width / 20
+      const pixels = canvas.getContext('2d').getImageData(x - 1, 192, 128, 1).data
+      return Array.from(pixels.filter((_, i) => i % 4 === 1))
+    })
+  }
+  await page.locator('#look-strength').fill('100')
+  const ink = await sample()
+  expect(ink[1]).toBeLessThan(ink[5])
+  expect(new Set(ink.slice(5)).size).toBeGreaterThan(5)
+  await page.locator('#look-strength').fill('0')
+  const zero = await sample()
+  expect(zero[0]).toBe(ink[0])
+  await page.locator('#look-compare').click()
+  expect(await sample()).toEqual(zero)
+  await page.locator('#look-compare').click()
+  await page.locator('#look-strength').fill('100')
+  expect(await sample()).toEqual(ink)
+  await page.locator('#look-apply').click()
+  const { data } = await savedProject(page)
+  expect(currentFrame(data)).toMatchObject({ look: 'urban', lookStrength: 1 })
+  await openProjectFile(page, data)
+  expect(await save(page)).toEqual(original)
+  await open(page, 'all')
+  expect(await sample()).toEqual(ink)
+})
+
 test('brush preview clips to the starting face and reopens as one vector patch', async ({ page }) => {
   await setup(page, picture)
   const xy = await open(page, 'brush')

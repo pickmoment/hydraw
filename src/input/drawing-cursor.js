@@ -4,7 +4,7 @@ import { looks, media } from '../effects/materials.js'
 import { pickerHex } from '../scene/gradient.js'
 import { penOutline } from '../geometry/pen.js'
 import { penPresets } from '../geometry/pen-style.js'
-import { grainPattern } from '../scene/pencil.js'
+import { grainPattern, inkTexture } from '../scene/pencil.js'
 import { escape as esc } from '../shared/escape.js'
 import { icon, toolArt } from '../ui/icons.js'
 import { dividerRadius } from './sketch.js'
@@ -68,6 +68,7 @@ export function createDrawingCursor({ state, stage, art, coords, isDrawing, susp
     lastColor,
     lastOpacity,
     lastGrain,
+    lastInk,
     pattern,
     bounds,
     paper,
@@ -250,12 +251,16 @@ export function createDrawingCursor({ state, stage, art, coords, isDrawing, susp
       stamp.setAttribute('transform', `scale(${zoom})`)
       lastZoom = zoom
     }
-    if (state.color !== lastColor || style.grain !== lastGrain) {
-      defs.innerHTML = style.grain ? grainPattern('pen-cursor-grain', esc(state.color), style.grain) : ''
+    const pooled = inkTexture(pen)
+    if (state.color !== lastColor || style.grain !== lastGrain || pooled !== lastInk) {
+      defs.innerHTML = style.grain
+        ? grainPattern('pen-cursor-grain', esc(state.color), style.grain, pooled)
+        : ''
       pattern = defs.firstElementChild
       ink.setAttribute('fill', pattern ? 'url(#pen-cursor-grain)' : state.color)
       lastColor = state.color
       lastGrain = style.grain
+      lastInk = pooled
     }
     if (pen.opacity !== lastOpacity) {
       ink.setAttribute('fill-opacity', pen.opacity)

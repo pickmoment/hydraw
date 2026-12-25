@@ -17,6 +17,7 @@ const itemFields = [
   'penMode',
   'opacity',
   'texture',
+  'textureKind',
   'raster',
   'rasterWidth',
   'rasterHeight',

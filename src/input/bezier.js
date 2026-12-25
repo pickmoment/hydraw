@@ -2,7 +2,7 @@ import { nodesPath } from '../geometry/curves.js'
 import { penOutline } from '../geometry/pen.js'
 import { id, values, transformDivider } from '../scene/model.js'
 import { layerEditable } from '../scene/hierarchy.js'
-import { grainPattern } from '../scene/pencil.js'
+import { grainPattern, inkTexture } from '../scene/pencil.js'
 import { dist } from './coordinates.js'
 import { escape as esc } from '../shared/escape.js'
 
@@ -90,7 +90,9 @@ export function curveGuide(s, px) {
   const d = s.curve.divider ? '' : penOutline({ ...s.pen, spine })
   const grain = s.pen.penStyle.grain
   const color = esc(s.color)
-  const defs = grain ? `<defs>${grainPattern('curve-grain', color, grain)}</defs>` : ''
+  const defs = grain
+    ? `<defs>${grainPattern('curve-grain', color, grain, inkTexture(s.pen))}</defs>`
+    : ''
   const fill = grain ? 'url(#curve-grain)' : color
   let html = s.curve.divider
     ? ''

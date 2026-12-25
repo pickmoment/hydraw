@@ -11,6 +11,9 @@ export const boards = {
 export const media = {
   plain: { name: '기본', tooth: 0 },
   watercolor: { name: '수채화', tooth: 0.85 },
+  wetwash: { name: '수채 번짐', tooth: 0.9, paperGaps: true },
+  hatch: { name: '해칭', tooth: 0.5, paperGaps: true },
+  crosshatch: { name: '교차 해칭', tooth: 0.55, paperGaps: true },
   pencil: { name: '색연필', tooth: 1 },
   crayon: { name: '크레용', tooth: 1.3 },
   oil: { name: '유화', tooth: 0.35 },
@@ -29,6 +32,7 @@ export const looks = {
   impression: { name: '인상주의' },
   dots: { name: '점묘화' },
   wash: { name: '수묵화' },
+  urban: { name: '어반 스케치' },
   storybook: { name: '동화책' },
   pop: { name: '팝아트' },
   vintage: { name: '빈티지' },

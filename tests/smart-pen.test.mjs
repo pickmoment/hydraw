@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import paper from 'paper'
 import { penLine, penOutline } from '../src/geometry/pen.js'
-import { penDefaults, penPresets, presetPen } from '../src/geometry/pen-style.js'
+import { penDefaults, penPresets, presetPen, validPenSettings } from '../src/geometry/pen-style.js'
+import { exportSVG } from '../src/io/svg.js'
 import { evaluate } from '../src/scene/object.js'
 import { pathPieces } from '../src/scene/path-operations.js'
 import { nodeEdit, insertNode, shiftNodes } from '../src/scene/node-edit.js'
@@ -84,6 +85,63 @@ test('every pen supports dots, open curves, and closed paths with an empty inter
     }
   }
 })
+
+test('ruled fountain strokes waver and dry out without changing the editable centerline', () => {
+  const item = {
+    ...presetPen('fountain'),
+    id: 'ink',
+    fill: '#112233',
+    smoothing: 0,
+    penMode: 'line',
+    points: [
+      { x: 10, y: 20 },
+      { x: 610, y: 20 },
+    ],
+  }
+  refresh(item)
+  const stored = itemRecord(item)
+  const outline = shape(item.d)
+  assert.equal(item.spine, penLine(item.points, 0))
+  assert.ok(outline.children.length >= 4)
+  assert.ok(outline.contains([10, 20]) && outline.contains([610, 20]))
+  assert.ok(outline.children.every((c) => c.closed))
+  refresh(stored)
+  assert.deepEqual(stored, item)
+  Object.assign(item.penStyle, { skips: 0, grain: 0, sensitivity: 0, taperEnd: 0, roughness: 0 })
+  refresh(item)
+  const continuous = shape(item.d)
+  assert.equal(continuous.children.length, 1)
+  assert.ok(continuous.bounds.height > item.size + 1)
+  const svg = exportSVG({
+    width: 640,
+    height: 40,
+    bg: '#fff',
+    layers: [{ visible: true, opacity: 1, blend: 'normal', name: 'Ink', items: [item] }],
+  })
+  assert.ok(svg.includes(item.d))
+  item.penStyle.wobble = 0
+  refresh(item)
+  assert.equal(shape(item.d).bounds.height, item.size)
+  assert.equal(item.spine, stored.spine)
+  assert.equal(sameItem(item, stored), false)
+})
+
+test('fountain texture survives baking and legacy pens do not need ink settings', () => {
+  const pen = { ...presetPen('fountain'), smoothing: 0, spine: line, fill: '#223344', id: 'ink' }
+  refresh(pen)
+  const [baked] = pathPieces(pen, false)
+  const view = evaluate(itemRecord(baked))
+  assert.equal(view.ink, true)
+  assert.equal(view.texture, pen.penStyle.grain)
+  assert.equal(validPenSettings(pen), true)
+  pen.penStyle.skips = 1.1
+  assert.equal(validPenSettings(pen), false)
+  const legacy = { ...presetPen('pencil'), smoothing: 0 }
+  delete legacy.penStyle.skips
+  delete legacy.penStyle.wobble
+  assert.equal(validPenSettings(legacy), true)
+})
+
 test('manual centerline editing does not regenerate nodes from old input samples', () => {
   const item = { ...penDefaults, points, penMode: 'free' }
   refresh(item)

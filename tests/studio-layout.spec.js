@@ -25,7 +25,7 @@ test('brush summary changes the next stroke and restores settings after managing
   const { drag } = await setup(page)
   await page.keyboard.press('p')
   const quick = page.locator('#properties')
-  await expect(quick.locator('.pen-kinds button svg')).toHaveCount(6)
+  await expect(quick.locator('.pen-kinds button svg')).toHaveCount(7)
   await quick.getByRole('button', { name: '붓펜' }).click()
   const size = quick.getByLabel('굵기 값', { exact: true })
   await size.fill('39')

@@ -79,7 +79,7 @@ export function canBake(i) {
 
 export function pathPieces(item, split) {
   if (!canBake(item)) return null
-  const { paints, geometry, texture } = evaluate(item)
+  const { paints, geometry, texture, ink } = evaluate(item)
   const parts = []
   // Distinct contour colors already represent disconnected components.
   // Resolve each color with its own holes before rebuilding contour indices.
@@ -118,6 +118,7 @@ export function pathPieces(item, split) {
     if (item.underpaint) piece.underpaint = structuredClone(item.underpaint)
     if (item.opacity != null) piece.opacity = item.opacity
     if (texture) piece.texture = texture
+    if (texture && ink) piece.textureKind = 'ink'
     if (item.groups) piece.groups = item.groups.slice()
     if (item.patches) piece.patches = structuredClone(item.patches)
     if (group.some((p) => p.fill !== piece.fill))

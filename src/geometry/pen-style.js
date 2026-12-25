@@ -10,11 +10,26 @@ const defaultStyle = {
   aspect: 1,
   grain: 0,
   roughness: 0,
+  wobble: 0,
+  skips: 0,
 }
 
 export const penPresets = {
   round: { label: '기본 펜', size: 12, opacity: 1 },
   pencil: { label: '연필', size: 5, opacity: 0.86, style: { grain: 0.65, roughness: 0.4 } },
+  fountain: {
+    label: '만년필',
+    size: 3,
+    opacity: 1,
+    style: {
+      sensitivity: 0.4,
+      taperEnd: 0.35,
+      grain: 0.55,
+      roughness: 0.15,
+      wobble: 0.5,
+      skips: 0.45,
+    },
+  },
   taper: {
     label: '붓펜',
     size: 22,
@@ -50,9 +65,10 @@ export function validPenSettings(pen) {
     ['round', 'miter', 'bevel'].includes(style.join) &&
     ['dot', 'dash', 'solid'].includes(style.dash) &&
     between(style.nibAngle, 0, 180) &&
-    fractions.every((field) => between(style[field], 0, 1))
+    fractions.every((field) => between(style[field], 0, 1)) &&
+    ['wobble', 'skips'].every((field) => style[field] === undefined || between(style[field], 0, 1))
   )
 }
 
-export const variableWidth = ({ sensitivity, taperStart, taperEnd, roughness }) =>
-  !!(sensitivity || taperStart || taperEnd || roughness)
+export const variableWidth = ({ sensitivity, taperStart, taperEnd, roughness, wobble, skips }) =>
+  !!(sensitivity || taperStart || taperEnd || roughness || wobble || skips)

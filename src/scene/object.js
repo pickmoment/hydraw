@@ -1,5 +1,6 @@
 import { geometry } from './geometry.js'
 import { sourceKind } from './source.js'
+import { inkTexture } from './pencil.js'
 import { gradientLine } from './gradient.js'
 
 export const colored = (v) => !!v && v !== 'none'
@@ -88,12 +89,14 @@ export function evaluate(item) {
   const shape = geometry(item)
   const opacity = item.opacity ?? 1
   const texture = item.penStyle?.grain ?? item.texture
+  const ink = inkTexture(item)
   const old = cache.get(item)
   const reuse =
     old &&
     old.view.geometry === shape &&
     old.view.opacity === opacity &&
     old.view.texture === texture &&
+    old.view.ink === ink &&
     old.fill === item.fill &&
     old.gradient === item.gradient &&
     old.medium === item.medium &&
@@ -117,6 +120,7 @@ export function evaluate(item) {
   const view = {
     opacity,
     texture,
+    ink,
     geometry: shape,
     ...(item.raster ? { imageItem: item } : {}),
     paints: reuse ? old.view.paints : appearance(item, shape),

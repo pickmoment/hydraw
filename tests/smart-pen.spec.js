@@ -181,12 +181,12 @@ test('sketch and fill share the pen cursor and switch in place', async ({ page }
   await expect(marker).toHaveAttribute('r', '9')
 })
 
-test('six pens keep independent appearance through reload and SVG', async ({ page }, info) => {
+test('seven pens keep independent appearance through reload and SVG', async ({ page }, info) => {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   await setup(page)
   await page.keyboard.press('p')
-  const names = ['기본 펜', '연필', '붓펜', '캘리그래피', '마커', '형광펜']
+  const names = ['기본 펜', '연필', '붓펜', '캘리그래피', '마커', '형광펜', '만년필']
   for (const [index, name] of names.entries()) {
     await toolOptions(page)
     await pick(page, name)
@@ -195,14 +195,22 @@ test('six pens keep independent appearance through reload and SVG', async ({ pag
     for (let k = 0; k <= 45; k++) {
       await page.mouse.move(
         box.x + box.width * (0.15 + (0.7 * k) / 45),
-        box.y + box.height * (0.14 + 0.14 * index + 0.045 * Math.sin(k * 0.26)),
+        box.y + box.height * (0.12 + 0.125 * index + 0.045 * Math.sin(k * 0.26)),
       )
       if (!k) await page.mouse.down()
     }
     await page.mouse.up()
   }
   const result = await save(page)
-  expect(result.map((i) => i.tip)).toEqual(['round', 'pencil', 'taper', 'flat', 'marker', 'highlight'])
+  expect(result.map((i) => i.tip)).toEqual([
+    'round',
+    'pencil',
+    'taper',
+    'flat',
+    'marker',
+    'highlight',
+    'fountain',
+  ])
   expect(result.every((i) => i.spine.startsWith('M') && i.d.length > 10)).toBe(true)
   expect(result[5].opacity).toBeLessThan(result[4].opacity)
   await page.screenshot({ path: info.outputPath('kinds.png') })
@@ -210,6 +218,7 @@ test('six pens keep independent appearance through reload and SVG', async ({ pag
   expect(xml).toContain('stroke-linecap="butt"')
   expect(xml).toContain('<pattern')
   expect(xml).toContain('opacity="0.36"')
+  expect(xml).toContain(result[6].d)
   const [project] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')])
   await page.locator('#file').setInputFiles({
     name: 'pens.hydraw',

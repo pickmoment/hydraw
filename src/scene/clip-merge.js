@@ -1,8 +1,10 @@
 import paper from 'paper'
 import { isSoftCut } from '../effects/edges.js'
+import { media } from '../effects/materials.js'
 import { detachSource } from './source.js'
 import { geometry } from './geometry.js'
 import { gradientLine } from './gradient.js'
+import { inkTexture } from './pencil.js'
 
 function filledVector(item) {
   return (
@@ -22,6 +24,7 @@ function opaqueShape(item) {
     filledVector(item) &&
     /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(item.fill) &&
     !item.texture &&
+    !(item.strength && media[item.medium]?.paperGaps) &&
     !item.penStyle?.grain &&
     !item.cutEdges?.some(isSoftCut) &&
     !(
@@ -39,6 +42,15 @@ export function clipMergeWarning(lower, upper) {
     return '불투명한 면으로 된 밑색이 필요해요.'
   if (!upper.items.every(filledVector))
     return '사진, 외곽선, 흐린 경계가 있는 도형은 밑색에 맞춰 자를 수 없어요.'
+  // Cutting a wash would regenerate a new, bleeding edge outside the mask.
+  if (
+    upper.items.some((i) =>
+      [i, ...(i.underpaint ?? [])].some(
+        (p) => p.medium === 'wetwash' && p.strength && p.character !== 0,
+      ),
+    )
+  )
+    return '수채 번짐이 밑색 밖으로 퍼질 수 있어 클리핑을 유지해요.'
   return ''
 }
 
@@ -110,6 +122,7 @@ export function intersectWithBase(lower, upper) {
       const next = { ...preserveGradient(item, inkBounds), d, rule: 'nonzero' }
       if (item.patches) next.patches = item.patches.map((p) => preserveGradient(p, inkBounds))
       if (item.penStyle?.grain) next.texture = item.penStyle.grain
+      if (next.texture && inkTexture(item)) next.textureKind = 'ink'
       detachSource(next)
       delete next.cuts
       delete next.cutEdges

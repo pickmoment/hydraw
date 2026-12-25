@@ -4,6 +4,15 @@ import { isSoftCut } from '../effects/edges.js'
 const none = Object.freeze([])
 const zero = Object.freeze({ x: 0, y: 0, w: 0, h: 0 })
 
+export function transformedBounds({ x, y, w, h }, a, b, c, d, e, f) {
+  return {
+    x: a * x + c * y + e + Math.min(0, a * w) + Math.min(0, c * h),
+    y: b * x + d * y + f + Math.min(0, b * w) + Math.min(0, d * h),
+    w: Math.abs(a * w) + Math.abs(c * h),
+    h: Math.abs(b * w) + Math.abs(d * h),
+  }
+}
+
 function path(d, fillRule) {
   if (!paper.project) paper.setup([1, 1])
   return new paper.CompoundPath({ pathData: d, fillRule, insert: false })

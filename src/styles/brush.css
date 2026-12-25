@@ -21,10 +21,14 @@
 }
 .pen-kinds[role='group'] {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 6px;
 }
+.pen-kinds[role='group'] button:nth-last-child(-n + 3) {
+  grid-column: span 4;
+}
 .pen-kinds[role='group'] button {
+  grid-column: span 3;
   min-width: 0;
   min-height: 56px;
   flex-direction: column;

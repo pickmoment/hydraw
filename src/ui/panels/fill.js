@@ -17,6 +17,9 @@ export const fillCursorPositions = { smart: '자동', above: '위쪽', below: '�
 
 const materialCharacter = {
   watercolor: '물감 고임',
+  wetwash: '번짐과 여백',
+  hatch: '빗금 굵기',
+  crosshatch: '빗금 굵기',
   pencil: '빗금 밀도',
   crayon: '왁스 틈',
   oil: '붓자국 굴곡',
@@ -147,14 +150,18 @@ function faceSettings({ state: s, input, color }, controls) {
           ))
   }
   body += mediumChoices(s, controls, refresh)
+  const hatch = style.medium === 'hatch' || style.medium === 'crosshatch'
+  if (hatch) body += note('재료 강도를 높이면 빗금 사이로 바탕이 더 많이 비쳐요.')
+  if (style.medium === 'wetwash')
+    body += note('물감이 경계를 따라 불규칙하게 번지고 마른 자리에는 종이색이 남아요.')
   if (style.medium !== 'plain')
     body +=
       slider('재료 강도', 'strength') +
       zero('strength', '재료 강도가 0%이면 재료의 결이 표시되지 않아요.') +
       advanced(
         'fill-grain',
-        slider('재료 결 크기', 'grainScale', 25, 400) +
-          slider('재료 결 방향', 'grainAngle', 0, 360, '°', 1) +
+        slider(hatch ? '빗금 간격' : '재료 결 크기', 'grainScale', 25, 400) +
+          slider(hatch ? '빗금 회전' : '재료 결 방향', 'grainAngle', 0, 360, '°', 1) +
           slider(materialCharacter[style.medium] ?? '재료 표현', 'character'),
         '재료 결 설정',
       )

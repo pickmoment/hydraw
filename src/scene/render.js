@@ -3,6 +3,7 @@ import { styledBoard } from '../effects/materials.js'
 import { bitmap, drawView, drawItem, pixelSize, previewCuts } from './canvas.js'
 import { isSoftCut } from '../effects/edges.js'
 import { evaluate } from './object.js'
+import { transformedBounds } from './geometry.js'
 import { pendingImages } from './raster.js'
 import { visiblePaintLayers } from './hierarchy.js'
 
@@ -11,15 +12,7 @@ const pending = new WeakMap()
 
 // Only isolate objects in reach of the eraser during a drag.
 function extent({ geometry, transform }) {
-  const { x, y, w, h } = geometry.inkBounds
-  if (!transform) return { x, y, w, h }
-  const [a, b, c, d, e, f] = transform
-  return {
-    x: a * x + c * y + e + Math.min(0, a * w) + Math.min(0, c * h),
-    y: b * x + d * y + f + Math.min(0, b * w) + Math.min(0, d * h),
-    w: Math.abs(a * w) + Math.abs(c * h),
-    h: Math.abs(b * w) + Math.abs(d * h),
-  }
+  return transform ? transformedBounds(geometry.inkBounds, ...transform) : geometry.inkBounds
 }
 
 function overlaps(a, b) {

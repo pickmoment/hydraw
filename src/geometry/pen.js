@@ -195,12 +195,56 @@ function pressureAt(samples) {
   }
 }
 
+// Measure in document pixels, independent of event frequency. Vary the
+// phase by stroke origin so adjacent ruled lines don't repeat each other.
+function inkFlow(origin, distance, { wobble, skips, dash }, size) {
+  const phase = origin.x * 1.71 + origin.y * 2.39
+  const spacing = (46 + Math.min(size, 40) * 2) / skips
+  const wave = (t, p) =>
+    Math.sin(t * 0.095 + p) + 0.42 * Math.sin(t * 0.24 - p) + 0.13 * Math.sin(t * 0.51 + p)
+  return (point, offset) => {
+    const edge = Math.min(offset, distance - offset)
+    if (wobble) {
+      const amplitude = wobble * clamp(edge / 12) * Math.min(3, 1.3 + size * 0.16)
+      point.x += amplitude * wave(offset, phase)
+      point.y += amplitude * wave(offset, phase * 1.3 + 2)
+    }
+    // Taper to dry paper at unequal intervals. Explicit dashes and dots
+    // keep their own spacing. Leave both endpoints fully inked.
+    if (!skips || dash !== 'solid' || edge < 5) return
+    const index = Math.floor(offset / spacing)
+    const center = (index + 0.5 + 0.24 * Math.sin(index * 13.85 + phase)) * spacing
+    const radius = 1.4 + skips * (2 + 1.5 * Math.sin(index * 4.1 - phase))
+    const fromGap = Math.abs(offset - center) - radius
+    point.r *= 1 - clamp(edge / 5 - 1) * clamp(1 - fromGap / 4)
+  }
+}
+
+// Split at the dry tips, keeping each side of a gap a closed vector
+// contour. Start a closed stroke in a gap to avoid adding a seam.
+function inkRibbon(points, closed, cap, join) {
+  if (closed) points.pop()
+  const gap = points.findIndex((p) => !p.r)
+  if (gap < 0) return ribbon(points, closed, cap, join)
+  if (closed) points = points.slice(gap).concat(points.slice(0, gap + 1))
+  let start = 0,
+    d = ''
+  for (let i = 1; i < points.length; i++) {
+    if (points[i].r && i < points.length - 1) continue
+    if (i - start > 1 || points[start].r || points[i].r)
+      d += ribbon(points.slice(start, i + 1), false, cap, join)
+    start = i
+  }
+  return d
+}
+
 function adjustWidth(points, samples, style, size, closed, measure) {
   const { sensitivity, minimum, taperStart, taperEnd, roughness } = style
   const distance = points.reduce((sum, p, j) => (j ? sum + measure(p, points[j - 1]) : 0), 0)
   const pressure = pressureAt(samples)
   const dense = []
-  const step = Math.max(distance / 4000, roughness ? 1.25 : Math.min(size / 3, 4))
+  const flow = style.wobble || style.skips ? inkFlow(points[0], distance, style, size) : null
+  const step = Math.max(distance / 4000, roughness || flow ? 1.25 : Math.min(size / 3, 4))
   const taper = Math.min(distance * 0.45, size * 3.5)
   const fade = (d, amount) => 1 - amount * (1 - Math.sin((clamp(d / taper) * Math.PI) / 2))
   let at = 0
@@ -215,11 +259,13 @@ function adjustWidth(points, samples, style, size, closed, measure) {
       const width = sensitivity ? 1 + sensitivity * (pressure(offset / distance) * 2 - 1) : 1
       const ends = closed ? 1 : fade(offset, taperStart) * fade(distance - offset, taperEnd)
       const noise = roughness ? Math.sin(dense.length * 347.13) * Math.cos(dense.length * 14.89) : 0
-      dense.push({
+      const point = {
         x: a.x + (b.x - a.x) * t,
         y: a.y + (b.y - a.y) * t,
         r: a.r * Math.max(minimum, width * ends * (1 + noise * 0.35 * roughness)),
-      })
+      }
+      flow?.(point, offset)
+      dense.push(point)
     }
     at += len
   }
@@ -269,6 +315,7 @@ export function penOutline({ spine, points, size, penStyle: style }) {
       ? adjustWidth(pts, points, style, size, closed, measure)
       : pts
     if (dash) d = dashed(outlinePoints, dash, cap, join, measure)
+    else if (style.skips) d = inkRibbon(outlinePoints, closed, cap, join)
     else {
       if (closed) outlinePoints.pop()
       d = ribbon(outlinePoints, closed, cap, join)

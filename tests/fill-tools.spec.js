@@ -421,7 +421,7 @@ test('freehand and bezier guides bound a radial watercolor fill without visible 
   await expect(page.locator('[data-divider]')).toHaveCount(2)
   expect(await save(page)).toHaveLength(0)
   await page.keyboard.press('p')
-  await expect(page.locator('#properties .pen-kinds button')).toHaveCount(6)
+  await expect(page.locator('#properties .pen-kinds button')).toHaveCount(7)
   await page.keyboard.press('f')
   await button(page, '방사형')
   await button(page, '수채화')

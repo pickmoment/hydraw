@@ -112,6 +112,29 @@ test('importing both creates aligned layers and local look applies only to the i
   expect((await savedProject(page)).layers).toEqual(before)
 })
 
+test('urban sketch on a converted layer preserves the original faces and the layer below', async ({
+  page,
+}) => {
+  await setup(page, '<rect width="100" height="100" fill="orange"/>')
+  const before = (await savedProject(page)).layers
+  const modal = await convert(page)
+  await modal.locator('[data-output=shapes]').click()
+  await modal.getByLabel('변환 후 화풍 편집').check()
+  await modal.locator('#shapes-add').click()
+  await page.locator('.art-looks [data-look=urban]').click()
+  await page.locator('#look-strength').fill('62')
+  await page.locator('#look-apply').click()
+  const { data, layers } = await savedProject(page)
+  expect(layers.slice(0, -1)).toEqual(before)
+  const shapes = currentFrame({ ...data, index: data.index - 1 }).layers.at(-1).items
+  expect(shapes).toHaveLength(2)
+  expect(layers.at(-1).items).toEqual(
+    shapes.map((item) => ({ ...item, look: 'urban', lookStrength: 0.62 })),
+  )
+  await openProjectFile(page, data)
+  expect((await savedProject(page)).layers).toEqual(layers)
+})
+
 test('a new drawing defaults to document look and cancel preserves only the conversion', async ({
   page,
 }) => {

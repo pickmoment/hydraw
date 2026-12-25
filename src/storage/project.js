@@ -31,6 +31,7 @@ const validLook = (value) =>
 
 function validSource(i) {
   if (!optional(i.opacity, fraction) || !optional(i.texture, fraction)) return false
+  if (i.textureKind !== undefined && (i.textureKind !== 'ink' || !i.texture || i.spine)) return false
   if (i.spine === undefined)
     return (
       i.penMode === undefined &&
