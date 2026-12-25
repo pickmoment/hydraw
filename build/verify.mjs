@@ -32,7 +32,12 @@ for (const name of [
 ]) {
   assert(eagerNames.has(name), 'Missing feature chunk ' + name)
 }
-for (const key of ['src/movie/index.js', 'src/io/svg.js']) {
+for (const key of [
+  'src/movie/index.js',
+  'src/io/svg.js',
+  'src/io/image-shapes.js',
+  'src/ui/art-looks.js',
+]) {
   assert(!visited.has(key) && entry.dynamicImports?.includes(key), 'Expected lazy entry ' + key)
 }
 assert(

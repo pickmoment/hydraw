@@ -1,5 +1,5 @@
-import { vectorize } from './vectorize.js'
+import { convertBitmap } from './vectorize.js'
 
-self.onmessage = ({ data: { pixels, colors, regions, minArea } }) => {
-  self.postMessage(vectorize(pixels, colors, minArea, regions))
+self.onmessage = ({ data }) => {
+  self.postMessage(convertBitmap(data))
 }

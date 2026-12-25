@@ -16,10 +16,12 @@ export function filePanel({ state, preference }, { action, segment, checkbox }) 
     action('rename', 'FilePenLine', '이름 변경') +
     action('resize', 'Scaling', `그림 크기 <small>${doc.width} × ${doc.height} px</small>`) +
     action('panel:board', 'PanelsTopLeft', '그림판 <small>재질과 배경색</small>') +
+    action('artLooks', 'Palette', '화풍 편집') +
     action('parts', 'PencilRuler', '밑그림 부품') +
     action('addFigure', 'PersonStanding', '인체 모형 추가') +
     action('load:svg', 'FileCode2', '현재 그림에 SVG 추가') +
     action('load:vectorize', 'Scan', '이미지를 도형으로 변환') +
+    action('load:sketch', 'PencilRuler', '이미지를 밑그림으로 변환') +
     action('load:image', 'Images', '사진 밑그림 추가') +
     '<label class="line option">사진을 작업용으로만 추가<input type="checkbox" id="photoWorkOnly" aria-describedby="photoWorkHint"></label>' +
     '<p id="photoWorkHint" class="small">작업용 사진은 편집 화면과 Hydraw 파일에 포함돼요. PNG·SVG와 과정 영상에서 빠져요.</p>' +

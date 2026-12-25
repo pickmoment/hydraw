@@ -175,6 +175,10 @@ export function createActions(context) {
       case 'dismiss':
         modal.close()
         break
+      case 'artLooks':
+        close()
+        context.editLooks()
+        break
       case 'addFigure':
         close()
         if (!layerEditable(state.currentLayer)) {

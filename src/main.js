@@ -71,13 +71,38 @@ const files = createFiles({
   update,
   dialog,
   displayDoc,
+  editLooks,
+  ensureSketchVisible,
 })
+function ensureSketchVisible() {
+  if (!state.showDividers) studio.toggleSketch()
+}
+
+async function editLooks(layerId) {
+  const { doc } = state
+  try {
+    const { openArtLooks } = await import('./ui/art-looks.js')
+    if (state.doc !== doc || modal.open || input.isDragging()) return
+    openArtLooks({
+      state,
+      modal,
+      dialog,
+      layerId,
+      commit: () => {
+        input.fill.clear()
+        commit()
+      },
+      update,
+      notify,
+    })
+  } catch {
+    notify('화풍 편집을 열지 못했어요. 다시 시도해 주세요.')
+  }
+}
 const input = setupInput({
   state,
   rails,
-  ensureSketchVisible: () => {
-    if (!state.showDividers) studio.toggleSketch()
-  },
+  ensureSketchVisible,
   restoreGesture: () => drawings.history.get(),
   art,
   activeLayer,
@@ -125,6 +150,7 @@ const parts = setupParts({ ...context, tool, panels, modal, dialog })
 input.parts = parts
 const action = createActions({
   parts,
+  editLooks,
   dialog,
   palettes: () => managePalettes({ state, modal, dialog, commit, update }),
   focusMode: studio.focusMode,

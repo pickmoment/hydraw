@@ -5,7 +5,7 @@ import { hit } from '../scene/hit-test.js'
 import { layerEditable } from '../scene/hierarchy.js'
 import { setFaceStyle, previewFill } from '../scene/regions.js'
 import { resolveFillReference } from '../scene/fill-reference.js'
-import { gradientLine } from '../scene/gradient.js'
+import { gradientLine, pickerHex } from '../scene/gradient.js'
 import { geometry } from '../scene/geometry.js'
 import { escape as esc } from '../shared/escape.js'
 import { dist } from './coordinates.js'
@@ -112,10 +112,12 @@ export function createFill(s, { drawing, overlay, panels, paint, commit, notify,
               s.fillStyle,
             )
         const under = hit(doc, p, null, true, 0)?.paint
-        if (under)
+        if (under) {
+          s.fillPreview.color = pickerHex(under.color).toUpperCase()
           s.fillPreview.under = [media[under.medium]?.name, looks[under.look]?.name]
             .filter(Boolean)
             .join(' · ')
+        }
         if (touchDrag) {
           touchDrag.inspect = true
           notify(s.fillPreview?.warning || '미리보기 중이에요. 손을 떼고 짧게 누르면 칠해져요.')

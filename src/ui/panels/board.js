@@ -228,5 +228,9 @@ export function boardPanel({ state, paint, commit }, controls) {
         ) +
         `<p class="small" data-whole-look-zero${doc.lookStrength !== 0 ? ' hidden' : ''}>그림 전체 화풍 강도가 0%이면 화풍 효과가 표시되지 않아요.</p>`
       : ''
-  return body + advanced('whole-look', wholeLook + strength, '그림 전체 화풍')
+  return (
+    body +
+    '<button class="soft" data-action="artLooks">전체·부분 화풍 편집</button>' +
+    advanced('whole-look', wholeLook + strength, '그림 전체 화풍')
+  )
 }

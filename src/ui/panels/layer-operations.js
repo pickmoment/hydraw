@@ -1,5 +1,6 @@
 import { appendGuides } from '../../scene/part-groups.js'
-import { groupPath, pruneGroups, writeGroups } from '../../scene/hierarchy.js'
+import { groupPath, layerEditable, pruneGroups, writeGroups } from '../../scene/hierarchy.js'
+import { transformDivider } from '../../scene/model.js'
 import { intersectWithBase, clipMergeWarning } from '../../scene/clip-merge.js'
 
 // Siblings can move independently without changing their shared mask.
@@ -36,6 +37,30 @@ export function shiftLayers(layers, ids, direction) {
     }
   }
   return ordered.some((l, i) => l !== layers[i]) ? ordered : null
+}
+
+export function translationWarning(layers) {
+  if (layers.some((l) => !layerEditable(l))) return '선택한 레이어를 모두 표시하고 잠금을 해제하세요.'
+  if (!layers.some((l) => l.items.length || l.dividers?.length))
+    return '이동할 그림이나 밑그림이 없어요.'
+  return ''
+}
+
+// Use canvas coordinates, independent of each item's local rotation and
+// scale. Keep guide order so that every part still owns the same indices.
+export function translateLayers(layers, dx, dy) {
+  if (translationWarning(layers) || !Number.isFinite(dx) || !Number.isFinite(dy) || (!dx && !dy))
+    return false
+  const move = { a: 1, b: 0, c: 0, d: 1, e: dx, f: dy }
+  const paths = layers.map((l) => l.dividers?.map((d) => transformDivider(d, move)))
+  for (const [i, layer] of layers.entries()) {
+    if (paths[i]) layer.dividers = paths[i]
+    for (const item of layer.items) {
+      const [a, b, c, d, x, y] = item.m ?? [1, 0, 0, 1, 0, 0]
+      item.m = [a, b, c, d, x + dx, y + dy]
+    }
+  }
+  return true
 }
 
 export function deleteLayers(state, ids) {

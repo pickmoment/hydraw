@@ -9,6 +9,8 @@ import {
   detachBrokenClips,
   deleteLayers,
   shiftLayers,
+  translateLayers,
+  translationWarning,
   mergeWarning,
   mergeDown,
 } from './layer-operations.js'
@@ -45,9 +47,49 @@ function changeLayers(context, reopen, fn, preserveBases = true) {
 
 export function bindLayerSheet(context, { reopen }) {
   mountLayerSheet(context, layerSelection(context.state), (fn) => changeLayers(context, reopen, fn))
+  for (const field of context.panel.querySelectorAll('.layer-offset input')) {
+    field.onfocus = () => field.select()
+    field.onkeydown = (event) => {
+      if (!['Enter', 'Escape'].includes(event.key)) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (event.key === 'Enter') context.panel.querySelector('.layer-offset button').click()
+      else {
+        field.value = field.defaultValue
+        field.blur()
+      }
+    }
+  }
 }
 
-export function layersPanel(context, { reopen, ico, cmd, row, rule, sel, range, checkbox, $ }) {
+function moveControls(selected, change, notify, { advanced, cmd, $ }) {
+  const warning = translationWarning(selected)
+  const field = (axis, name) =>
+    `<label><small>${axis}</small><input type="number" step="any" value="0"
+       aria-label="${name} 이동 (px)" data-offset="${axis}" ${warning ? 'disabled' : ''}></label>`
+  function apply() {
+    const dx = $('[data-offset="X"]').valueAsNumber
+    const dy = $('[data-offset="Y"]').valueAsNumber
+    if (!Number.isFinite(dx) || !Number.isFinite(dy) || (!dx && !dy))
+      return notify('가로 또는 세로 이동 거리를 입력하세요.')
+    change(() => translateLayers(selected, dx, dy))
+  }
+  return advanced(
+    'layer-offset',
+    '<small>' +
+      (warning || '오른쪽(X)과 아래쪽(Y)이 + 방향이에요. 단위는 px입니다.') +
+      '</small>' +
+      '<div class="geometry">' +
+      field('X', '가로') +
+      field('Y', '세로') +
+      '</div>' +
+      cmd('이동 적용', apply, 'soft', '', !!warning),
+    '선택 레이어 함께 이동',
+  )
+}
+
+export function layersPanel(context, controls) {
+  const { reopen, ico, cmd, row, rule, sel, range, checkbox, $ } = controls
   const { state: s, activeLayer, commit, input, rename, paint } = context
   const doc = s.doc
   const l = activeLayer()
@@ -183,6 +225,7 @@ export function layersPanel(context, { reopen, ico, cmd, row, rule, sel, range, 
       row(
         moveButton(1) + moveButton(-1) + ico('Copy', '선택 레이어 복제', () => duplicate(ids)) + remove,
       )
+    if (selected.length > 1) body += moveControls(selected, change, context.notify, controls)
     return body
   }
   const photos = l.items.filter((item) => item.raster)

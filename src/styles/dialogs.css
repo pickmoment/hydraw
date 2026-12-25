@@ -522,16 +522,83 @@ dialog:has(.gallery-layout, .drawing-library-content) > .heading {
     0 2px 6px #19285314,
     0 0 0 1px #1928530a;
 }
+dialog:has(.image-shapes) {
+  width: min(880px, 95vw);
+  max-height: 95dvh;
+}
+.shape-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 35%);
+  gap: 20px;
+}
+.shape-grid .stack {
+  gap: 10px;
+  min-width: 0;
+}
 .image-shapes .size-preview {
-  height: clamp(120px, 36dvh, 360px);
+  height: clamp(170px, 46dvh, 390px);
+}
+.image-shapes p {
+  margin: 0;
+  word-break: keep-all;
+}
+.image-shapes .segment button,
+.image-shapes .drawing-actions button {
+  min-height: 40px;
+}
+.image-shapes .drawing-actions {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.shape-flags label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--soft);
+  padding: 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.shape-stats {
+  flex: 1;
+  min-width: 0;
+}
+#shape-original[aria-pressed='true'] {
+  background: var(--pale);
+  color: var(--blue);
+}
+#shape-method {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#shape-method select {
+  flex: 1;
+  margin-top: 0;
+}
+#ink-cutoff {
+  grid-column: 1 / -1;
+}
+#ink-cutoff b {
+  color: var(--blue);
+}
+#shape-threshold {
+  margin-block: 17px;
+}
+#shape-probe {
+  color: var(--blue);
+}
+.image-shapes:has(#shape-probe:not([hidden])) canvas {
+  cursor: crosshair;
 }
 .image-shapes canvas {
   background: repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0 / 16px 16px;
 }
 .shape-colors {
   display: flex;
-  flex: 1;
-  height: 18px;
+  height: 12px;
+  margin-top: 3px;
   border-radius: 4px;
   overflow: hidden;
 }
@@ -542,19 +609,42 @@ dialog:has(.gallery-layout, .drawing-library-content) > .heading {
 }
 .shape-options {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   font-size: 13px;
 }
 .shape-options select {
   margin-top: 5px;
 }
-@media (max-height: 700px) {
-  .image-shapes {
-    gap: 9px;
+@media (max-width: 700px) {
+  dialog:has(.image-shapes) {
+    padding: 12px;
+  }
+  dialog:has(.image-shapes) .heading {
+    margin-bottom: 6px;
+  }
+  .shape-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shape-grid,
+  .image-shapes,
+  .shape-grid .stack,
+  .shape-options {
+    gap: 8px;
   }
   .image-shapes .size-preview {
-    height: clamp(96px, 88dvh - 344px, 240px);
+    height: clamp(112px, 94dvh - 510px, 260px);
+    padding: 6px;
+  }
+  .image-shapes .drawing-actions {
+    position: sticky;
+    bottom: -12px;
+    background: var(--surface);
+    padding: 8px 0;
+  }
+  .image-shapes .segment button {
+    font-size: 12px;
+    white-space: nowrap;
   }
 }
 @media (max-width: 420px) {

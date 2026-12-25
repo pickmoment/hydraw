@@ -97,6 +97,13 @@ export function setupInput({
     finish,
     cancel,
     available: () => !space && !s.hand && !s.picking,
+    onAim(e, screen, p, inside, started) {
+      if (!started) {
+        if (s.tool === 'fill') fill.hover(inside ? p : null)
+        else hoverGuides(p, inside, 15)
+      }
+      touchCursor.track(e, p, drag, { screen, started, inside })
+    },
   })
   const { coords } = finger
   const drawing = createDrawing({ state: s, stage, activeLayer, commit, notify, coords })
@@ -142,9 +149,11 @@ export function setupInput({
     art,
     coords,
     isDrawing: brushDragging,
+    navigating: () => space || s.hand || s.picking || s.fillCheck || pinch || drag?.t === 'pan',
     suspended: () =>
       space || s.hand || s.picking || s.fillCheck || (pointers.size > 0 && !brushDragging()),
   })
+  const touchCursor = drawingCursor.touch
   function fitSelection() {
     if (drag || pinch) return
     notify('')
@@ -207,9 +216,9 @@ export function setupInput({
     stage.setPointerCapture(e.pointerId)
     pointers.set(e.pointerId, point(e))
     if (pointers.size > 1) {
-      cancel()
       const [a, b] = [...pointers.values()]
       pinch = { d: dist(a, b) || 1, m: mid(a, b), view: { ...view } }
+      cancel()
       return
     }
     const p = coords(e),
@@ -276,6 +285,8 @@ export function setupInput({
       // Defer a workspace click until release so panning and pinching keep the current tool.
       const canClick = e.button === 0 && !space && margin
       drag = { ...base, t: 'pan', view: { ...view }, canClick }
+      fill.hover(null)
+      touchCursor.clear()
       return
     }
     if (s.picking === 'color') {
@@ -289,6 +300,7 @@ export function setupInput({
       return
     }
     beginTool(e, base)
+    if (e.pointerType === 'touch' && s.fingerTool) touchCursor.track(e, p, drag)
   }
   function beginTool(e, base) {
     const { p } = base
@@ -345,17 +357,41 @@ export function setupInput({
     drag = drawing.begin(e, base, before)
     if (drag) paint()
   }
+  function hoverGuides(p, hover, tolerance) {
+    if (s.tracing || (s.sketching && s.eraseDivider && s.eraseSection)) {
+      const found = hover
+        ? sketch.traceAt(p, s.tracing && s.traceStyle === 'assist' ? 24 : tolerance)
+        : null
+      if (
+        s.traceHit?.layer !== found?.layer ||
+        s.traceHit?.index !== found?.index ||
+        s.traceHit?.section !== found?.section
+      ) {
+        s.traceHit = found
+        overlay()
+      }
+    } else if (s.curve || (s.sketching && !s.eraseDivider)) {
+      const previous = s.dividerSnapPoint
+      s.dividerSnapPoint = null
+      const q = hover && s.sketching && layerEditable(s.currentLayer) ? snapPoint(s, p) : p
+      if (s.curve) s.curve.hover = hover ? q : null
+      else if (!previous && !s.dividerSnapPoint) return
+      overlay()
+    }
+  }
   function move(e) {
     const p = finger.aiming(e) ? finger.track(e) : coords(e)
     if (
       !finger.active &&
-      ((e.target === art && s.tool === 'eraser' && s.eraseMode === 'stroke') ||
-        (e.pointerType === 'touch' && drag?.t === 'touch')) &&
+      e.target === art &&
+      e.pointerType !== 'touch' &&
+      s.tool === 'eraser' &&
+      s.eraseMode === 'stroke' &&
       !space &&
       !s.hand &&
       !s.picking
     ) {
-      const size = (s.tool === 'touch' ? s.touchSize : s.eraser) * view.s
+      const size = s.eraser * view.s
       Object.assign(cursor.style, {
         display: 'block',
         width: size + 'px',
@@ -369,36 +405,12 @@ export function setupInput({
       return
     }
     if (!pointers.has(e.pointerId)) {
+      if (finger.active || e.pointerType === 'touch') return
       if (s.tool === 'fill' && !drag && !pinch)
-        fill.hover(
-          e.target === art && !space && !s.hand && !s.picking && e.pointerType !== 'touch' ? p : null,
-        )
+        fill.hover(e.target === art && !space && !s.hand && !s.picking ? p : null)
       if (e.target === art && s.tool === 'transform' && !space && !s.hand && !s.picking)
         guides.hover(p, e.shiftKey)
-      if ((s.tracing || (s.sketching && s.eraseDivider && s.eraseSection)) && !drag && !pinch) {
-        const found =
-          e.target === art && !space && !s.hand && !s.picking
-            ? sketch.traceAt(p, s.tracing && s.traceStyle === 'assist' ? 24 : 9)
-            : null
-        if (
-          s.traceHit?.layer !== found?.layer ||
-          s.traceHit?.index !== found?.index ||
-          s.traceHit?.section !== found?.section
-        ) {
-          s.traceHit = found
-          overlay()
-        }
-        return
-      }
-      if ((s.curve || (s.sketching && !s.eraseDivider)) && !drag && !pinch) {
-        const hover = e.target === art && !space && !s.hand && !s.picking
-        const previous = s.dividerSnapPoint
-        s.dividerSnapPoint = null
-        const q = hover && s.sketching && layerEditable(s.currentLayer) ? snapPoint(s, p) : p
-        if (s.curve) s.curve.hover = hover ? q : null
-        else if (!previous && !s.dividerSnapPoint) return
-        overlay()
-      }
+      if (!drag && !pinch) hoverGuides(p, e.target === art && !space && !s.hand && !s.picking, 9)
       return
     }
     pointers.set(e.pointerId, point(e))
@@ -420,6 +432,7 @@ export function setupInput({
       drag = null
       begin(event, base, origin)
     }
+    if (touchCursor.direct(e)) touchCursor.track(e, p, drag)
     if (drag?.t === 'frame') {
       const { base, event } = drag
       if (dist(point(e), base.start) < (event.pointerType === 'touch' ? 6 : 3)) return
@@ -467,6 +480,10 @@ export function setupInput({
     if (s.tool === 'transform') overlay()
   }
   function cancel() {
+    touchCursor.clear()
+    if (drag?.inspect) notify('')
+    fill.hover(null)
+    if (finger.active) hoverGuides(null, false, 15)
     finger.reset()
     stage.classList.remove('moving-selection')
     s.dividerSnapPoint = null
@@ -507,9 +524,14 @@ export function setupInput({
     if (!pointers.delete(e.pointerId)) return
     stage.classList.remove('moving-selection')
     if (!pointers.size) pinch = null
-    if (e.type === 'pointercancel' && finger.aiming(e)) return cancel()
+    if (e.type === 'pointercancel') return cancel()
     finish(e)
-    if (finger.aiming(e)) finger.releaseAim()
+    if (finger.aiming(e)) {
+      finger.releaseAim()
+      fill.hover(null)
+      hoverGuides(null, false, 15)
+    }
+    touchCursor.clear()
   }
   function finish(e) {
     if (drag?.t === 'dismiss') {
@@ -520,10 +542,6 @@ export function setupInput({
     s.dividerSnapPoint = null
     s.transformGuide = null
     sound.end()
-    if (e.type === 'pointercancel') {
-      cancel()
-      return
-    }
     if (drag.t === 'part') {
       drag = null
       controller.parts.preview(null)
@@ -601,12 +619,13 @@ export function setupInput({
   stage.addEventListener('pointerup', drawingCursor.resume)
   stage.addEventListener('pointercancel', up)
   stage.addEventListener('lostpointercapture', (e) => {
-    if (finger.aiming(e)) {
+    if (pointers.has(e.pointerId) && (finger.aiming(e) || touchCursor.direct(e))) {
       pointers.delete(e.pointerId)
       cancel()
     }
   })
   art.addEventListener('pointerleave', () => {
+    if (finger.active) return
     if (!drag && controller.parts.armed) controller.parts.preview(null)
     if (!drag) fill.hover(null)
     cursor.style.display = 'none'
@@ -655,17 +674,20 @@ export function setupInput({
     (e) => {
       if (e.target.closest('#inspector, #rail, #zoom')) return
       e.preventDefault()
+      if (finger.active || touchCursor.active) cancel()
+      fill.hover(null)
       zoom(Math.exp(-e.deltaY * 0.0015), point(e))
     },
     { passive: false },
   )
 
+  const isDragging = () => !!drag || finger.active || touchCursor.active
   bindKeyboard({
     parts: () => controller.parts,
     state: s,
     close,
     text,
-    isDragging: () => !!drag || finger.active,
+    isDragging,
     cancelFillPick: () => fill.pickStyle(s.fillPick),
     setSpace: (value) => {
       space = value
@@ -676,18 +698,27 @@ export function setupInput({
     resetTool,
     tool,
   })
-  window.addEventListener('blur', () => {
+  function interrupt() {
     fill.hover(null)
     space = false
-    if (drag || finger.active) cancel()
+    if (isDragging()) cancel()
     pointers.clear()
     pinch = null
+    touchCursor.clear()
+  }
+  window.addEventListener('blur', interrupt)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) interrupt()
+    else touchCursor.update()
+  })
+  window.addEventListener('resize', () => {
+    if (finger.active || touchCursor.active) interrupt()
   })
   const controller = {
     coords: viewportCoords,
-    isDragging: () => !!drag || finger.active,
+    isDragging,
     cancelFinger() {
-      if (finger.active) cancel()
+      if (finger.active || touchCursor.active) cancel()
     },
     fit,
     fitSelection,

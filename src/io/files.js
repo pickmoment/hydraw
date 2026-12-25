@@ -32,6 +32,8 @@ export function createFiles({
   update,
   dialog,
   displayDoc,
+  editLooks,
+  ensureSketchVisible,
 }) {
   function download(blob, ext, name = state.doc.name) {
     const a = document.createElement('a')
@@ -85,17 +87,18 @@ export function createFiles({
       notify('더 낮은 해상도로 시도해 주세요.')
     }
   }
-  function importLayer(layer, name, newSize, source) {
+  function importLayers(layers, name, newSize, source) {
+    if (layers.some((l) => l.dividers?.length)) ensureSketchVisible()
     if (newSize) {
       const drawing = project({ name }, newSize)
-      drawing.layers = [layer]
+      drawing.layers = layers
       displayDoc(drawings.create(drawing))
       notify(source + '로 새 그림을 만들었어요.')
       return
     }
     const previous = state.pin
-    state.doc.layers.push(layer)
-    state.pin = layer.id
+    state.doc.layers.push(...layers)
+    state.pin = layers.at(-1).id
     state.selected = null
     tool('transform')
     commit(previous)
@@ -104,7 +107,9 @@ export function createFiles({
   }
   let request
   function load(mode = 'project', newSize, workOnly = false) {
-    request = { mode, newSize, workOnly, doc: state.doc }
+    const sketch = mode === 'sketch'
+    if (sketch) mode = 'vectorize'
+    request = { mode, newSize, workOnly, sketch, doc: state.doc }
     file.accept = formats[mode]
     file.click()
   }
@@ -129,10 +134,18 @@ export function createFiles({
         const { readBitmap, previewShapes } = await import('./image-shapes.js')
         const image = await readBitmap(f)
         if (doc !== state.doc || modal.open) return notify('이미지를 다시 선택하세요.')
-        previewShapes(image, modal, dialog, doc, (layer, newSize) => {
-          if (doc !== state.doc) return notify('그림이 바뀌었어요. 이미지를 다시 선택하세요.')
-          importLayer(layer, name, newSize, '이미지')
-        })
+        previewShapes(
+          image,
+          modal,
+          dialog,
+          doc,
+          (layers, newSize, style) => {
+            if (doc !== state.doc) return notify('그림이 바뀌었어요. 이미지를 다시 선택하세요.')
+            importLayers(layers, name, newSize, '이미지')
+            if (style) editLooks(newSize ? undefined : layers.at(-1).id)
+          },
+          intent?.sketch,
+        )
         return
       }
       if (mode === 'image') {
@@ -154,7 +167,7 @@ export function createFiles({
       if (mode === 'svg') {
         const { readSVG } = await import('./svg.js')
         if (doc !== state.doc) return notify('그림이 바뀌었어요. 파일을 다시 선택하세요.')
-        importLayer(readSVG(text, intent?.newSize ?? doc), name, intent?.newSize, 'SVG')
+        importLayers([readSVG(text, intent?.newSize ?? doc)], name, intent?.newSize, 'SVG')
       } else {
         const data = JSON.parse(text)
         if (data?.version !== projectVersion) {

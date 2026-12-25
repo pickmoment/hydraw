@@ -1,5 +1,7 @@
 import { bitmap, pixelSize } from '../scene/canvas.js'
-import { id, layer } from '../scene/model.js'
+import { id, layer, transformDivider } from '../scene/model.js'
+import { dividerEdges } from '../geometry/dividers.js'
+import { flood, regionPath } from '../geometry/fill.js'
 import { maxSide, placement } from '../shared/dimensions.js'
 import VectorizeWorker from './vectorize-worker.js?worker&inline'
 
@@ -10,6 +12,11 @@ const modes = [
   { name: '초정밀', colors: 256, regions: 10000, side: 1280 },
 ]
 const count = (n) => n.toLocaleString('ko-KR')
+const titles = {
+  shapes: '이미지를 도형으로 변환',
+  sketch: '이미지를 밑그림으로 변환',
+  both: '도형과 밑그림 함께 만들기',
+}
 
 export async function readBitmap(file) {
   const source = await createImageBitmap(file)
@@ -27,44 +34,74 @@ export async function readBitmap(file) {
   }
 }
 
-export function previewShapes({ source, size }, modal, dialog, doc, apply) {
+export function previewShapes({ source, size }, modal, dialog, doc, apply, sketch = false) {
+  let output = sketch ? 'sketch' : 'shapes'
   dialog(
-    '이미지를 도형으로 변환',
+    titles[output],
     `
     <div class="stack image-shapes">
-      <div class="size-preview"><canvas aria-label="도형 변환 미리보기"></canvas></div>
-      <div class="line">
-        <div class="shape-colors" aria-hidden="true"></div>
-        <span class="small" role="status"></span>
+      <div class="segment" role="group" aria-label="변환 결과">
+        <button data-output="shapes">도형</button>
+        <button data-output="sketch">밑그림</button>
+        <button data-output="both">도형 + 밑그림</button>
       </div>
-      <div class="shape-options">
-        <label>변환 모드
-          <select id="shape-mode">
-            ${modes.map(({ name }, i) => `<option value="${i}">${name}</option>`).join('')}
-            <option value="custom" disabled>직접 설정</option>
-          </select>
-        </label>
-        <label>최대 도형 수
-          <select id="shape-regions">
-            ${modes.map(({ regions }) => `<option value="${regions}">${count(regions)}개</option>`).join('')}
-          </select>
-        </label>
-        <label>최대 색상 수
-          <select id="shape-colors">${[2, 4, 6, 8, 12, 16, 24, ...modes.map((m) => m.colors)]
-            .map(
-              (n) => `<option value="${n}" ${n === modes[0].colors ? 'selected' : ''}>${n}색</option>`,
-            )
-            .join('')}</select>
-        </label>
-        <label>세부 묘사
-          <select id="shape-detail">
-            <option value="4000">간단하게</option>
-            <option value="20000" selected>보통</option>
-            <option value="100000">세밀하게</option>
-          </select>
-        </label>
+      <div class="shape-grid">
+        <div class="stack">
+          <div class="size-preview"><canvas aria-label="이미지 변환 미리보기"></canvas></div>
+          <div class="line">
+            <div class="shape-stats">
+              <span class="small" role="status"></span>
+              <div class="shape-colors" aria-hidden="true"></div>
+            </div>
+            <button id="shape-original" class="soft" aria-pressed="false">원본 비교</button>
+          </div>
+          <p class="small" id="shape-probe" aria-live="polite" hidden></p>
+        </div>
+        <div class="stack">
+          <div class="shape-options">
+            <label hidden id="shape-method">밑그림 방식
+              <select id="shape-lines">
+                <option value="sketch">색 면 경계</option>
+                <option value="ink">선화 중심선</option>
+              </select>
+            </label>
+            <label>변환 모드
+              <select id="shape-mode">
+                ${modes.map(({ name }, i) => `<option value="${i}">${name}</option>`).join('')}
+                <option value="custom" disabled>직접 설정</option>
+              </select>
+            </label>
+            <label>최대 도형 수
+              <select id="shape-regions">
+                ${modes.map(({ regions }) => `<option value="${regions}">${count(regions)}개</option>`).join('')}
+              </select>
+            </label>
+            <label>최대 색상 수
+              <select id="shape-colors">${[2, 4, 6, 8, 12, 16, 24, ...modes.map((m) => m.colors)]
+                .map(
+                  (n) =>
+                    `<option value="${n}" ${n === modes[0].colors ? 'selected' : ''}>${n}색</option>`,
+                )
+                .join('')}</select>
+            </label>
+            <label>세부 묘사
+              <select id="shape-detail">
+                <option value="4000">간단하게</option>
+                <option value="20000" selected>보통</option>
+                <option value="100000">세밀하게</option>
+              </select>
+            </label>
+            <label id="ink-cutoff" hidden>검은 선 인식 기준 <b>160</b>
+              <input id="shape-threshold" type="range" min="0" max="255" value="160">
+            </label>
+          </div>
+          <div class="shape-flags">
+            <label><input type="checkbox" id="shape-ghost">원본 비춰 보기</label>
+            <label><input type="checkbox" id="shape-style">변환 후 화풍 편집</label>
+          </div>
+          <p class="small shape-hint"></p>
+        </div>
       </div>
-      <p class="small shape-hint"></p>
       <div class="row drawing-actions">
         <button class="soft" data-action="dismiss">취소</button>
         <button class="soft grow" id="shapes-new">새 그림으로 열기</button>
@@ -83,31 +120,77 @@ export function previewShapes({ source, size }, modal, dialog, doc, apply) {
     create = find('#shapes-new')
   const status = find('[role=status]')
   const swatches = find('.shape-colors')
-  let shapes, worker, width, height
+  const style = find('#shape-style'),
+    ghost = find('#shape-ghost')
+  const lines = find('#shape-lines'),
+    threshold = find('#shape-threshold')
+  const compare = find('#shape-original'),
+    probe = find('#shape-probe')
+  let shapes,
+    dividers,
+    worker,
+    width,
+    height,
+    edges,
+    sample,
+    original = false
+  const fills = new Map()
+  const buttons = modal.querySelectorAll('[data-output]')
   function stop() {
     worker?.terminate()
     worker = null
   }
   function failed() {
     stop()
-    status.textContent = '변환에 실패했어요. 색상 수나 도형 수를 줄여 보세요.'
+    status.textContent =
+      output === 'sketch' && lines.value === 'ink'
+        ? '중심선을 추출하지 못했어요. 인식 기준이나 변환 모드를 낮춰 보세요.'
+        : '변환할 수 없어요. 색상 수나 최대 도형 수를 줄여 보세요.'
+    canvas.width = 1
+    canvas.height = 1
+    canvas.style.opacity = ''
   }
   function preview() {
     stop()
+    const kind = output === 'sketch' ? lines.value : output
+    const ink = kind === 'ink'
+    const guides = kind !== 'shapes'
+    find('#modal-title').textContent = titles[output]
+    edges = shapes = dividers = undefined
+    original = false
+    compare.disabled = true
+    compare.setAttribute('aria-pressed', 'false')
+    fills.clear()
+    probe.hidden = true
+    for (const b of buttons) {
+      b.classList.toggle('active', b.dataset.output === output)
+      b.setAttribute('aria-pressed', String(b.dataset.output === output))
+    }
+    find('#shape-method').hidden = output !== 'sketch'
+    find('#ink-cutoff').hidden = !ink
+    regions.parentElement.hidden = colors.parentElement.hidden = ink
+    style.parentElement.hidden = output === 'sketch'
+    ghost.parentElement.hidden = output !== 'sketch'
+    swatches.hidden = output === 'sketch'
     const tier = modes.findIndex((m) => m.regions === +regions.value)
     const preset = modes[tier]
-    mode.value = preset.colors === +colors.value ? String(tier) : 'custom'
-    find('.shape-hint').textContent =
-      tier >= 2
-        ? '도형이 많으면 편집과 저장이 느려질 수 있어요. 작은 무늬는 단순해질 수 있습니다.'
-        : '이어진 색 영역마다 도형을 만듭니다. 사진의 색과 작은 무늬는 단순해질 수 있어요.'
+    mode.value = ink || preset.colors === +colors.value ? String(tier) : 'custom'
+    find('.shape-hint').textContent = ink
+      ? '흰 바탕의 어두운 선을 중심선으로 만듭니다. 흐린 선까지 남기려면 인식 기준을 높이세요.'
+      : output === 'both'
+        ? '점선과 도형을 각각 새 레이어에 넣습니다. 화풍은 도형에만 적용됩니다.'
+        : guides
+          ? '맞닿은 색 면의 경계를 한 줄로 만듭니다. 원본 사진은 저장되지 않아요.'
+          : tier >= 2
+            ? '도형이 많으면 편집과 저장이 느려질 수 있어요. 작은 무늬는 단순해질 수 있습니다.'
+            : '이어진 색 영역마다 도형을 만듭니다. 사진의 색과 작은 무늬는 단순해질 수 있어요.'
     status.textContent = '변환 중…'
     canvas.style.opacity = '0.4'
     swatches.replaceChildren()
     add.disabled = create.disabled = true
     try {
       const scale = Math.min(1, preset.side / Math.max(source.width, source.height))
-      const sample = scale === 1 ? source : bitmap(scale, source)
+      sample = scale === 1 ? source : bitmap(scale, source)
       width = sample.width
       height = sample.height
       const g = sample.getContext('2d')
@@ -123,36 +206,82 @@ export function previewShapes({ source, size }, modal, dialog, doc, apply) {
       task.onmessage = ({ data }) => {
         if (task !== worker || !modal.open || !canvas.isConnected) return
         stop()
-        shapes = data
+        shapes = Array.isArray(data) ? data : (data.shapes ?? [])
+        dividers = data.dividers ?? []
         draw()
+        summary()
       }
-      task.onerror = () => {
+      task.onerror = (event) => {
+        event.preventDefault()
         if (task === worker) failed()
       }
-      task.postMessage({ pixels, colors: +colors.value, regions: preset.regions, minArea }, [
-        pixels.data.buffer,
-      ])
+      task.postMessage(
+        {
+          pixels,
+          colors: +colors.value,
+          regions: preset.regions,
+          minArea,
+          mode: kind,
+          threshold: +threshold.value,
+        },
+        [pixels.data.buffer],
+      )
     } catch {
       failed()
     }
   }
   function draw() {
+    if (!shapes) return
     const zoom = 960 / Math.max(width, height)
     canvas.width = Math.max(1, Math.round(width * zoom))
     canvas.height = Math.max(1, Math.round(height * zoom))
     ctx.scale(canvas.width / width, canvas.height / height)
     canvas.style.opacity = ''
-    if (!shapes.length) {
-      status.textContent = '변환할 색 영역이 없어요.'
+    if (original) {
+      ctx.drawImage(sample, 0, 0)
       return
     }
-    const palette = new Set()
+    if (output === 'sketch') {
+      ctx.fillStyle = '#fff'
+      ctx.fillRect(0, 0, width, height)
+      if (ghost.checked) {
+        ctx.globalAlpha = 0.26
+        ctx.drawImage(sample, 0, 0)
+        ctx.globalAlpha = 1
+      }
+    }
     for (const shape of shapes) {
       ctx.fillStyle = shape.fill
       ctx.globalAlpha = shape.opacity ?? 1
       ctx.fill(new Path2D(shape.d), shape.rule)
-      palette.add(shape.fill)
     }
+    if (!dividers.length) return
+    ctx.fillStyle = '#ffb532'
+    ctx.globalAlpha = 0.72
+    for (const path of fills.values()) ctx.fill(path, 'evenodd')
+    ctx.globalAlpha = 1
+    const boundary = new Path2D(dividers.join(''))
+    if (shapes.length) {
+      ctx.strokeStyle = '#ffffffc9'
+      ctx.lineWidth = 5 / zoom
+      ctx.stroke(boundary)
+    }
+    ctx.strokeStyle = '#087cb5'
+    ctx.lineWidth = 3.5 / zoom
+    ctx.setLineDash([11 / zoom, 6 / zoom])
+    ctx.stroke(boundary)
+  }
+  function summary() {
+    compare.disabled = false
+    if (output !== 'shapes' && !dividers.length) {
+      status.textContent = '밑그림으로 만들 선이 없어요.'
+      return
+    }
+    if (output !== 'sketch' && !shapes.length) {
+      status.textContent = '변환할 색 영역이 없어요.'
+      return
+    }
+    const palette = new Set(shapes.map((shape) => shape.fill))
     const entries = [...palette]
     const step = Math.ceil(entries.length / 32)
     for (let i = 0; i < entries.length; i += step) {
@@ -160,27 +289,113 @@ export function previewShapes({ source, size }, modal, dialog, doc, apply) {
       swatch.style.background = entries[i]
       swatches.append(swatch)
     }
-    status.textContent = `${palette.size}색 · 도형 ${count(shapes.length)}개`
+    const stats = []
+    if (shapes.length) stats.push(`${palette.size}색 · 도형 ${count(shapes.length)}개`)
+    if (dividers.length) {
+      stats.push(`점선 ${count(dividers.length)}개`)
+      probe.hidden = false
+      probe.textContent = '점선 안을 눌러 시험 채색하세요. 시험 색은 저장되지 않아요.'
+    }
+    status.textContent = stats.join(' · ')
     add.disabled = create.disabled = false
   }
-  function insert(newSize) {
-    const { x, y, scale } = placement(size, newSize ?? doc)
-    const items = shapes.map((shape) => ({
-      ...shape,
-      id: id(),
-      m: [(scale * size.width) / width, 0, 0, (scale * size.height) / height, x, y],
-    }))
-    modal.close()
-    apply(layer('이미지 도형', 'custom', items), newSize)
+  // The fill solver rejects regions that escape the paper. Keep a clear
+  // border in both the sample grid and the final document, including photos
+  // whose background reaches all four sides of the source bitmap.
+  canvas.onclick = (event) => {
+    if (original || !dividers?.length) return
+    const box = canvas.getBoundingClientRect()
+    const x = Math.floor(((event.clientX - box.left) * width) / box.width)
+    const y = Math.floor(((event.clientY - box.top) * height) / box.height)
+    if (x < 0 || y < 0 || x >= width || y >= height) return
+    const w = width + 4,
+      h = height + 4
+    edges ??= dividerEdges(dividers, w, h, 2)
+    const area = flood(null, w, h, (y + 2) * w + x + 2, edges)
+    if (!area) {
+      probe.textContent = '열린 경계입니다. 추가 후 채우기에서 틈을 확인하세요.'
+      return
+    }
+    const key = area.region.indexOf(1)
+    if (fills.has(key)) fills.delete(key)
+    else fills.set(key, new Path2D(regionPath(area.region, w, h, 2, area)))
+    probe.textContent = `시험 채색 ${fills.size}곳 · 같은 면을 다시 누르면 지워집니다.`
+    draw()
   }
-  modal.addEventListener('close', stop, { once: true })
+  function insert(newSize) {
+    if (dividers.length && newSize)
+      newSize = {
+        width: Math.min(maxSide, newSize.width + 4),
+        height: Math.min(maxSide, newSize.height + 4),
+      }
+    const target = newSize ?? doc
+    const margin = dividers.length
+      ? Math.min(2, Math.floor((Math.min(target.width, target.height) - 1) / 2))
+      : 0
+    const { x, y, scale } = placement(size, {
+      width: target.width - 2 * margin,
+      height: target.height - 2 * margin,
+    })
+    const m = [
+      (scale * size.width) / width,
+      0,
+      0,
+      (scale * size.height) / height,
+      x + margin,
+      y + margin,
+    ]
+    const layers = []
+    if (dividers.length) {
+      const guide = layer('이미지 밑그림')
+      const transform = new DOMMatrix(m)
+      guide.dividers = dividers.map((d) => transformDivider(d, transform))
+      layers.push(guide)
+    }
+    if (shapes.length)
+      layers.push(
+        layer(
+          '이미지 도형',
+          'custom',
+          shapes.map((shape) => ({ ...shape, id: id(), m })),
+        ),
+      )
+    modal.close()
+    apply(layers, newSize, shapes.length > 0 && style.checked)
+  }
+  // The reusable modal can be reopened immediately for look editing. Release
+  // the source canvas and the hit-test grid without removing the new editor.
+  const root = find('.image-shapes')
+  modal.addEventListener('close', function cleanup() {
+    if (modal.open && root.isConnected) return
+    stop()
+    root.remove()
+    modal.removeEventListener('close', cleanup)
+  })
   mode.onchange = () => {
     const preset = modes[+mode.value]
     colors.value = preset.colors
     regions.value = preset.regions
     preview()
   }
-  regions.onchange = colors.onchange = detail.onchange = preview
+  for (const b of buttons)
+    b.onclick = () => {
+      if (output === b.dataset.output) return
+      output = b.dataset.output
+      preview()
+    }
+  threshold.oninput = () => {
+    find('#ink-cutoff b').textContent = threshold.value
+    threshold.style.setProperty('--p', (threshold.value / 255) * 100 + '%')
+  }
+  threshold.oninput()
+  threshold.onchange = lines.onchange = regions.onchange = colors.onchange = detail.onchange = preview
+  compare.onclick = () => {
+    original = !original
+    compare.setAttribute('aria-pressed', String(original))
+    probe.hidden = original || !dividers.length
+    draw()
+  }
+  ghost.onchange = draw
   add.onclick = () => insert()
   create.onclick = () => insert(size)
   preview()

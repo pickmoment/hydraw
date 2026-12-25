@@ -8,6 +8,7 @@ import { grainPattern } from '../scene/pencil.js'
 import { escape as esc } from '../shared/escape.js'
 import { icon, toolArt } from '../ui/icons.js'
 import { dividerRadius } from './sketch.js'
+import { createTouchCursor } from './touch-cursor.js'
 
 const pointerSize = 22
 const percent = (opacity) => Math.round(opacity * 100) + '%'
@@ -42,7 +43,7 @@ function fitTooltip(x, y, dx, dy, width, height, area, paper, placement) {
   return best
 }
 
-export function createDrawingCursor({ state, stage, art, coords, isDrawing, suspended }) {
+export function createDrawingCursor({ state, stage, art, coords, isDrawing, suspended, navigating }) {
   const cursor = stage.querySelector('#pen-cursor')
   const rail = stage.querySelector('#rail')
   const [tip, pointerIcon, label] = cursor.children
@@ -108,7 +109,9 @@ export function createDrawingCursor({ state, stage, art, coords, isDrawing, susp
     if (detail.textContent !== mode) detail.textContent = mode
   }
 
-  function updateFillInfo() {
+  const touch = createTouchCursor({ state, stage, navigating, fillSettings })
+
+  function fillSettings() {
     const { fillStyle, fillBoundary, fillReference, currentLayer } = state
     const coat = fillStyle.overpaint ? `덧칠 ${percent(fillStyle.coatOpacity)}` : '덮어칠하기'
     const edge = fillBoundary === 'both' ? '밑그림 + 그림' : fillBoundaries[fillBoundary]
@@ -121,24 +124,51 @@ export function createDrawingCursor({ state, stage, art, coords, isDrawing, susp
     )
     let source = fillScopes[fillReference.mode]
     if (fillReference.mode === 'custom') source += ` ${references.length}개`
-    setText(boundary, edges)
-    setText(scope, source)
-    setText(destination, currentLayer.name)
     const medium = media[fillStyle.medium]?.name ?? media.plain.name
-    setText(material, fillStyle.medium === 'plain' ? medium : `${medium} ${percent(fillStyle.strength)}`)
     const faceLook = looks[fillStyle.look]?.name ?? looks.plain.name
     const docLook = looks[state.doc.look]?.name
-    look.hidden = look.previousElementSibling.hidden = fillStyle.look === 'plain' && !docLook
     const face =
       fillStyle.look && fillStyle.look !== 'plain'
         ? `${faceLook} ${percent(fillStyle.lookStrength)}`
         : faceLook
-    setText(
-      look,
+    const appearance =
       docLook && state.doc.look !== 'plain'
         ? `${face} · 전체 ${docLook} ${percent(state.doc.lookStrength ?? 0.5)}`
-        : face,
-    )
+        : face
+    const solid = fillStyle.type === 'solid'
+    const warning =
+      state.fillPick === 'copy'
+        ? ''
+        : currentLayer.locked
+          ? '채색 대상이 잠겨 있어요.'
+          : !currentLayer.visible
+            ? '채색 대상이 숨겨져 있어요.'
+            : currentLayer.opacity <= 0
+              ? '채색 대상의 불투명도가 0%예요.'
+              : (!state.fillPick && referenceWarning) ||
+                (!solid && !fillStyle.startAlpha && !fillStyle.endAlpha
+                  ? '두 색의 불투명도가 0%예요.'
+                  : '')
+    return {
+      edges,
+      source,
+      coat,
+      warning,
+      appearance,
+      showLook: fillStyle.look !== 'plain' || !!docLook,
+      medium: fillStyle.medium === 'plain' ? medium : `${medium} ${percent(fillStyle.strength)}`,
+    }
+  }
+
+  function updateFillInfo() {
+    const { fillStyle, currentLayer } = state
+    const info = fillSettings()
+    setText(boundary, info.edges)
+    setText(scope, info.source)
+    setText(destination, currentLayer.name)
+    setText(material, info.medium)
+    look.hidden = look.previousElementSibling.hidden = !info.showLook
+    setText(look, info.appearance)
     const swatch = (color, alpha) => {
       const hex = pickerHex(color)
       return `<span><i style="background-color:${hex};opacity:${alpha}"></i>${hex.toUpperCase()} ${percent(alpha)}</span>`
@@ -168,20 +198,8 @@ export function createDrawingCursor({ state, stage, art, coords, isDrawing, susp
         .filter(Boolean)
         .join(' · '),
     )
-    fillWarning =
-      state.fillPick === 'copy'
-        ? ''
-        : currentLayer.locked
-          ? '채색 대상이 잠겨 있어요.'
-          : !currentLayer.visible
-            ? '채색 대상이 숨겨져 있어요.'
-            : currentLayer.opacity <= 0
-              ? '채색 대상의 불투명도가 0%예요.'
-              : (!state.fillPick && referenceWarning) ||
-                (!solid && !fillStyle.startAlpha && !fillStyle.endAlpha
-                  ? '두 색의 불투명도가 0%예요.'
-                  : '')
-    updateTool('fill', tools.fill, `${fillModes[fillStyle.type]} · ${coat}`)
+    fillWarning = info.warning
+    updateTool('fill', tools.fill, `${fillModes[fillStyle.type]} · ${info.coat}`)
   }
 
   function updateMarker(refresh) {
@@ -251,6 +269,7 @@ export function createDrawingCursor({ state, stage, art, coords, isDrawing, susp
   }
 
   function update(checkTarget = true) {
+    if (checkTarget) touch.update()
     const pen = state.tool === 'pen'
     if (
       !pointer ||
@@ -386,5 +405,5 @@ export function createDrawingCursor({ state, stage, art, coords, isDrawing, susp
   stage.addEventListener('pointermove', move)
   stage.addEventListener('pointercancel', clear)
   window.addEventListener('blur', clear)
-  return { update, start, resume }
+  return { update, start, resume, touch }
 }

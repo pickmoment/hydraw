@@ -17,6 +17,7 @@ export function featureChunk(id) {
   const source = path.split('/src/').at(-1)
   if (!source.endsWith('.js') || !path.includes('/src/')) return null
   if (source === 'io/svg.js') return null
+  if (source === 'ui/art-looks.js' || source === 'scene/art-looks.js') return null
   if (source.startsWith('ui/panels/') || source === 'ui/inspector.js') return 'panels'
   if (source.startsWith('shared/')) return 'scene'
   if (source.startsWith('figure/')) return 'figure'

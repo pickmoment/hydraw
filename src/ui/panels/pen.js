@@ -98,6 +98,7 @@ export function sketchSettings(context, controls) {
   }
   let body = addParts('soft')
   body += '<button class="soft" data-action="addFigure">인체 모형 추가</button>'
+  body += '<button class="soft" data-action="load:sketch">이미지로 밑그림 만들기</button>'
   if (!s.showDividers) body += '<button class="soft" data-action="toggleSketch">밑그림 선 표시</button>'
   body +=
     '<div class="segment">' +

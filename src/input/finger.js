@@ -1,12 +1,21 @@
 // The button captures its own pointer. Only contacts on the workspace
 // participate in viewport gestures, regardless of which finger lands first.
-export function createFingerInput({ state, stage, viewportCoords, begin, finish, cancel, available }) {
+export function createFingerInput({
+  state,
+  stage,
+  viewportCoords,
+  begin,
+  finish,
+  cancel,
+  available,
+  onAim,
+}) {
   const button = stage.querySelector('#finger-draw')
   const tip = stage.querySelector('#finger-tip')
   let aim,
     hold,
     started = false
-  let dx, dy
+  let dx, dy, top
 
   const enabled = () => state.fingerTool && state.finger.enabled && available()
 
@@ -20,6 +29,7 @@ export function createFingerInput({ state, stage, viewportCoords, begin, finish,
     const radians = (angle * Math.PI) / 180
     dx = Math.sin(radians) * distance
     dy = -Math.cos(radians) * distance
+    top = stage.offsetTop
     const diameter =
       state.tool === 'touch'
         ? state.touchSize
@@ -44,7 +54,15 @@ export function createFingerInput({ state, stage, viewportCoords, begin, finish,
     if (tip.hidden) tip.hidden = false
     tip.style.transform = `translate(${screen.clientX}px, ${screen.clientY}px)`
     const p = viewportCoords(screen)
-    const inside = p.x >= 0 && p.y >= 0 && p.x < state.doc.width && p.y < state.doc.height
+    const inside =
+      p.x >= 0 &&
+      p.y >= 0 &&
+      p.x < state.doc.width &&
+      p.y < state.doc.height &&
+      screen.clientX >= 0 &&
+      screen.clientX < state.view.right &&
+      screen.clientY >= top &&
+      screen.clientY < innerHeight
     tip.classList.toggle('outside', !inside)
     if (hold && !started && inside) {
       started = true
@@ -53,6 +71,7 @@ export function createFingerInput({ state, stage, viewportCoords, begin, finish,
       const start = e.timeStamp > hold.timeStamp ? e : hold
       begin(start, { p, time: start.timeStamp })
     }
+    onAim(e, screen, p, inside, started)
     return p
   }
 
@@ -84,6 +103,7 @@ export function createFingerInput({ state, stage, viewportCoords, begin, finish,
     if (started) finish(aim)
     started = false
     tip.classList.remove('drawing')
+    if (aim) track(aim)
   }
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
     button.addEventListener(event, releaseButton)

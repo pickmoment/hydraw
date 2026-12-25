@@ -1,5 +1,6 @@
 import { outline, trace } from '../geometry/contours.js'
 import { pos } from '../geometry/common.js'
+import { sharedEdges, inkLines } from './bitmap-sketch.js'
 
 // Use full channel precision for palettes and gradients (including gray
 // ramps). For photos, bound the number of samples with a coarser histogram.
@@ -236,12 +237,17 @@ function regionPath(queue, count, width, height) {
     .join('')
 }
 
-export function vectorize({ data, width, height }, limit = 12, minArea = 1, maxRegions = 512) {
-  limit = Math.min(256, Math.max(1, limit))
-  const { labels, palette } = quantize(data, limit)
-  if (!palette.length) return []
+export function convertBitmap({ pixels, colors = 12, minArea = 1, regions = 512, mode, threshold }) {
+  if (mode === 'ink') return { dividers: inkLines(pixels, threshold, minArea) }
+  const { data, width, height } = pixels
+  const { labels, palette } = quantize(data, Math.min(256, Math.max(1, colors)))
   const queue = new Uint32Array(width * height)
-  removeSpeckles(labels, width, queue, Math.max(1, minArea), Math.min(10000, maxRegions))
+  if (palette.length)
+    removeSpeckles(labels, width, queue, Math.max(1, minArea), Math.min(10000, regions))
+  // Work from the same cleaned labels as the fills. Fitted contours overlap
+  // for antialiasing and cannot reliably recover the original interfaces.
+  const dividers = mode === 'sketch' || mode === 'both' ? sharedEdges(labels, width, height) : null
+  if (mode === 'sketch') return { dividers }
   const items = []
   eachRegion(labels, width, queue, (color, count) => {
     const rgba = palette[color - 1]
@@ -254,5 +260,9 @@ export function vectorize({ data, width, height }, limit = 12, minArea = 1, maxR
     const d = regionPath(queue, count, width, height)
     if (d) items.push({ d, fill, rule: 'evenodd', ...(rgba[3] < 255 && { opacity: rgba[3] / 255 }) })
   })
-  return items
+  return mode === 'both' ? { dividers, shapes: items } : items
+}
+
+export function vectorize(pixels, colors, minArea, regions) {
+  return convertBitmap({ pixels, colors, minArea, regions })
 }

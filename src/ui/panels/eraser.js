@@ -136,6 +136,7 @@ export function eraserSettings(context, controls) {
       s.eraser,
       (v) => {
         s.eraser = v
+        context.input.updateDrawingCursor()
         const fade = Math.min(s.eraserEdge.fade, limit())
         const slider = $('input[aria-label="경계 범위"]')
         slider.max = $('input[aria-label="경계 범위 값"]').max = limit()
