@@ -12,6 +12,14 @@ const apply = (page) => page.locator('[data-figure-apply]').click()
 const guides = (page) => page.locator('[data-divider]')
 const boundaries = (page) => page.locator('[data-divider][stroke="#089bd9"][stroke-dasharray]')
 
+async function checkRestoredGuides(page, dividers) {
+  // The downloaded project reflects memory before the IndexedDB write may have finished.
+  await expect(page.locator('#status')).toHaveAttribute('title', /저장됨/)
+  await page.reload()
+  await expect(boundaries(page)).toHaveCount(dividers.length)
+  expect((await read(page)).dividers).toEqual(dividers)
+}
+
 test('pose manipulation, placement, duplicate, undo and file round trip', async ({ page }, info) => {
   await setup(page)
   await page.keyboard.press('3')
@@ -132,9 +140,7 @@ test('figure guides divide fill until rubbed out, keeping untouched curves', asy
   await click(600, 178)
   const tapped = await read(page)
   expect(tapped.dividers).toHaveLength(cut.dividers.length - 1)
-  await page.reload()
-  await expect(boundaries(page)).toHaveCount(tapped.dividers.length)
-  expect((await read(page)).dividers).toEqual(tapped.dividers)
+  await checkRestoredGuides(page, tapped.dividers)
 })
 
 test('offline narrow screen supports pose presets and front view', async ({ page }, info) => {
@@ -157,7 +163,5 @@ test('offline narrow screen supports pose presets and front view', async ({ page
   const placed = await read(page)
   expect(placed.figures).toBeUndefined()
   expect(placed.dividers.length).toBeGreaterThan(10)
-  await page.reload()
-  await expect(boundaries(page)).toHaveCount(placed.dividers.length)
-  expect((await read(page)).dividers).toEqual(placed.dividers)
+  await checkRestoredGuides(page, placed.dividers)
 })
