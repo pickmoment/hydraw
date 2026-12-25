@@ -1,25 +1,15 @@
-import { penPresets, penStyleFields } from '../../geometry/pen-style.js'
+import { validPenSettings } from '../../geometry/pen-style.js'
 import { escape } from '../../shared/escape.js'
 
 const key = 'hydraw-brush-presets'
-const between = (v, min, max) => Number.isFinite(v) && v >= min && v <= max
 
-function valid({ name, pen } = {}) {
-  if (!name || typeof name !== 'string' || !pen || !Object.hasOwn(penPresets, pen.tip)) return false
-  const style = pen.penStyle
+function valid({ name, pen }) {
   return (
-    between(pen.size, 1, 180) &&
-    between(pen.smoothing, 0, 1) &&
-    between(pen.opacity, 0, 1) &&
+    typeof name === 'string' &&
+    name.length > 0 &&
+    pen &&
     ['free', 'line', 'bezier'].includes(pen.penMode) &&
-    ['round', 'butt', 'square'].includes(style?.cap) &&
-    ['round', 'miter', 'bevel'].includes(style.join) &&
-    ['dot', 'dash', 'solid'].includes(style.dash) &&
-    penStyleFields.every(
-      (field) =>
-        ['cap', 'join', 'dash'].includes(field) ||
-        between(style[field], 0, field === 'nibAngle' ? 180 : 1),
-    )
+    validPenSettings(pen)
   )
 }
 

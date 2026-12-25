@@ -1,4 +1,4 @@
-import { localLibrary, save, restore, recoveryBackup } from './indexed-db.js'
+import { localLibrary, save, restore } from './indexed-db.js'
 
 const failure = '자동 저장 실패 · 현재 그림이나 그림 목록을 파일로 저장해 주세요.'
 const conflicts = {
@@ -19,17 +19,14 @@ export async function startSession(state, notify, status) {
   }
   const { drawings } = library
   state.doc = drawings.history.get()
-  let warning = library.damaged.length || library.brokenLegacy || library.recoveryKey ? recovered : ''
+  let warning = library.damaged.length ? recovered : ''
   let token = 0
   let pending
   const session = {
     drawings,
     saved: library.failed ? 'CloudOff' : 'CloudCheck',
     recovery: library.failed ? failure : warning,
-    get hasRecoveryBackup() {
-      return !!(library.damaged.length || library.brokenLegacy || library.recoveryKey)
-    },
-    recoveryBackup: () => recoveryBackup(library),
+    recoveryBackup: library.damaged.length ? { drawings: library.damaged } : null,
     persist() {
       token++
       session.saved = 'Loader'

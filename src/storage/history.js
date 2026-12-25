@@ -1,10 +1,14 @@
-import { frameRecord, itemRecord, sameItem } from './records.js'
+import { frameRecord, itemRecord, sameFrame, sameItem } from './records.js'
+
+export const projectVersion = 2
 
 // Each step owns the revisions first used here. Layers store only the middle
 // splice between equal prefixes and suffixes. Checkpoints at powers of two
 // keep the total number of references linear for a growing list of strokes.
+export const checkpoint = (index) => !(index & (index - 1))
+
 function pack(frame, previous, index) {
-  if (!index || !(index & (index - 1))) return frame
+  if (checkpoint(index)) return frame
   const layers = frame.layers.map((layer, i) => {
     const prior = previous.layers[i]
     if (prior?.id !== layer.id || !prior.items.length) return layer
@@ -23,22 +27,11 @@ function pack(frame, previous, index) {
 
 // The working frame is private to a replay. Reuse its arrays so replaying
 // thousands of appends does not copy the entire scene for every step.
-function expand(frame, previous) {
+export function expand(frame, previous) {
   const layers = frame.layers.map(({ patch, ...layer }, i) => {
     if (patch === undefined) return { ...layer, items: layer.items.slice() }
-    const prior = previous?.layers[i]
     const [start, count] = patch
-    if (
-      prior?.id !== layer.id ||
-      !Number.isInteger(start) ||
-      !Number.isInteger(count) ||
-      start < 0 ||
-      count < 0 ||
-      start + count > prior.items.length ||
-      !Array.isArray(layer.items)
-    )
-      throw Error('저장된 편집 기록이 올바르지 않아요.')
-    let items = prior.items
+    let items = previous.layers[i].items
     if (layer.items.length < 10000) items.splice(start, count, ...layer.items)
     else items = items.slice(0, start).concat(layer.items, items.slice(start + count))
     return { ...layer, items }
@@ -47,45 +40,12 @@ function expand(frame, previous) {
 }
 
 export class History {
-  constructor(doc, stored) {
+  constructor(doc) {
     this.records = []
     this.items = new Map()
     this.last = new Map()
     this.index = -1
-    if (!stored) {
-      this.add(doc)
-      return
-    }
-    const items = new Map(stored.items)
-    for (const frame of stored.frames) this.push(frame, items)
-    this.seek(stored.index)
-  }
-
-  static restore(records, index, validateItems, validateFrame) {
-    const items = validateItems(records.flatMap((record) => record.items))
-    const history = new History(null, { frames: [], index: -1 })
-    let previous
-    for (const record of records) {
-      previous = expand(record.frame, previous)
-      history.push(validateFrame(previous, items), items)
-    }
-    history.seek(index)
-    return history
-  }
-
-  push(frame, items) {
-    const added = []
-    for (const layer of frame.layers)
-      for (const ref of layer.items) {
-        if (this.items.has(ref)) continue
-        const item = items.get(ref)
-        this.items.set(ref, item)
-        added.push([ref, item])
-      }
-    const record = { frame: pack(frame, this.frame, ++this.index), items: added }
-    for (const cut of this.records.splice(this.index, Infinity, record))
-      for (const [ref] of cut.items) this.items.delete(ref)
-    this.frame = frame
+    if (doc) this.add(doc)
   }
 
   read(n) {
@@ -96,9 +56,8 @@ export class History {
     return frame
   }
 
-  seek(n) {
-    if (n < 0) return
-    this.frame = this.read(n)
+  seek(n, frame = this.read(n)) {
+    this.frame = frame
     this.index = n
     this.last.clear()
     for (const layer of this.frame.layers)
@@ -106,17 +65,22 @@ export class History {
   }
 
   add(doc) {
+    if (this.frame && doc.docId !== this.frame.docId) throw Error('그림이 바뀌었어요.')
     const next = new Map(),
-      changed = new Map()
+      changed = []
     const frame = frameRecord(doc, (item) => {
       const prev = this.last.get(item.id)
       const r = prev && sameItem(item, this.items.get(prev)) ? prev : crypto.randomUUID()
-      if (r !== prev) changed.set(r, itemRecord(item))
+      if (r !== prev) changed.push([r, itemRecord(item)])
       next.set(item.id, r)
       return r
     })
-    if (!changed.size && JSON.stringify(frame) === JSON.stringify(this.frame)) return false
-    this.push(frame, changed)
+    if (!changed.length && sameFrame(frame, this.frame)) return false
+    const record = { frame: pack(frame, this.frame, ++this.index), items: changed }
+    for (const cut of this.records.splice(this.index, Infinity, record))
+      for (const [ref] of cut.items) this.items.delete(ref)
+    for (const [ref, item] of changed) this.items.set(ref, item)
+    this.frame = frame
     this.last = next
     return true
   }
@@ -144,31 +108,16 @@ export class History {
     this.frame.name = name
   }
   copy(fields) {
-    const history = new History(null, { frames: [], index: -1 })
+    const history = new History()
     history.records = this.records
     history.items = new Map(this.items)
     history.seek(this.index)
     history.update(fields)
     return history
   }
-  get frames() {
-    let previous
-    return this.records.map(({ frame }) => {
-      previous = expand(frame, previous)
-      return frameRecord(previous, (ref) => ref)
-    })
-  }
   snapshot() {
-    return { version: 1, frames: this.frames, items: [...this.items], index: this.index }
-  }
-  current() {
-    const docId = this.frame.docId
-    if (this.records.every(({ frame }) => frame.docId === docId)) return this.copy({})
-    const frames = this.frames
-    const matching = frames.filter((f) => f.docId === docId)
-    return this.subset(matching, matching.indexOf(frames[this.index]))
-  }
-  subset(frames, index) {
-    return new History(null, { frames, index, items: this.items })
+    // Only names can change in place. Item data and layer arrays are immutable.
+    const records = this.records.map(({ frame, items }) => ({ frame: { ...frame }, items }))
+    return { version: projectVersion, records, index: this.index }
   }
 }

@@ -37,6 +37,23 @@ test('project open and photo import reject an SVG even when the picker filter is
   expect(await save(page)).toEqual([])
 })
 
+test('unsupported project and backup versions leave the current drawing intact', async ({ page }) => {
+  const { click } = await setup(page)
+  await page.keyboard.press('p')
+  await click(200, 200)
+  const before = await save(page)
+  for (const extension of ['hydraw', 'hydraw-backup']) {
+    await page.locator('#file').setInputFiles({
+      name: 'unsupported.' + extension,
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ version: 1 })),
+    })
+    await expect(page.locator('#toast')).toContainText('v2')
+    await expect(page.locator('#modal')).toBeHidden()
+    expect(await save(page)).toEqual(before)
+  }
+})
+
 test('adding SVG to the current drawing keeps its name and is one undo step', async ({ page }) => {
   await setup(page)
   await page.locator('#top .title').click()

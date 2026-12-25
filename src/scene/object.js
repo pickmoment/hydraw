@@ -84,7 +84,7 @@ const cache = new WeakMap()
 export function evaluate(item) {
   const shape = geometry(item)
   const opacity = item.opacity ?? 1
-  const texture = item.penStyle?.grain ?? (item.tip === 'pencil' ? item.grain : item.texture)
+  const texture = item.penStyle?.grain ?? item.texture
   const old = cache.get(item)
   const reuse =
     old &&

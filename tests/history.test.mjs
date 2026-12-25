@@ -10,6 +10,8 @@ test('history stores unchanged geometry once and discards an abandoned redo bran
   const drawing = doc('a')
   const h = new History(drawing)
   assert.equal(h.add(drawing), false)
+  assert.throws(() => h.add(doc('b')))
+  const initial = h.snapshot()
   drawing.name = 'rename'
   h.add(drawing)
   assert.equal(h.items.size, 1)
@@ -20,22 +22,9 @@ test('history stores unchanged geometry once and discards an abandoned redo bran
   assert.equal(earlier.layers[0].items[0].d, 'M0 0')
   earlier.name = 'another edit'
   h.add(earlier)
+  h.rename('new name')
+  assert.equal(initial.records.length, 1)
+  assert.equal(initial.records[0].frame.name, undefined)
   assert.equal(h.step(1), undefined)
   assert.equal(h.items.size, 1)
-})
-
-test('project export isolates the current drawing and preserves the undo cursor', () => {
-  const h = new History(doc('first'))
-  const second = doc('second')
-  h.add(second)
-  second.layers[0].items[0].d = 'M20 20'
-  h.add(second)
-  h.step(-1)
-  const exported = JSON.parse(JSON.stringify(h.current().snapshot()))
-  const loaded = new History(null, exported)
-  assert.equal(loaded.index, 0)
-  assert.equal(loaded.get().docId, 'second')
-  assert.equal(loaded.step(-1), undefined)
-  assert.deepEqual(loaded.step(1), second)
-  assert.ok(exported.items.every(([, item]) => item.id === 'second-stroke'))
 })

@@ -1,6 +1,5 @@
-import { toolOptions } from './canvas-helpers.js'
+import { toolOptions, currentFrame, savedProject, openProjectFile } from './canvas-helpers.js'
 import { oval } from '../src/artwork/shapes.js'
-import { History } from '../src/storage/history.js'
 import { test, expect } from '@playwright/test'
 import sharp from 'sharp'
 import { readFile, stat } from 'node:fs/promises'
@@ -51,20 +50,14 @@ async function blank(page) {
   await expect(page.locator('#modal')).not.toBeVisible()
 }
 async function circleFixture(page, ...circles) {
-  const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')])
-  const data = JSON.parse(await readFile(await download.path(), 'utf8'))
-  const layer = data.frames[data.index].layers[1]
+  const { data } = await savedProject(page)
+  const { frame, items } = data.records[data.index]
   for (const [x, y, r] of circles) {
-    const id = 'circle-' + data.items.length
-    data.items.push([id, { id, d: oval(x, y, r, r).d, fill: '#afe475' }])
-    layer.items.push(id)
+    const id = 'circle-' + items.length
+    items.push([id, { id, d: oval(x, y, r, r).d, fill: '#afe475' }])
+    frame.layers[1].items.push(id)
   }
-  await page.locator('#file').setInputFiles({
-    name: 'circles.hydraw',
-    mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify(data)),
-  })
-  await page.locator('#go').click()
+  await openProjectFile(page, data)
 }
 async function xy(page, x, y) {
   const box = await page.locator('#art').boundingBox()
@@ -104,9 +97,7 @@ async function snapshot(page) {
     db.close()
     return { records, index, renamed }
   })
-  const history = History.restore(records, index, (entries) => new Map(entries), structuredClone)
-  if (renamed !== undefined) history.rename(renamed)
-  return history.get()
+  return currentFrame({ records, index, renamed })
 }
 test('pen, color fill, undo, redo, persistence and eraser', async ({ page }) => {
   await blank(page)
@@ -373,18 +364,18 @@ test('templates, PNG, editable SVG, project round trip and video preview', async
   const svg = await exportFile('svg')
   const file = await exportFile('save')
   const session = JSON.parse(await readFile(await file.path(), 'utf8'))
-  expect(session.frames.map((f) => f.name)).toEqual(['상자 속 고양이'])
+  expect(session.records.map(({ frame }) => frame.name)).toEqual(['상자 속 고양이'])
   await page.locator('#file').setInputFiles({
     name: 'test.svg',
     mimeType: 'image/svg+xml',
-    buffer: await (await import('node:fs/promises')).readFile(await svg.path()),
+    buffer: await readFile(await svg.path()),
   })
   await expect(page.locator('#toast')).toContainText('새 레이어')
   expect((await snapshot(page)).layers.at(-1).items.length).toBeGreaterThan(5)
   await page.locator('#file').setInputFiles({
     name: 'test.hydraw',
     mimeType: 'application/json',
-    buffer: await (await import('node:fs/promises')).readFile(await file.path()),
+    buffer: await readFile(await file.path()),
   })
   await page.locator('#go').click()
   await action(page, 'movie')

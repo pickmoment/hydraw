@@ -8,7 +8,7 @@ import { grainPattern } from '../scene/pencil.js'
 import { boardTile } from '../effects/tiles.js'
 import { paintLayers } from '../effects/paint.js'
 import { lineStyle } from '../geometry/pen.js'
-import { getPenStyle, variableWidth } from '../geometry/pen-style.js'
+import { variableWidth } from '../geometry/pen-style.js'
 
 function svgGradient(key, start, { type, end, line, startAlpha = 1, endAlpha = 1 }) {
   const [x, y, a, b] = line
@@ -50,7 +50,7 @@ export function exportSVG(doc) {
       let g = ''
       for (const i of l.items) {
         const { geometry, paints, transform: m, opacity, texture } = evaluate(i)
-        const pen = i.spine ? getPenStyle(i) : null
+        const pen = i.penStyle
         const transform = m ? ' transform="matrix(' + m.map(Number).join(' ') + ')"' : ''
         let body = i.raster
           ? `<image width="${i.rasterWidth}" height="${i.rasterHeight}" href="${escape(i.raster)}"/>`

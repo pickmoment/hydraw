@@ -341,43 +341,6 @@ test('mobile Bezier can remove the last anchor and finish with one history entry
   expect(await save(page)).toEqual([])
 })
 
-test('legacy pen stays unchanged until an actual edit and restores on undo', async ({ page }) => {
-  const { click } = await setup(page)
-  const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')])
-  const project = JSON.parse(await readFile(await download.path(), 'utf8'))
-  const old = {
-    id: 'legacy',
-    points: [
-      { x: 200, y: 350 },
-      { x: 500, y: 350 },
-    ],
-    size: 16,
-    smoothing: 0.55,
-    tip: 'round',
-    fill: '#112244',
-    d: 'M200 342H500V358H200Z',
-  }
-  project.items.push(['legacy', old])
-  project.frames[project.index].layers.at(-1).items.push('legacy')
-  await page.locator('#file').setInputFiles({
-    name: 'old.hydraw',
-    mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify(project)),
-  })
-  await page.locator('#go').click()
-  await click(300, 350)
-  await toolOptions(page)
-  await pick(page, '노드 편집')
-  expect(await save(page)).toEqual([old])
-  await pick(page, '이동')
-  await pick(page, '캘리그래피')
-  const [newPen] = await save(page)
-  expect(newPen.spine).toBe('M200 350L500 350')
-  expect(newPen.tip).toBe('flat')
-  await page.keyboard.press('Control+z')
-  expect(await save(page)).toEqual([old])
-})
-
 test('Bezier anchors preview, cancel, finish, close and undo without stray points', async ({
   page,
 }, info) => {

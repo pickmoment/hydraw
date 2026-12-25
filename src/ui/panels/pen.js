@@ -1,10 +1,4 @@
-import {
-  getPenStyle,
-  penDefaults,
-  penPresets,
-  penStyleFields,
-  presetPen,
-} from '../../geometry/pen-style.js'
+import { penPresets, presetPen } from '../../geometry/pen-style.js'
 import { penOutline } from '../../geometry/pen.js'
 import { grainPattern } from '../../scene/pencil.js'
 import { refresh } from '../../scene/source.js'
@@ -131,30 +125,12 @@ export function penSettings(context, controls, item) {
   const { state: s, input, commit, paint } = context
   const { cmd, segment, range, sel, row, note, reopen, advanced } = controls
   const drawing = !item
-  const settings = item
-    ? {
-        ...item,
-        size: item.size ?? penDefaults.size,
-        opacity: item.opacity ?? penDefaults.opacity,
-        smoothing: item.smoothing ?? penDefaults.smoothing,
-      }
-    : s.pen
-  const style = getPenStyle(settings)
+  const settings = item ?? s.pen
+  const style = settings.penStyle
   function update(changes, styleChanges) {
-    const pen = item ?? s.pen
-    if (!pen.penStyle) {
-      pen.penStyle = getPenStyle(pen)
-      if (!Object.hasOwn(penPresets, pen.tip)) pen.tip = 'round'
-      for (const key of penStyleFields) delete pen[key]
-      delete pen.texture
-    }
-    if (styleChanges) pen.penStyle = { ...pen.penStyle, ...styleChanges }
-    Object.assign(pen, changes)
-    if (item) {
-      item.penMode ??= 'free'
-      item.size ??= penDefaults.size
-      refresh(item)
-    }
+    if (styleChanges) settings.penStyle = { ...settings.penStyle, ...styleChanges }
+    Object.assign(settings, changes)
+    if (item) refresh(item)
     paint()
     if (item || s.curve) input.overlay()
     else input.updateDrawingCursor()
@@ -212,8 +188,7 @@ export function penSettings(context, controls, item) {
   body += slider(drawing ? '굵기' : '선 굵기', 'size', 1, 180, ' px', 1)
   body += slider('불투명도', 'opacity', 1)
   let details = ''
-  if (!s.tracing && (!settings.penMode || settings.penMode === 'free'))
-    details += slider('손떨림 보정', 'smoothing')
+  if (!s.tracing && settings.penMode === 'free') details += slider('손떨림 보정', 'smoothing')
   details +=
     '<h3>선 모양</h3>' +
     segment({ solid: '실선', dash: '파선', dot: '점선' }, style.dash, (k) => {

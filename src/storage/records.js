@@ -1,7 +1,6 @@
 import { penStyleFields } from '../geometry/pen-style.js'
 
-// Version 1 stores scene items. The path is the portable outline, even
-// when an editable source is also present. Runtime caches live off-record.
+// Keep the portable outline alongside editable sources. Omit runtime caches.
 const documentFields = ['docId', 'name', 'width', 'height', 'bg', 'sketchId']
 const boardFields = ['kind', 'strength', 'scale', 'angle', 'shadow']
 const layerFields = ['id', 'name', 'role', 'opacity', 'visible', 'locked', 'blend', 'clip']
@@ -17,12 +16,10 @@ const itemFields = [
   'spine',
   'penMode',
   'opacity',
-  ...penStyleFields,
   'texture',
   'raster',
   'rasterWidth',
   'rasterHeight',
-  'erase',
 ]
 const gradientFields = ['type', 'angle', 'end', 'startAlpha', 'endAlpha', 'x1', 'y1', 'x2', 'y2']
 const itemLists = ['contourFills', 'cuts', 'm', 'groups']
@@ -115,6 +112,16 @@ export function sameItem(a, b) {
     sameList(a.patches, b.patches, (x, y) => sameFields(x, y, patchFields) && sameFace(x, y)) &&
     sameFields(a.text, b.text, textFields) &&
     sameList(a.text?.ends, b.text?.ends)
+  )
+}
+
+export function sameFrame(a, b) {
+  return (
+    sameFields(a, b, documentFields) &&
+    sameFields(a.board, b.board, boardFields) &&
+    sameList(a.dividers, b.dividers) &&
+    sameList(a.palette, b.palette) &&
+    sameList(a.layers, b.layers, (x, y) => sameFields(x, y, layerFields) && sameList(x.items, y.items))
   )
 }
 

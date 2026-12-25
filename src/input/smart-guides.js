@@ -32,7 +32,7 @@ export function guideTargets(doc, originals) {
   for (const layer of doc.layers) {
     if (!layerVisible(layer)) continue
     for (const item of layer.items) {
-      if (moving.has(item) || !item.d || item.erase || item.opacity === 0) continue
+      if (moving.has(item) || !item.d || item.opacity === 0) continue
       const points = corners(item)
       const horizontal = extent(points, 'x')
       const vertical = extent(points, 'y')

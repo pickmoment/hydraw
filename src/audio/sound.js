@@ -8,8 +8,6 @@ let volume = 0
 
 function prepareAudio() {
   if (!audio) {
-    const AudioContext = globalThis.AudioContext || globalThis.webkitAudioContext
-    if (!AudioContext) return false
     try {
       audio = new AudioContext()
       master = audio.createGain()
@@ -23,7 +21,7 @@ function prepareAudio() {
       return false
     }
   }
-  if (audio.state === 'suspended') audio.resume()?.catch(() => {})
+  if (audio.state === 'suspended') audio.resume().catch(() => {})
   return audio.state !== 'closed'
 }
 

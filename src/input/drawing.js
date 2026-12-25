@@ -1,4 +1,5 @@
 import { hit, refresh, id, values, resolveFillReference, fillAt } from '../scene/index.js'
+import { eraserPath } from '../geometry/stroke.js'
 import { sound } from '../audio/sound.js'
 import { layerEditable } from '../scene/hierarchy.js'
 import { dist, snapLine } from './coordinates.js'
@@ -85,6 +86,11 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
     if (target) target.l.items.splice(target.l.items.indexOf(target.i), 1)
   }
 
+  function updateStroke(item, erase) {
+    if (erase) item.d = eraserPath(item.points, item.size)
+    else refresh(item)
+  }
+
   function begin(e, base, before) {
     const { p } = base
     const autoErase = s.tool === 'eraser' && !s.pin
@@ -93,18 +99,18 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
     if (!writable(l)) return
     const drag = { ...base, before, t: 'pen', lastTime: e.timeStamp, last: p }
     const erase = s.tool === 'eraser'
+    const head = {
+      points: [sample(e, p, base.time)],
+      ...(erase ? { size: s.eraser, edge: s.eraserEdge } : s.pen),
+      fill: erase ? '#000000' : s.color,
+    }
+    updateStroke(head, erase)
     const items = matrices().map((m, k) => {
-      const i = {
-        id: id(),
-        points: [sample(e, p, base.time)],
-        ...(erase ? { size: s.eraser, smoothing: 0.55, tip: 'round', edge: s.eraserEdge } : s.pen),
-        fill: erase ? '#000000' : s.color,
-      }
-      if (k) i.m = values(m)
-      refresh(i)
-      if (!erase) l.items.push(i)
-      return i
+      const item = { ...head, id: id() }
+      if (k) item.m = values(m)
+      return item
     })
+    if (!erase) l.items.push(...items)
     drag.items = items
     if (erase) {
       s.eraserPreview = { layer: l, items }
@@ -138,9 +144,9 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
         } else if (dist(q, pts.at(-1)) > 0.65) pts.push(sample(pe, q, drag.time))
       }
       const head = drag.items[0]
-      refresh(head)
-      for (const item of drag.items) {
-        item.points = pts
+      updateStroke(head, drag.eraser)
+      for (let index = 1; index < drag.items.length; index++) {
+        const item = drag.items[index]
         if (head.spine) item.spine = head.spine
         item.d = head.d
       }

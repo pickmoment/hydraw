@@ -3,7 +3,7 @@ export const layerEditable = (layer, pin) =>
   layerVisible(layer) && !layer.locked && (!pin || pin === layer.id)
 
 export function groupPath(item) {
-  if (item?.erase || !Array.isArray(item?.groups)) return []
+  if (!Array.isArray(item?.groups)) return []
   const ids = item.groups.filter((id) => typeof id === 'string' && /^[\w-]+$/.test(id))
   return [...new Set(ids.reverse())].reverse()
 }
@@ -54,7 +54,7 @@ export function sceneHierarchy(doc, { pin } = {}) {
     hierarchy.children.push(entry)
     layerNodes.set(layer, entry)
     for (const item of layer.items) {
-      const object = { type: 'object', item, layer, editable: entry.editable && !item.erase }
+      const object = { type: 'object', item, layer, editable: entry.editable }
       objects.push(object)
       entry.objects.push(object)
       byId.set(item.id, object)

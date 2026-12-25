@@ -17,33 +17,23 @@ const points = [
 ]
 const shape = (d) => new paper.CompoundPath({ pathData: d, insert: false })
 test('basic pen width and cap geometry are independent of raw pressure', () => {
-  const d = penOutline({ spine: line, points, size: 10 })
-  assert.equal(d, penOutline({ spine: line, size: 10 }))
-  assert.equal(shape(d).bounds.width, 110)
-  assert.equal(shape(penOutline({ spine: line, size: 10, cap: 'butt' })).bounds.width, 100)
-  assert.equal(shape(penOutline({ spine: line, size: 10, cap: 'square' })).bounds.width, 110)
-  const dashed = shape(penOutline({ spine: line, size: 6, dash: 'dash' }))
+  const draw = (penStyle, size = 10) =>
+    shape(
+      penOutline({
+        spine: line,
+        size,
+        penStyle: { ...penDefaults.penStyle, ...penStyle },
+      }),
+    )
+  const pen = { ...penDefaults, spine: line, size: 10 }
+  assert.equal(penOutline({ ...pen, points }), penOutline(pen))
+  assert.equal(draw().bounds.width, 110)
+  assert.equal(draw({ cap: 'butt' }).bounds.width, 100)
+  assert.equal(draw({ cap: 'square' }).bounds.width, 110)
+  const dashed = draw({ dash: 'dash' }, 6)
   assert.equal(dashed.children.length, 4)
   assert.ok(!dashed.contains([34, 20]))
-  assert.ok(shape(penOutline({ spine: line, size: 6, dash: 'dot' })).children.length > 6)
-})
-
-test('legacy pen settings apply only the fields used by the saved tip', () => {
-  const ink = { spine: line, points, size: 20, tip: 'taper', taperStart: 0, taperEnd: 0 }
-  const brush = shape(penOutline(ink))
-  assert.ok(!brush.contains([15, 29]))
-  assert.ok(brush.contains([105, 29]))
-  assert.ok(shape(penOutline({ ...ink, sensitivity: 0 })).contains([15, 29]))
-  const nib = { ...ink, tip: 'flat', nibAngle: 0, aspect: 0.2 }
-  assert.ok(shape(penOutline(nib)).bounds.height < 5)
-  assert.ok(shape(penOutline({ ...nib, nibAngle: 90 })).bounds.height > 19)
-  assert.equal(penOutline({ ...nib, dash: 'dot', sensitivity: 1, roughness: 1 }), penOutline(nib))
-  const pencil = { ...ink, tip: 'pencil', grain: 0.3 }
-  const stored = itemRecord(pencil)
-  assert.ok(sameItem(stored, pencil))
-  pencil.grain = 0.7
-  assert.equal(sameItem(stored, pencil), false)
-  assert.equal(stored.grain, 0.3)
+  assert.ok(draw({ dash: 'dot' }, 6).children.length > 6)
 })
 
 test('a shared pen style combines dash length, nib angle, pressure and grain', () => {

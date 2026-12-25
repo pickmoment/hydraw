@@ -114,8 +114,8 @@ test('a failed transaction is retryable and writes only unsaved edits', async ({
   expect(await save(page)).toHaveLength(2)
 })
 
-test('partial legacy migration keeps the original downloadable after a reload', async ({ page }) => {
-  await page.goto('/')
+test('a damaged drawing stays downloadable while intact drawings remain editable', async ({ page }) => {
+  await setup(page)
   await saved(page)
   const original = await page.evaluate(async () => {
     const read = (req) =>
@@ -125,37 +125,27 @@ test('partial legacy migration keeps the original downloadable after a reload', 
       })
     const db = await read(indexedDB.open('hydraw-studio', 1))
     const tx = db.transaction('local', 'readwrite')
-    const data = {
-      version: 1,
-      frames: [
-        {
-          docId: 'good',
-          name: '이전 작업',
-          bg: '#fff',
-          palette: [],
-          layers: [{ id: 'ink', name: '잉크', items: [] }],
-        },
-      ],
-      index: 0,
-      items: [],
-      library: {
-        order: ['bad', 'good'],
-        trail: ['good'],
-        drawings: [{ version: 1, index: 0, frames: [], items: [] }],
-      },
-    }
-    await read(tx.objectStore('local').put(data, 'session'))
+    const store = tx.objectStore('local')
+    const { active: id } = await read(store.get('workspace'))
+    const head = await read(store.get(['drawing', id]))
+    const record = await read(store.get(['frame', id, 0]))
+    record.frame.layers[0].items.push('missing')
+    await read(store.put(record, ['frame', id, 0]))
     await new Promise((resolve, reject) => {
       tx.oncomplete = resolve
       tx.onabort = () => reject(tx.error)
     })
     db.close()
-    return data
+    return { drawings: [{ id, head, records: [record] }] }
   })
   await page.reload()
-  await expect(title(page)).toHaveText('이전 작업')
+  await expect(title(page)).toHaveText('해안의 오후')
+  await dot(page, 190)
+  await expect(page.locator('#status')).toHaveAttribute('title', /복구/)
+  const edited = await save(page)
   await page.reload()
-  await expect(title(page)).toHaveText('이전 작업')
+  await expect(title(page)).toHaveText('해안의 오후')
+  expect(await save(page)).toEqual(edited)
   await page.locator('#status button').click()
   const [file] = await Promise.all([
     page.waitForEvent('download'),

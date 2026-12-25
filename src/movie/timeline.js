@@ -1,5 +1,4 @@
-import { strokePath } from '../geometry/index.js'
-import { penLine, penOutline } from '../geometry/pen.js'
+import { isPen, refresh } from '../scene/source.js'
 import paper from 'paper'
 
 function reveal(doc, count) {
@@ -18,9 +17,7 @@ function findNewStroke(before, after) {
   const existing = new Set(before.layers.flatMap((layer) => layer.items.map((item) => item.id)))
   for (const [layerIndex, layer] of after.layers.entries()) {
     if (!layer.visible || !layer.opacity) continue
-    const index = layer.items.findIndex(
-      (item) => (item.points?.length > 1 || item.spine) && !existing.has(item.id),
-    )
+    const index = layer.items.findIndex((item) => isPen(item) && !existing.has(item.id))
     if (index >= 0) return { layerIndex, index, item: layer.items[index] }
   }
   return null
@@ -45,16 +42,13 @@ function drawStrokeTo(doc, stroke, fraction) {
   const layers = doc.layers.slice()
   const items = layers[layerIndex].items.slice()
   const interim = { ...item, points: part }
-  if (item.spine) {
-    if (item.penMode === 'free' || item.penMode === 'line') interim.spine = penLine(part, item.smoothing)
-    else {
-      const path = new paper.Path({ pathData: item.spine, insert: false })
-      if (path.closed) path.splitAt(0)
-      path.splitAt(path.length * Math.max(0.0001, fraction))
-      interim.spine = path.pathData
-    }
-    interim.d = penOutline(interim)
-  } else interim.d = strokePath(part, item.size, item.smoothing, item.tip)
+  if (item.penMode === 'bezier' || item.penMode === 'edited') {
+    const path = new paper.Path({ pathData: item.spine, insert: false })
+    if (path.closed) path.splitAt(0)
+    path.splitAt(path.length * Math.max(0.0001, fraction))
+    interim.spine = path.pathData
+  }
+  refresh(interim)
   items[index] = interim
   layers[layerIndex] = { ...layers[layerIndex], items }
   return { ...doc, layers }

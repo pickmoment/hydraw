@@ -2,8 +2,18 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Drawings } from '../src/storage/drawings.js'
 import { History } from '../src/storage/history.js'
-import { openProject, validateFrame, validateItems } from '../src/storage/project.js'
+import { openProject, restoreHistory } from '../src/storage/project.js'
 
+const layer = (id, items = []) => ({
+  id,
+  name: id,
+  role: 'ink',
+  opacity: 1,
+  visible: true,
+  locked: false,
+  blend: 'normal',
+  items,
+})
 const scene = (docId) => ({
   docId,
   name: docId,
@@ -11,13 +21,12 @@ const scene = (docId) => ({
   height: 600,
   bg: 'none',
   palette: [],
-  layers: [{ id: 'ink', name: '잉크', items: [] }],
+  layers: [layer('ink')],
 })
 const stroke = (id) => ({ id: String(id), d: 'M0 0L' + id + ' 1' })
-const reload = (history) =>
-  History.restore(structuredClone(history.records), history.index, validateItems, validateFrame)
+const reload = (history) => restoreHistory(structuredClone(history.records), history.index)
 
-test('append-only drawing stores linear references and exports full v1 frames', () => {
+test('append-only drawings store and export a linear number of references', () => {
   const doc = scene('ink')
   const history = new History(doc)
   for (let i = 1; i <= 512; i++) {
@@ -28,7 +37,9 @@ test('append-only drawing stores linear references and exports full v1 frames', 
   assert.ok(history.records.reduce((n, r) => n + r.frame.layers[0].items.length, 0) <= 512 * 3)
   history.step(-1)
   const restored = reload(history)
-  const portable = openProject(restored.snapshot())
+  const exported = JSON.parse(JSON.stringify(restored.snapshot()))
+  assert.deepEqual(exported.records, history.records)
+  const portable = openProject(exported)
   for (const index of [0, 1, 8, 127, 128, 341, 510, 511, 512]) {
     const expected = doc.layers[0].items.slice(0, index)
     assert.deepEqual(restored.get(index).layers[0].items, expected)
@@ -45,7 +56,9 @@ test('middle splices, layer moves and undo branches survive log replay', () => {
   const expected = [structuredClone(doc)]
   for (let i = 5; i < 25; i++) {
     doc.layers.find((l) => l.id === 'ink').items.splice(1, 1, stroke(i))
-    if (i === 6) doc.layers.push({ id: 'top', name: '위', items: [stroke(30)] })
+    if (i === 6) doc.layers.push(layer('top', [stroke(30)]))
+    if (i === 7) doc.layers[0].items.push(doc.layers[1].items.pop())
+    if (i === 9) doc.layers[1].items.push(doc.layers[0].items.pop())
     if (i === 10) doc.layers.reverse()
     if (i === 19) doc.layers.shift()
     history.add(doc)
@@ -66,6 +79,21 @@ test('middle splices, layer moves and undo branches survive log replay', () => {
   )
 })
 
+test('a single-file import gets its own identity, cursor and redo branch', () => {
+  const drawings = new Drawings(scene('first'))
+  const doc = drawings.create(scene('second'))
+  doc.layers[0].items.push(stroke(1))
+  drawings.add(doc)
+  drawings.step(-1)
+  const saved = drawings.history.snapshot()
+  const copy = drawings.import(openProject(saved))
+  assert.notEqual(copy.docId, 'second')
+  assert.equal(drawings.history.index, 0)
+  assert.deepEqual(drawings.step(1), { ...doc, docId: copy.docId })
+  assert.deepEqual(drawings.get('second'), scene('second'))
+  assert.deepEqual(drawings.get('first'), scene('first'))
+})
+
 test('library import is atomic, rekeys copies and preserves independent redo branches', () => {
   const drawings = new Drawings(scene('a'))
   const b = drawings.create(scene('b'))
@@ -73,10 +101,20 @@ test('library import is atomic, rekeys copies and preserves independent redo bra
   drawings.add(b)
   drawings.step(-1)
   const backup = drawings.snapshot()
-  const broken = structuredClone(backup)
-  broken.library.drawings[0].frames = []
-  assert.throws(() => drawings.importBackup(broken))
-  assert.deepEqual(drawings.snapshot(), backup)
+  for (const change of [
+    (data) => (data.version = 1),
+    (data) => (data.drawings[1].records = []),
+    (data) => data.drawings.push(data.drawings[0]),
+    (data) => (data.trail = ['a']),
+    (data) => data.trail.push('b'),
+    (data) => data.trail.push('missing'),
+    (data) => (data.active = 'missing'),
+  ]) {
+    const broken = structuredClone(backup)
+    change(broken)
+    assert.throws(() => drawings.importBackup(broken))
+    assert.deepEqual(drawings.snapshot(), backup)
+  }
   const copy = drawings.importBackup(backup)
   assert.notEqual(copy.docId, 'b')
   assert.equal(drawings.list().length, 4)
@@ -92,21 +130,49 @@ test('library import is atomic, rekeys copies and preserves independent redo bra
   assert.equal(drawings.get('b').name, 'b')
 })
 
-test('legacy restore isolates an invalid active drawing, sibling and ordering metadata', () => {
-  const drawings = new Drawings(scene('a'))
-  drawings.create(scene('b'))
-  drawings.create(scene('c'))
-  const backup = drawings.snapshot()
-  backup.frames = []
-  backup.library.drawings.push(null)
-  backup.library.order = 'invalid'
-  assert.throws(() => new Drawings(null, backup))
-  const recovered = new Drawings(null, backup, true)
-  assert.equal(recovered.damaged, true)
-  assert.deepEqual(
-    recovered.list().map((item) => item.id),
-    ['b', 'a'],
-  )
-  assert.equal(recovered.id(), 'a')
-  assert.equal(new Drawings(null, recovered.snapshot()).damaged, false)
+test('all steps require dimensions and one drawing ID, including redo', () => {
+  const doc = scene('a')
+  const h = new History(doc)
+  h.add({ ...doc, width: 320, height: 480 })
+  h.step(-1)
+  const data = h.snapshot()
+  assert.equal(openProject(data).step(1).width, 320)
+  for (const change of [
+    (d) => (d.version = 1),
+    (d) => (d.index = -1),
+    (d) => (d.index = 2),
+    (d) => delete d.records[0].frame.docId,
+    (d) => (d.records[1].frame.docId = 'other'),
+    (d) => delete d.records[1].frame.width,
+    (d) => delete d.records[1].frame.height,
+    (d) => (d.records[1].frame.height = 4097),
+    (d) => (d.records[0].frame.layers[0].patch = [0, 0]),
+  ]) {
+    const invalid = structuredClone(data)
+    change(invalid)
+    assert.throws(() => openProject(invalid))
+  }
+})
+
+test('patches cannot hide invalid references, duplicate identities or a broken checkpoint', () => {
+  const doc = scene('ink')
+  const h = new History(doc)
+  for (let i = 1; i <= 4; i++) {
+    doc.layers[0].items.push(stroke(i))
+    h.add(doc)
+  }
+  h.step(-1)
+  for (const edit of [
+    (records) => (records[3].frame.layers[0].patch = [1, 2]),
+    (records) => (records[3].frame.layers[0].patch = [-1, 0]),
+    (records) => (records[3].frame.layers[0].patch = [0]),
+    (records) => (records[3].frame.layers[0].id = 'other'),
+    (records) => records[3].frame.layers[0].items.push(records[4].items[0][0]),
+    (records) => (records[3].items[0][1].id = '1'),
+    (records) => (records[4].frame.layers[0].patch = [3, 0]),
+  ]) {
+    const data = structuredClone(h.snapshot())
+    edit(data.records)
+    assert.throws(() => openProject(data))
+  }
 })

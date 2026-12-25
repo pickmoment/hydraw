@@ -1,3 +1,4 @@
+import { projectVersion } from '../storage/history.js'
 import { openProject } from '../storage/project.js'
 import { bitmap, project, render } from '../scene/index.js'
 import { pendingImages, rasterImage } from '../scene/raster.js'
@@ -132,11 +133,15 @@ export function createFiles({
         notify('현재 그림에 SVG를 새 레이어로 가져왔어요.')
       } else {
         const data = JSON.parse(text)
+        if (data?.version !== projectVersion) {
+          if (modal.open) modal.close()
+          return notify('이 버전에서는 v' + projectVersion + ' 프로젝트와 목록 백업만 열 수 있어요.')
+        }
         if (mode === 'backup') {
-          if (!Array.isArray(data?.library?.drawings)) throw Error()
+          if (!Array.isArray(data.drawings) || !data.drawings.length) throw Error()
           dialog(
             '그림 목록 복원',
-            `<div class="stack"><p>그림 ${data.library.drawings.length + 1}개를 복사본으로 추가합니다. 기존 그림은 유지됩니다.</p><div class="row"><button class="soft" data-action="dismiss">취소</button><button class="primary grow" id="restoreLibrary">복원</button></div></div>`,
+            `<div class="stack"><p>그림 ${data.drawings.length}개를 복사본으로 추가합니다. 기존 그림은 유지됩니다.</p><div class="row"><button class="soft" data-action="dismiss">취소</button><button class="primary grow" id="restoreLibrary">복원</button></div></div>`,
           )
           modal.querySelector('#restoreLibrary').onclick = () => {
             try {
@@ -151,7 +156,6 @@ export function createFiles({
           }
           return
         }
-        if (data?.library) throw Error()
         const history = openProject(data)
         dialog(
           '프로젝트 열기',

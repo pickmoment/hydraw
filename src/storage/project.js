@@ -1,10 +1,9 @@
-import { History } from './history.js'
+import { History, checkpoint, expand, projectVersion } from './history.js'
 import { boards, media } from '../effects/materials.js'
 import { frameRecord, itemRecord } from './records.js'
-import { cutItem, eraserOutline } from '../scene/erase.js'
 import { validText } from '../text/model.js'
-import { penPresets } from '../geometry/pen-style.js'
-import { defaultSize, validSize } from '../shared/dimensions.js'
+import { validPenSettings } from '../geometry/pen-style.js'
+import { validSize } from '../shared/dimensions.js'
 
 const string = (value) => typeof value === 'string'
 const record = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -23,39 +22,27 @@ const optionalPaint = (value) => value == null || value === '' || paints(value)
 const coords = (value) => record(value) && Number.isFinite(value.x) && Number.isFinite(value.y)
 const finiteFields = (obj, fields) => fields.every((field) => optional(obj[field], Number.isFinite))
 const fraction = (v) => Number.isFinite(v) && v >= 0 && v <= 1
-const required = (value, check) => check(value)
 
-function validPenStyle(style, check) {
-  return (
-    check(style.dash, (v) => ['solid', 'dash', 'dot'].includes(v)) &&
-    check(style.cap, (v) => ['round', 'butt', 'square'].includes(v)) &&
-    check(style.join, (v) => ['round', 'miter', 'bevel'].includes(v)) &&
-    check(style.nibAngle, Number.isFinite) &&
-    ['sensitivity', 'minimum', 'taperStart', 'taperEnd', 'aspect', 'grain', 'roughness'].every((k) =>
-      check(style[k], fraction),
-    )
-  )
-}
-
-function validPen(i) {
+function validSource(i) {
   if (!optional(i.opacity, fraction) || !optional(i.texture, fraction)) return false
-  if (i.spine === undefined && i.penMode === undefined) return i.penStyle === undefined
+  if (i.spine === undefined)
+    return (
+      i.penMode === undefined &&
+      i.penStyle === undefined &&
+      i.points === undefined &&
+      i.tip === undefined &&
+      i.size === undefined &&
+      i.smoothing === undefined
+    )
   return (
     !i.text &&
-    !i.erase &&
     !i.contourFills &&
+    !i.raster &&
     key(i.spine) &&
     /^[MLHVCSQTAZmlhvcsqtaz0-9eE +.,\s-]+$/.test(i.spine) &&
     ['free', 'line', 'bezier', 'edited'].includes(i.penMode) &&
     (['edited', 'bezier'].includes(i.penMode) || i.points?.length > 0) &&
-    Number.isFinite(i.size) &&
-    i.size >= 1 &&
-    i.size <= 180 &&
-    (i.penStyle === undefined
-      ? Object.hasOwn(penPresets, i.tip) && validPenStyle(i, optional)
-      : optional(i.tip, (tip) => Object.hasOwn(penPresets, tip)) &&
-        record(i.penStyle) &&
-        validPenStyle(i.penStyle, required))
+    validPenSettings(i)
   )
 }
 
@@ -97,7 +84,6 @@ function validCoat(i) {
       (g) =>
         record(g) &&
         !i.contourFills &&
-        !i.erase &&
         /^#[0-9a-f]{6}$/i.test(i.fill) &&
         ['linear', 'radial'].includes(g.type) &&
         Number.isFinite(g.angle) &&
@@ -117,7 +103,8 @@ function validItem(i) {
   return (
     record(i) &&
     key(i.id) &&
-    validPen(i) &&
+    i.erase === undefined &&
+    validSource(i) &&
     string(i.d) &&
     optionalPaint(i.fill) &&
     optionalPaint(i.stroke) &&
@@ -126,19 +113,14 @@ function validItem(i) {
       ? i.rasterWidth === undefined && i.rasterHeight === undefined
       : !i.gradient &&
         !i.text &&
-        !i.points &&
-        !i.spine &&
-        !i.erase &&
         string(i.raster) &&
         /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(i.raster) &&
         validSize({ width: i.rasterWidth, height: i.rasterHeight })) &&
-    finiteFields(i, ['width', 'size', 'smoothing']) &&
-    optional(i.tip, string) &&
+    optional(i.width, Number.isFinite) &&
     optional(i.rule, (rule) => rule === 'evenodd' || rule === 'nonzero') &&
-    optional(i.erase, bool) &&
     (i.m == null || (list(i.m, Number.isFinite) && i.m.length === 6)) &&
     optional(i.groups, (groups) => list(groups, layerId)) &&
-    optional(i.cuts, (cuts) => !i.erase && list(cuts, string)) &&
+    optional(i.cuts, (cuts) => list(cuts, string)) &&
     optional(
       i.cutEdges,
       (edges) =>
@@ -151,82 +133,80 @@ function validItem(i) {
     optional(i.points, (points) =>
       list(points, (p) => coords(p) && finiteFields(p, ['p', 'tiltX', 'tiltY', 't'])),
     ) &&
-    optional(
-      i.text,
-      (text) =>
-        !i.points && !i.erase && record(text) && list(text.ends, Number.isInteger) && validText(i),
-    ) &&
+    optional(i.text, (text) => record(text) && list(text.ends, Number.isInteger) && validText(i)) &&
     optional(
       i.contourFills,
       (fills) =>
-        !i.points &&
-        !i.erase &&
         (!i.stroke || i.stroke === 'none') &&
         (!i.rule || i.rule === 'nonzero') &&
         list(fills, paints) &&
         fills.length === i.d.split('M').length - 1,
     ) &&
-    optional(
-      i.patches,
-      (patches) =>
-        !i.erase &&
-        list(
-          patches,
-          (p) =>
-            record(p) &&
-            string(p.d) &&
-            paints(p.fill) &&
-            validAppearance(p) &&
-            (p.stroke === undefined || p.stroke === true),
-        ),
+    optional(i.patches, (patches) =>
+      list(
+        patches,
+        (p) =>
+          record(p) &&
+          string(p.d) &&
+          paints(p.fill) &&
+          validAppearance(p) &&
+          (p.stroke === undefined || p.stroke === true),
+      ),
     )
   )
 }
 
-// Validate the same boundary for file imports and IndexedDB sessions. Resolve
-// all revisions and migrate old fields before History reads its current frame.
 export function openProject(data) {
+  if (data?.version !== projectVersion) throw Error('지원하지 않는 프로젝트예요.')
+  return restoreHistory(data.records, data.index)
+}
+
+// Files and IndexedDB use the same record format. Validate each revision
+// before use, including steps beyond the undo cursor.
+export function restoreHistory(records, index, docId = records?.[0]?.frame?.docId) {
   if (
-    data?.version !== 1 ||
-    !Array.isArray(data.frames) ||
-    !Array.isArray(data.items) ||
-    !Number.isInteger(data.index) ||
-    data.index < 0 ||
-    data.index >= data.frames.length
+    !Array.isArray(records) ||
+    !Number.isInteger(index) ||
+    index < 0 ||
+    index >= records.length ||
+    !key(docId) ||
+    !docId.isWellFormed()
   )
     throw Error('지원하지 않는 프로젝트예요.')
-
-  const items = validateItems(data.items)
-  const frames = Array.from(data.frames, (f) => validateFrame(f, items))
-  if ([...items.values()].some((i) => i.erase)) migrateErasers(frames, items)
-  return new History(null, { frames, items, index: data.index })
-}
-
-export function validateItems(entries) {
-  const items = new Map()
-  for (const entry of entries) {
-    if (
-      !Array.isArray(entry) ||
-      entry.length !== 2 ||
-      !key(entry[0]) ||
-      items.has(entry[0]) ||
-      !validItem(entry[1])
-    )
+  const history = new History()
+  const active = new Map()
+  let previous
+  for (const [step, entry] of records.entries()) {
+    if (!Array.isArray(entry?.items) || entry.frame?.docId !== docId)
+      throw Error('저장된 편집 기록이 올바르지 않아요.')
+    const items = Array.from(entry.items, (pair) => {
+      if (
+        !Array.isArray(pair) ||
+        pair.length !== 2 ||
+        !key(pair[0]) ||
+        history.items.has(pair[0]) ||
+        !validItem(pair[1])
+      )
+        throw Error('도형 정보를 확인해 주세요.')
+      const item = itemRecord(pair[1])
+      history.items.set(pair[0], item)
+      return [pair[0], item]
+    })
+    const frame = validateFrame(entry.frame, step, previous, history.items, active)
+    if (items.some(([ref, item]) => active.get(item.id) !== ref))
       throw Error('도형 정보를 확인해 주세요.')
-    items.set(entry[0], itemRecord(entry[1]))
+    history.records.push({ frame, items })
+    previous = expand(frame, previous)
   }
-  return items
+  history.seek(index, index === records.length - 1 ? previous : undefined)
+  return history
 }
 
-export function validateFrame(f, items) {
-  if (!record(f)) throw Error('프로젝트 정보를 확인해 주세요.')
-  // Early v1 projects used the same fixed canvas for every frame.
-  const doc = f.width === undefined && f.height === undefined ? { ...f, ...defaultSize } : f
+function validateFrame(f, step, previous, items, active) {
   if (
-    !validSize(doc) ||
+    !validSize(f) ||
     !Array.isArray(f.layers) ||
     !f.layers.length ||
-    !optional(f.docId, key) ||
     !optional(f.sketchId, key) ||
     !optional(f.dividers, (paths) =>
       list(paths, (d) => string(d) && /^M[lhvcsqtazLHVCSQTAZ0-9eE +.,\s-]+$/.test(d)),
@@ -251,69 +231,50 @@ export function validateFrame(f, items) {
     !list(f.palette, paints)
   )
     throw Error('프로젝트 정보를 확인해 주세요.')
-  const layers = new Set(),
-    ids = new Set()
-  for (const l of f.layers) {
+  const layers = new Set()
+  for (const [index, l] of f.layers.entries()) {
     if (
       !record(l) ||
       !layerId(l.id) ||
       layers.has(l.id) ||
       !string(l.name) ||
-      !optional(l.role, string) ||
-      !optional(l.blend, string) ||
-      !optional(l.opacity, Number.isFinite) ||
-      !optional(l.visible, bool) ||
+      !string(l.role) ||
+      !string(l.blend) ||
+      !fraction(l.opacity) ||
+      !bool(l.visible) ||
       !optional(l.clip, bool) ||
-      !optional(l.locked, bool) ||
+      !bool(l.locked) ||
       !Array.isArray(l.items)
     )
       throw Error('레이어 정보를 확인해 주세요.')
     layers.add(l.id)
-    for (const r of l.items) {
-      const item = items.get(r)
-      if (!item || ids.has(item.id)) throw Error('레이어 정보를 확인해 주세요.')
-      ids.add(item.id)
-    }
+    if (l.patch === undefined) continue
+    const prior = previous?.layers[index]
+    if (
+      checkpoint(step) ||
+      prior?.id !== l.id ||
+      !list(l.patch, (n) => Number.isInteger(n) && n >= 0) ||
+      l.patch.length !== 2 ||
+      l.patch[0] + l.patch[1] > prior.items.length
+    )
+      throw Error('저장된 편집 기록이 올바르지 않아요.')
   }
-  return frameRecord(doc, (r) => r)
-}
 
-// Old projects stored an eraser as an item affecting only earlier siblings.
-// Reuse each converted pair of revisions across all undo and redo frames.
-function migrateErasers(frames, items) {
-  const outlines = new Map(),
-    converted = new Map(),
-    used = new Set()
-  for (const frame of frames) {
-    for (const layer of frame.layers) {
-      const refs = []
-      for (const key of layer.items) {
-        const stroke = items.get(key)
-        if (!stroke.erase) {
-          refs.push(key)
-          continue
-        }
-        if (!outlines.has(key)) {
-          outlines.set(key, eraserOutline(stroke))
-          converted.set(key, new Map())
-        }
-        const cache = converted.get(key)
-        for (let n = 0; n < refs.length; n++) {
-          const ref = refs[n]
-          if (!ref) continue
-          if (!cache.has(ref)) {
-            const item = items.get(ref)
-            const result = cutItem(item, outlines.get(key))
-            const next = result === item ? ref : result && crypto.randomUUID()
-            if (result && next !== ref) items.set(next, itemRecord(result))
-            cache.set(ref, next)
-          }
-          refs[n] = cache.get(ref)
-        }
-      }
-      layer.items = refs.filter(Boolean)
-      for (const ref of layer.items) used.add(ref)
+  // Remove all replaced ranges before checking insertions so items can
+  // move between layers without scanning unchanged prefixes and suffixes.
+  if (previous) {
+    for (const [index, layer] of previous.layers.entries()) {
+      const [start, count] = f.layers[index]?.patch ?? [0, layer.items.length]
+      for (let i = start; i < start + count; i++) active.delete(items.get(layer.items[i]).id)
     }
   }
-  for (const ref of items.keys()) if (!used.has(ref)) items.delete(ref)
+  const frame = frameRecord(f, (ref) => {
+    const item = items.get(ref)
+    if (!item || active.has(item.id)) throw Error('레이어 정보를 확인해 주세요.')
+    active.set(item.id, ref)
+    return ref
+  })
+  for (const [index, layer] of f.layers.entries())
+    if (layer.patch) frame.layers[index].patch = layer.patch.slice()
+  return frame
 }

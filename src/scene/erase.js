@@ -27,13 +27,13 @@ function touches(item, d, box) {
 }
 
 // Resolve self-crossings once, before clipping with the inverse of the pass.
-export function eraserOutline(stroke) {
+function eraserOutline(stroke) {
   const outline = new paper.CompoundPath({ pathData: stroke.d, insert: false })
   if (stroke.m) outline.transform(new paper.Matrix(...stroke.m))
   return outline.resolveCrossings()
 }
 
-export function cutItem(item, outline, edge = hardEdge) {
+function cutItem(item, outline, edge = hardEdge) {
   if (edge.remaining === 1) return item
   const { x, y, w, h } = geometry(item).inkBounds
   const box = new paper.Rectangle(x, y, w, h)

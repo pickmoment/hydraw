@@ -1,12 +1,11 @@
-import { strokePath } from '../geometry/index.js'
 import { penLine, penOutline } from '../geometry/pen.js'
 import { hardEdge, isSoftCut } from '../effects/edges.js'
 
-export const isPen = (i) => !!(i.spine || i.points?.length)
+export const isPen = (i) => !!i.spine
 export const sourceKind = (i) => (i.text ? 'text' : isPen(i) ? 'pen' : 'path')
 export function editPath(i, cutIndex) {
   if (cutIndex !== undefined) return i.cuts?.[cutIndex] ?? ''
-  return i.spine || (i.points?.length ? penLine(i.points, i.smoothing) : i.d)
+  return i.spine ?? i.d
 }
 
 export function setEditPath(i, d, cutIndex) {
@@ -46,11 +45,9 @@ export function removeCut(item, index) {
 // Text shaping is asynchronous. Its producer supplies the same portable
 // outline (d) as the synchronous tools below, even when opened offline.
 export function refresh(i) {
-  if (i.penMode) {
-    if (i.penMode === 'free' || i.penMode === 'line')
-      i.spine = penLine(i.points, i.penMode === 'line' ? 0 : i.smoothing)
-    i.d = penOutline(i)
-  } else if (i.points) i.d = strokePath(i.points, i.size, i.smoothing, i.tip)
+  if (i.penMode === 'free' || i.penMode === 'line')
+    i.spine = penLine(i.points, i.penMode === 'line' ? 0 : i.smoothing)
+  i.d = penOutline(i)
 }
 
 // All points are local. Replacing the editable source never bakes the matrix

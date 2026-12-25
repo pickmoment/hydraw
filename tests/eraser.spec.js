@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import { setup, save, toolOptions } from './canvas-helpers.js'
+import { setup, save, toolOptions, savedProject, openProjectFile } from './canvas-helpers.js'
 
 const shapes =
   '<rect x="600" y="250" width="200" height="200" fill="#e52222"/>' +
@@ -100,38 +100,23 @@ test('a fully erased pen dot is removed, and fresh ink at the same spot is visib
   await expect.poll(() => colors(page, [300])).toEqual(['ink'])
 })
 
-test('opening a layer eraser preserves the undo frame and later ink stays independent', async ({
-  page,
-}) => {
-  const { drag } = await setup(page, shapes)
-  const [file] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')])
-  const project = JSON.parse(await readFile(await file.path(), 'utf8'))
-  const frame = structuredClone(project.frames[project.index])
-  project.items.push(
-    ['mask', { id: 'mask', erase: true, fill: 'black', d: 'M280 325H320V375H280Z' }],
-    ['new', { id: 'new', fill: 'black', d: 'M280 325H290V375H280Z' }],
-  )
-  frame.layers.at(-1).items.push('mask', 'new')
-  project.frames.push(frame)
-  project.index++
-  await page.locator('#file').setInputFiles({
-    name: 'legacy.hydraw',
-    mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify(project)),
-  })
-  await page.locator('#go').click()
-  const sample = () => colors(page, [285, 300, 700])
-  await expect.poll(sample).toEqual(['ink', 'white', 'red'])
+test('reopening a cut preserves undo and leaves later ink independent', async ({ page }) => {
+  const { click } = await setup(page, shapes)
+  await page.keyboard.press('e')
+  await click(300, 350)
+  await page.keyboard.press('p')
+  await click(300, 350)
+  const { data } = await savedProject(page)
+  await openProjectFile(page, data)
+  const sample = () => colors(page, [300, 700])
+  await expect.poll(sample).toEqual(['ink', 'red'])
   await page.keyboard.press('Control+z')
-  await expect.poll(sample).toEqual(['blue', 'blue', 'red'])
+  await expect.poll(sample).toEqual(['white', 'red'])
+  await page.keyboard.press('Control+z')
+  await expect.poll(sample).toEqual(['blue', 'red'])
   await page.keyboard.press('Control+Shift+z')
-  await page.keyboard.press('v')
-  await drag(250, 350, 650, 350)
-  await expect.poll(sample).toEqual(['ink', 'white', 'red'])
-  const items = await save(page)
-  expect(items).toHaveLength(3)
-  expect(items[1].m[4]).toBeCloseTo(600, 0)
-  expect(items[2].cuts).toBeUndefined()
+  await page.keyboard.press('Control+Shift+z')
+  await expect.poll(sample).toEqual(['ink', 'red'])
 })
 
 test('cuts travel with a pen stroke through grouping and duplication', async ({ page }) => {
@@ -210,17 +195,10 @@ test('erase boundaries share node insertion, node types, deletion and curve simp
   page,
 }) => {
   const { click } = await setup(page, shapes)
-  const [file] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')])
-  const project = JSON.parse(await readFile(await file.path(), 'utf8'))
-  const ref = project.frames[project.index].layers.flatMap((layer) => layer.items).at(-1)
-  const [, item] = project.items.find(([id]) => id === ref)
+  const { data, layers } = await savedProject(page)
+  const item = layers.at(-1).items.at(-1)
   item.cuts = ['M20 20H25H30H35H40H45H50V45H45H40H35H30H25H20Z', 'M63 63H80V80H63Z']
-  await page.locator('#file').setInputFiles({
-    name: 'erase-nodes.hydraw',
-    mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify(project)),
-  })
-  await page.locator('#go').click()
+  await openProjectFile(page, data)
   await click(225, 350)
   await page.locator('#dock .tool.active').click()
   const button = (name) => page.getByRole('button', { name, exact: true })

@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import paper from 'paper'
-import { strokePath, fillRegion, traceFill, editablePath, nodesPath } from '../src/geometry/index.js'
+import { eraserPath, fillRegion, traceFill, editablePath, nodesPath } from '../src/geometry/index.js'
 
 paper.setup([1200, 900])
 const parse = (d) => {
@@ -11,29 +11,25 @@ const parse = (d) => {
 }
 const close = (a, b, tolerance = 0.2) => assert.ok(Math.abs(a - b) <= tolerance, a + ' ≈ ' + b)
 
-test('pen pressure, tilt, tips, dots and degenerate input', () => {
+test('eraser pressure, tilt, dots and degenerate input', () => {
   const line = [
     { x: 0, y: 0 },
     { x: 100, y: 0 },
   ]
-  const draw = (points, tip) => parse(strokePath(points, 10, 0.5, tip))
-  const flat = draw(line, 'flat'),
-    round = draw(line, 'round'),
-    taper = draw(line, 'taper')
-  close(flat.bounds.width, 100)
+  const draw = (points) => parse(eraserPath(points, 10))
+  const round = draw(line)
   close(round.bounds.width, 110)
   close(round.bounds.height, 10)
-  assert.ok(taper.contains([50, 4]) && !taper.contains([1, 4]))
   assert.ok(draw(line.map((p) => ({ ...p, p: 0.75 }))).area > round.area)
   assert.ok(draw(line.map((p) => ({ ...p, tiltY: 60 }))).area > round.area)
   close(draw([line[0], line[0]]).area, Math.PI * 25)
-  assert.equal(strokePath([], 10), '')
+  assert.equal(eraserPath([], 10), '')
 })
 
 test('stroke smoothing dampens jitter while preserving the pen endpoints', () => {
   const points = Array.from({ length: 61 }, (_, i) => ({ x: i, y: 20 + 3 * (i % 2) }))
-  const raw = parse(strokePath(points, 5, 0)),
-    smooth = parse(strokePath(points, 5, 1))
+  const raw = parse(eraserPath(points, 5, 0)),
+    smooth = parse(eraserPath(points, 5, 1))
   assert.ok(smooth.length < raw.length)
   assert.ok(smooth.contains([0, 20]) && smooth.contains([60, 20]))
 })

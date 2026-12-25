@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import paper from 'paper'
 import { simplifyPath } from '../src/geometry/simplify.js'
-import { strokePath, editablePath } from '../src/geometry/index.js'
+import { eraserPath, editablePath } from '../src/geometry/index.js'
 import { presetPen } from '../src/geometry/pen-style.js'
 import { refresh } from '../src/scene/source.js'
 import { materialize } from '../src/scene/geometry.js'
@@ -29,10 +29,10 @@ test('simplification keeps straight corners, winding, holes, and open endpoints'
   )
 })
 
-test('automatic curve fitting reduces pen and compound paths without changing simple shapes', () => {
+test('automatic curve fitting reduces eraser and compound paths without changing simple shapes', () => {
   const circle = 'M40 60C40 33 80 33 80 60C80 87 40 87 40 60Z'
   assert.equal(simplifyPath(circle).d, circle)
-  const pen = strokePath(
+  const eraser = eraserPath(
     Array.from({ length: 151 }, (_, k) => ({ x: k * 3, y: 40 * Math.sin(k / 12) })),
     12,
   )
@@ -41,7 +41,7 @@ test('automatic curve fitting reduces pen and compound paths without changing si
       const a = (i * Math.PI) / 60
       return (i ? 'L' : 'M') + r * Math.cos(a) + ' ' + r * Math.sin(a)
     }).join('') + 'Z'
-  for (const d of [pen, ring(50) + ring(12)]) {
+  for (const d of [eraser, ring(50) + ring(12)]) {
     const result = simplifyPath(d)
     assert.ok(result.after < result.before)
     const first = contours(d),

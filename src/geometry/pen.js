@@ -1,7 +1,7 @@
 import paper from 'paper'
 import { clamp, ellipse, fmt, length, smoothNodes, unit, xy } from './common.js'
 import { nodesPath } from './curves.js'
-import { getPenStyle, penDefaults, variableWidth } from './pen-style.js'
+import { variableWidth } from './pen-style.js'
 
 // The centerline is independent of nib size and style. Keep raw device
 // samples for re-filtering and for the pressure profile after node edits.
@@ -158,10 +158,8 @@ function adjustWidth(points, samples, style, size, closed, measure) {
 
 // Reconstruct a portable painted outline from the exact editable centerline.
 // Compute offsets in nib space and measure travel in drawing coordinates.
-export function penOutline(item) {
-  const { spine, points, size = penDefaults.size } = item
+export function penOutline({ spine, points, size, penStyle: style }) {
   if (!spine || !(size > 0)) return ''
-  const style = getPenStyle(item)
   if (!paper.project) paper.setup([1200, 900])
   const path = new paper.Path({ pathData: spine, insert: false })
   if (!path.firstSegment) return ''

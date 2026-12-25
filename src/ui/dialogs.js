@@ -138,7 +138,7 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
           <button class="primary" type="button" id="retrySave">다시 저장</button>
           <button class="soft" data-action="save">Hydraw 파일 저장</button>
           <button class="soft" data-action="libraryBackup">목록 백업</button>
-          ${session.hasRecoveryBackup ? '<button class="soft" type="button" id="downloadRecovery">복구 데이터 받기</button>' : ''}
+          ${session.recoveryBackup ? '<button class="soft" type="button" id="downloadRecovery">복구 데이터 받기</button>' : ''}
         </div>
       </div>`,
     )
@@ -154,11 +154,10 @@ export function createDialogs({ state, modal, drawings, tools, defaultKeys, comm
     }
     const download = modal.querySelector('#downloadRecovery')
     if (download)
-      download.onclick = async () => {
+      download.onclick = () => {
         download.disabled = true
         try {
-          const data = await session.recoveryBackup()
-          if (!data) throw Error()
+          const data = session.recoveryBackup
           const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }))
           const link = document.createElement('a')
           link.href = url

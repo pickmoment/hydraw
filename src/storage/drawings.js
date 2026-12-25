@@ -1,90 +1,14 @@
-import { History } from './history.js'
+import { History, projectVersion } from './history.js'
 import { openProject } from './project.js'
 
-function splitLegacyHistory(history) {
-  if (history.records.every(({ frame }) => frame.docId === history.frame.docId)) {
-    if (!history.frame.docId?.isWellFormed()) history.update({ docId: crypto.randomUUID() })
-    return { histories: [history], active: history }
-  }
-  const groups = new Map()
-  history.frames.forEach((frame, i) => {
-    if (!groups.has(frame.docId)) groups.set(frame.docId, { frames: [], index: 0 })
-    const group = groups.get(frame.docId)
-    if (i <= history.index) group.index = group.frames.length
-    group.frames.push(frame)
-  })
-  const histories = new Map(
-    Array.from(groups, ([id, { frames, index }]) => {
-      const docId = id?.isWellFormed() ? id : crypto.randomUUID()
-      return [
-        id,
-        history.subset(
-          frames.map((frame) => ({ ...frame, docId })),
-          index,
-        ),
-      ]
-    }),
-  )
-  return {
-    histories: [...histories.values()],
-    active: histories.get(history.frame.docId),
-  }
-}
-
 export class Drawings {
-  constructor(doc, stored, recover = false) {
+  constructor(doc) {
     this.histories = new Map()
     this.trail = []
-    this.damaged = false
-    if (stored === undefined) {
-      if (doc) this.create(doc)
-      return
-    }
-    const invalid = () => {
-      if (!recover) throw Error('그림 목록을 열 수 없어요.')
-      this.damaged = true
-    }
-    const library = stored?.library
-    if (library && !Array.isArray(library.drawings)) invalid()
-    const entries = Array.isArray(library?.drawings) ? library.drawings : []
-    for (const data of [stored, ...entries]) {
-      try {
-        const { histories, active } = splitLegacyHistory(openProject(data))
-        if (library && histories.length !== 1) invalid()
-        for (const history of histories) {
-          if (this.histories.has(this.id(history))) {
-            invalid()
-            history.update({ docId: crypto.randomUUID() })
-          }
-          history.modified = Date.now()
-          this.histories.set(this.id(history), history)
-        }
-        this.history ??= active
-      } catch (error) {
-        if (!recover) throw error
-        invalid()
-      }
-    }
-    if (!this.history) {
-      if (doc) this.create(doc)
-      return
-    }
-    this.trail = [...this.histories.keys()]
-    if (!library) return
-    const { order, trail } = library
-    const validIds = (ids) =>
-      Array.isArray(ids) && new Set(ids).size === ids.length && ids.every((id) => this.histories.has(id))
-    if (validIds(order) && order.length === this.histories.size)
-      this.histories = new Map(order.map((id) => [id, this.histories.get(id)]))
-    else invalid()
-    if (validIds(trail) && trail.includes(this.id())) this.trail = [...trail]
-    else {
-      invalid()
-      this.trail = [this.id()]
-    }
+    if (doc) this.create(doc)
   }
-  id(history = this.history) {
-    return history?.frame.docId
+  id() {
+    return this.history?.frame.docId
   }
   list() {
     return Array.from(this.histories, ([id, history]) => {
@@ -109,9 +33,7 @@ export class Drawings {
     return this.append(new History(doc))
   }
   import(history) {
-    const drawing = history.current()
-    drawing.update({ docId: crypto.randomUUID() })
-    return this.append(drawing)
+    return this.append(history.copy({ docId: crypto.randomUUID() }))
   }
   duplicate(id, name) {
     const history = this.histories.get(id)
@@ -120,20 +42,32 @@ export class Drawings {
       history.copy({ docId: crypto.randomUUID(), name: name ?? history.frame.name + ' 복사본' }),
     )
   }
-  importBackup(data) {
-    if (!data?.library) throw Error('그림 목록 파일을 확인해 주세요.')
-    const drawings = new Drawings(null, data)
+  importBackup({ version, drawings, active, trail }) {
+    if (version !== projectVersion || !Array.isArray(drawings) || !Array.isArray(trail))
+      throw Error('그림 목록 파일을 확인해 주세요.')
+    // Validate the entire backup before changing the current undo trail.
     const ids = new Map()
-    this.truncateTrail()
-    for (const [id, history] of drawings.histories) {
+    const copies = new Map()
+    for (const data of drawings) {
+      const history = openProject(data)
+      const id = history.frame.docId
+      if (ids.has(id)) throw Error('중복된 그림이에요.')
       const docId = crypto.randomUUID()
       ids.set(id, docId)
       history.update({ docId })
       history.modified = Date.now()
-      this.histories.set(docId, history)
+      copies.set(docId, history)
     }
-    this.trail.push(...drawings.trail.map((id) => ids.get(id)))
-    this.history = drawings.history
+    if (
+      !trail.includes(active) ||
+      new Set(trail).size !== trail.length ||
+      !trail.every((id) => ids.has(id))
+    )
+      throw Error('그림 목록 파일을 확인해 주세요.')
+    this.truncateTrail()
+    for (const [id, history] of copies) this.histories.set(id, history)
+    for (const id of trail) this.trail.push(ids.get(id))
+    this.history = copies.get(ids.get(active))
     return this.history.get()
   }
   fork(id) {
@@ -199,14 +133,10 @@ export class Drawings {
   }
   snapshot() {
     return {
-      ...this.history.snapshot(),
-      library: {
-        order: [...this.histories.keys()],
-        trail: [...this.trail],
-        drawings: [...this.histories.values()]
-          .filter((history) => history !== this.history)
-          .map((history) => history.snapshot()),
-      },
+      version: projectVersion,
+      active: this.id(),
+      trail: [...this.trail],
+      drawings: Array.from(this.histories.values(), (history) => history.snapshot()),
     }
   }
 }

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import sharp from 'sharp'
-import { setup, save, toolOptions } from './canvas-helpers.js'
+import { setup, save, toolOptions, savedProject, openProjectFile } from './canvas-helpers.js'
 
 const action = (page, name) =>
   page
@@ -33,19 +33,13 @@ test('gesture cancellation and hidden drawing selection', async ({ page }) => {
   expect(after.filter((item) => item.spine).map((item) => item.spine)).toEqual(['M300 300', 'M600 250'])
 })
 
-test('one-color legacy palette can select a color and draw with the pen', async ({ page }) => {
+test('one-color palette can select a color and draw with the pen', async ({ page }) => {
   await setup(page)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
-  await action(page, 'panel:export')
-  const project = JSON.parse(await download(page, 'save'))
-  for (const frame of project.frames) frame.palette = ['#007799']
-  await page.locator('#file').setInputFiles({
-    name: 'one.hydraw',
-    mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify(project)),
-  })
-  await page.locator('#go').click()
+  const { data } = await savedProject(page)
+  data.records[data.index].frame.palette = ['#007799']
+  await openProjectFile(page, data)
   await page.keyboard.press('p')
   await page.locator('#colors .swatch').first().click()
   await page.locator('#art').click()

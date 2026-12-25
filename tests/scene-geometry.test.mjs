@@ -20,7 +20,7 @@ function assertBox(actual, expected) {
 }
 
 test('local snapshots survive transforms and recolors, and capture mutable geometry inputs', () => {
-  const item = { d: square, fill: 'red', cuts: [left], points: [{ x: 4, y: 4 }] }
+  const item = { d: square, fill: 'red', cuts: [left] }
   const source = structuredClone(item)
   const shape = geometry(item)
   assert.equal(shape.rule, 'nonzero')

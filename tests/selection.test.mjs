@@ -120,11 +120,10 @@ test('groups preserve layer order and ungroup one level at a time', () => {
   assert.deepEqual(selectedItems(s), [a])
 })
 
-test('selection never includes eraser masks or part of a locked or hidden group', () => {
+test('selection never includes part of a locked or hidden group', () => {
   const s = scene()
   const [a, b, c, d] = selectable(s)
   a.groups = c.groups = ['both']
-  d.erase = true
   s.doc.layers[1].locked = true
   assert.equal(selectHit(s, a, false), false)
   assert.deepEqual(selectable(s), [b])
@@ -139,7 +138,7 @@ test('selection never includes eraser masks or part of a locked or hidden group'
   assert.deepEqual(selectable(s), [b])
   assert.equal(selectHit(s, d, false), false)
   s.pin = null
-  assert.deepEqual(selectable(s), [a, b, c])
+  assert.deepEqual(selectable(s), [a, b, c, d])
 })
 
 test('the logical tree keeps shared layer references and prunes single-child groups', () => {

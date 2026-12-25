@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { presetPen } from '../src/geometry/pen-style.js'
 import { History } from '../src/storage/history.js'
 import { openProject } from '../src/storage/project.js'
 import { textGeometry } from '../src/text/model.js'
@@ -66,7 +67,7 @@ test('eraser edges keep one width and opacity per cut across history', () =>
     assert.equal(reopened.step(-1).layers[0].items[0].cutEdges[0].remaining, 0.2)
     for (const cutEdges of [[], [edge, edge], [{ ...edge, fade: -1 }], [{ ...edge, remaining: 1.1 }]]) {
       const data = save(history)
-      data.items[0][1].cutEdges = cutEdges
+      data.records[0].items[0][1].cutEdges = cutEdges
       assert.throws(() => openProject(data), /도형 정보를 확인해 주세요/)
     }
   }))
@@ -114,12 +115,12 @@ test('brush strokes and fill edges are validated and restored on both shapes and
       { touches: [{ ...settings.touches[0], points: [] }] },
     ]) {
       const data = save(history)
-      Object.assign(data.items[0][1].patches[0], change)
+      Object.assign(data.records[0].items[0][1].patches[0], change)
       assert.throws(() => openProject(data), /도형 정보를 확인해 주세요/)
     }
   }))
 
-test('v1 undo and redo retain editable source, outline, appearance, cuts, groups and transform', () =>
+test('undo and redo retain editable source, outline, appearance, cuts, groups and transform', () =>
   withColors(() => {
     const letters = square + 'M4 4V16H16V4Z'
     const item = {
@@ -137,10 +138,10 @@ test('v1 undo and redo retain editable source, outline, appearance, cuts, groups
     const pen = {
       ...shape('pen'),
       points: [{ x: 4, y: 8, p: 0.35, tiltX: 22, tiltY: 10, t: 44 }],
-      size: 12,
-      tip: 'flat',
+      ...presetPen('flat'),
+      spine: 'M4 8',
+      penMode: 'free',
       smoothing: 0.55,
-      erase: false,
       groups: ['outer'],
     }
     const drawing = scene(item, pen, shape('circle'))
@@ -153,10 +154,10 @@ test('v1 undo and redo retain editable source, outline, appearance, cuts, groups
     assert.equal(history.add(drawing), true)
     assert.equal(history.items.size, 4)
     history.step(-1)
-    const data = save(history.current())
+    const data = save(history)
     const reopened = openProject(data)
 
-    assert.equal(data.version, 1)
+    assert.equal(data.version, 2)
     assert.equal(data.index, 0)
     assert.deepEqual(reopened.get(), original)
     assert.equal(reopened.add(reopened.get()), false)
@@ -216,10 +217,10 @@ test('board and individual face media are validated through the undo history', (
     assert.equal(prior.board.scale, 1)
     assert.equal(prior.layers[0].items[0].patches[0].strength, 0.7)
     for (const edit of [
-      (data) => (data.frames[0].board.kind = 'bad'),
-      (data) => (data.frames[0].board.scale = 0),
-      (data) => (data.items[0][1].medium = 'bad'),
-      (data) => (data.items[0][1].patches[0].strength = 2),
+      (data) => (data.records[0].frame.board.kind = 'bad'),
+      (data) => (data.records[0].frame.board.scale = 0),
+      (data) => (data.records[0].items[0][1].medium = 'bad'),
+      (data) => (data.records[0].items[0][1].patches[0].strength = 2),
     ]) {
       const data = save(history)
       edit(data)
@@ -235,66 +236,56 @@ test('invalid revisions and attempts to reuse item identity are rejected before 
     history.add(drawing)
     history.step(-1)
 
+    const snapshot = save(history)
     for (const update of [
-      (data) => {
-        data.frames[0].layers[0].items[0] = 'missing'
-      },
-      (data) => {
-        data.frames[1].layers[0].items[0] = 'missing'
-      },
-      (data) => {
-        data.frames[1].layers[0].items.push(data.items[0][0])
-      },
-      (data) => {
-        data.frames[1].layers.push({ ...data.frames[1].layers[0], items: [] })
-      },
+      ([start]) => (start.frame.layers[0].items[0] = 'missing'),
+      ([, redo]) => (redo.frame.layers[0].items[0] = 'missing'),
+      ([start, redo]) => redo.frame.layers[0].items.push(start.items[0][0]),
+      ([, redo]) => redo.frame.layers.push({ ...redo.frame.layers[0], items: [] }),
     ]) {
-      const data = save(history)
-      update(data)
+      const data = structuredClone(snapshot)
+      update(data.records)
       assert.throws(() => openProject(data), /레이어 정보를 확인해 주세요/)
     }
     for (const update of [
-      (data) => {
-        data.items.push(data.items[0])
-      },
-      (data) => {
-        data.items[0][1] = null
-      },
-      (data) => {
-        data.items[0][1].m = '100100'
-      },
-      (data) => {
-        data.items[0][1].groups = [12]
-      },
-      (data) => {
-        data.items[0][1].patches = [{ d: square, fill: blue, stroke: false }]
-      },
-      (data) => {
-        data.items[0][1].points = [null]
-      },
-      (data) => {
-        data.items[0][1].size = '5'
-      },
+      (items) => items.push(items[0]),
+      (items) => items.push(['unused', shape('unused')]),
+      (items) => (items[0][1] = null),
+      (items) => (items[0][1].m = '100100'),
+      (items) => (items[0][1].groups = [12]),
+      (items) => (items[0][1].patches = [{ d: square, fill: blue, stroke: false }]),
+      (items) => (items[0][1].points = [{ x: 1, y: 1 }]),
+      (items) => (items[0][1].size = '5'),
+      (items) => (items[0][1].erase = true),
     ]) {
-      const data = save(history)
-      update(data)
+      const data = structuredClone(snapshot)
+      update(data.records[0].items)
       assert.throws(() => openProject(data), /도형 정보를 확인해 주세요/)
     }
   }))
 
-test('legacy eraser entries migrate across undo and redo without editing the input project', () =>
+test('pen strokes require complete settings, a centerline and valid samples', () =>
   withColors(() => {
-    // The old eraser precedes this shape, so it never affected the shape.
-    const history = new History(scene(shape()))
-    history.add(scene({ id: 'eraser', d: square, erase: true, fill: '#000' }, shape()))
-    const data = save(history)
-    const original = structuredClone(data)
-    const reopened = openProject(data)
-
-    assert.deepEqual(data, original)
-    assert.equal(reopened.items.size, 1)
-    assert.deepEqual(reopened.get().layers[0].items, [shape()])
-    assert.deepEqual(reopened.step(-1).layers[0].items, [shape()])
-    assert.deepEqual(reopened.step(1).layers[0].items, [shape()])
-    assert.equal(reopened.add(reopened.get()), false)
+    const pen = {
+      ...shape(),
+      ...presetPen('round'),
+      smoothing: 0.55,
+      penMode: 'free',
+      spine: 'M4 8',
+      points: [{ x: 4, y: 8 }],
+    }
+    const history = new History(scene(pen))
+    for (const update of [
+      (item) => delete item.spine,
+      (item) => delete item.penStyle,
+      (item) => delete item.penStyle.grain,
+      (item) => (item.penStyle.nibAngle = 181),
+      (item) => (item.tip = 'invalid'),
+      (item) => (item.points = []),
+      (item) => (item.points = [null]),
+    ]) {
+      const data = save(history)
+      update(data.records[0].items[0][1])
+      assert.throws(() => openProject(data), /도형/)
+    }
   }))

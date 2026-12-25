@@ -1,9 +1,6 @@
 import { Drawings } from './drawings.js'
-import { History } from './history.js'
-import { validateFrame, validateItems } from './project.js'
+import { restoreHistory } from './project.js'
 
-// Array keys let the v1 store hold drawing headers, independent edit logs and
-// untouched backups of the old 'session' key without a blocking DB upgrade.
 let db
 async function connect() {
   if (!db) {
@@ -71,38 +68,13 @@ export function localLibrary(doc) {
 }
 
 function loadDrawing(library, id, head, records) {
-  if (
-    !id ||
-    !id.isWellFormed() ||
-    !head?.revision ||
-    head.length !== records.length ||
-    !Number.isInteger(head.index) ||
-    head.index < 0 ||
-    head.index >= records.length ||
-    records.some((record) => record.frame.docId !== id || !Array.isArray(record.items))
-  )
-    throw Error('저장된 그림을 열 수 없어요.')
-  const history = History.restore(records, head.index, validateItems, validateFrame)
+  if (!head?.revision || head.length !== records.length) throw Error('저장된 그림을 열 수 없어요.')
+  const history = restoreHistory(records, head.index, id)
   if (typeof head.renamed === 'string') history.rename(head.renamed)
   history.modified = Number.isFinite(head.modified) ? head.modified : 0
   library.drawings.histories.set(id, history)
   library.saved.set(id, head)
   for (const record of history.records) library.committed.add(record)
-}
-
-function loadLegacy(library, data, workspace) {
-  const legacy = new Drawings(null, data, true)
-  library.legacy = data
-  library.brokenLegacy = legacy.damaged
-  if (!legacy.history) return
-  const { drawings } = library
-  if (workspace?.starter) drawings.remove(workspace.starter)
-  for (const [id, history] of [...legacy.histories]) {
-    if (drawings.histories.has(id)) legacy.fork(id)
-    drawings.histories.set(legacy.id(history), history)
-  }
-  drawings.history = legacy.history
-  drawings.trail = legacy.trail
 }
 
 export async function restore(doc) {
@@ -113,7 +85,6 @@ export async function restore(doc) {
     const result = await transaction(async (store) => {
       const disk = await directory(store)
       const { workspace, headers, ids } = disk
-      const legacy = await request(store.get('session'))
       const logs = await Promise.all([...ids].map((id) => request(store.getAll(range('frame', id)))))
       let i = 0
       for (const id of ids) {
@@ -129,24 +100,20 @@ export async function restore(doc) {
       const trail = Array.isArray(workspace?.trail) ? workspace.trail : []
       drawings.trail = [...new Set(trail.filter((id) => drawings.histories.has(id)))]
       if (drawings.history && !drawings.trail.includes(drawings.id())) drawings.trail = [drawings.id()]
-      library.recoveryKey = workspace?.recoveryKey
-      if (legacy !== undefined) loadLegacy(library, legacy, workspace)
-      const starter = !drawings.history
-      if (starter) drawings.create(doc)
+      if (drawings.history) return
+      drawings.create(doc)
       ready = true
-      if (starter || legacy !== undefined) return write(store, library, disk, starter)
+      return write(store, library, disk)
     })
     if (result) acknowledge(library, result)
   } catch (error) {
     if (!ready) throw error
-    // Migration ran in the same transaction as the backup. A quota failure
-    // leaves the source intact and the recovered drawings available for export.
     library.failed = true
   }
   return library
 }
 
-function write(store, library, { workspace, headers, ids }, starter = false) {
+function write(store, library, { workspace, headers, ids }) {
   const { drawings, saved, committed } = library
   const next = new Map()
   const pending = []
@@ -191,43 +158,18 @@ function write(store, library, { workspace, headers, ids }, starter = false) {
     next.set(target, head)
     ids.add(target)
   }
-  let recoveryKey = workspace?.recoveryKey
-  if (library.legacy !== undefined) {
-    const key = ['legacy', crypto.randomUUID()]
-    store.put(library.legacy, key)
-    store.delete('session')
-    if (library.brokenLegacy) recoveryKey = key
-  }
   const active = ids.has(drawings.id()) ? drawings.id() : workspace?.active
-  store.put(
-    {
-      active,
-      order: [...ids],
-      trail: drawings.trail,
-      starter: starter ? active : undefined,
-      recoveryKey,
-    },
-    'workspace',
-  )
-  return { next, pending, conflict, recoveryKey }
+  store.put({ active, order: [...ids], trail: drawings.trail }, 'workspace')
+  return { next, pending, conflict }
 }
 
-function acknowledge(library, { next, pending, recoveryKey }) {
+function acknowledge(library, { next, pending }) {
   library.saved = next
   for (const record of pending) library.committed.add(record)
-  library.legacy = undefined
-  library.recoveryKey = recoveryKey
 }
 
 export async function save(library) {
   const result = await transaction(async (store) => write(store, library, await directory(store)))
   acknowledge(library, result)
   return result.conflict
-}
-
-export async function recoveryBackup(library) {
-  const legacy = library.recoveryKey
-    ? await transaction((store) => request(store.get(library.recoveryKey)))
-    : library.legacy
-  return library.damaged.length ? { legacy, drawings: library.damaged } : legacy
 }

@@ -47,7 +47,18 @@ const drawing = (docId, items) => ({
   name: docId,
   bg: '#ffffff',
   palette: [],
-  layers: [{ id: 'ink', name: 'ink', role: 'ink', visible: true, opacity: 1, items }],
+  layers: [
+    {
+      id: 'ink',
+      name: 'ink',
+      role: 'ink',
+      visible: true,
+      locked: false,
+      blend: 'normal',
+      opacity: 1,
+      items,
+    },
+  ],
 })
 
 test('clipboard detaches nested groups, remaps each paste and respects pinned layers', (t) => {
@@ -136,7 +147,7 @@ test('gradient coordinates, SVG, history and project data follow each editable f
   const restored = openProject(data)
   assert.deepEqual(restored.get(), doc)
   assert.equal(restored.step(-1).layers[0].items[0].gradient.type, 'linear')
-  data.items[0][1].gradient.end = 'url(#bad)'
+  data.records[0].items[0][1].gradient.end = 'url(#bad)'
   assert.throws(() => openProject(data), /도형/)
   recolor(item, '#111111')
   assert.equal(evaluate(item).paints[0].gradient, undefined)

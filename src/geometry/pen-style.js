@@ -35,21 +35,23 @@ export function presetPen(tip) {
 
 export const penDefaults = { ...presetPen('round'), smoothing: 0.55 }
 
-const legacyFields = {
-  round: ['dash', 'cap', 'join'],
-  pencil: ['roughness'],
-  taper: ['sensitivity', 'minimum', 'taperStart', 'taperEnd'],
-  flat: ['nibAngle', 'aspect'],
-}
+const between = (v, min, max) => Number.isFinite(v) && v >= min && v <= max
+const fractions = ['sensitivity', 'minimum', 'taperStart', 'taperEnd', 'aspect', 'grain', 'roughness']
 
-// Older strokes stored dormant values for the other tips alongside the active ones.
-export function getPenStyle(item) {
-  if (item.penStyle) return item.penStyle
-  const tip = Object.hasOwn(penPresets, item.tip) ? item.tip : 'round'
-  const style = { ...defaultStyle, ...penPresets[tip].style }
-  for (const key of legacyFields[tip] ?? []) style[key] = item[key] ?? style[key]
-  style.grain = (tip === 'pencil' ? item.grain : item.texture) ?? 0
-  return style
+export function validPenSettings(pen) {
+  const style = pen.penStyle
+  return (
+    typeof pen.tip === 'string' &&
+    Object.hasOwn(penPresets, pen.tip) &&
+    between(pen.size, 1, 180) &&
+    between(pen.smoothing, 0, 1) &&
+    between(pen.opacity, 0, 1) &&
+    ['round', 'butt', 'square'].includes(style?.cap) &&
+    ['round', 'miter', 'bevel'].includes(style.join) &&
+    ['dot', 'dash', 'solid'].includes(style.dash) &&
+    between(style.nibAngle, 0, 180) &&
+    fractions.every((field) => between(style[field], 0, 1))
+  )
 }
 
 export const variableWidth = ({ sensitivity, taperStart, taperEnd, roughness }) =>

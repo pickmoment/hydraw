@@ -1,18 +1,8 @@
 import { test, expect } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
-
-async function save(page) {
-  const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')])
-  const project = JSON.parse(await readFile(await download.path(), 'utf8'))
-  const items = new Map(project.items)
-  const frame = project.frames[project.index]
-  return frame.layers.flatMap((l) => l.items.map((ref) => items.get(ref)))
-}
+import { save, setup } from './canvas-helpers.js'
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/')
-  await page.locator('[data-action=gallery]').click()
-  await page.locator('[data-action="new:0"]').click()
+  await setup(page)
   await page.keyboard.press('t')
   await expect(page.locator('#dock .active').first()).toHaveText('텍스트')
 })
