@@ -47,16 +47,19 @@ export function createToolbar({ state, session, tools, activeLayer }) {
     }
   }
   function status() {
-    const { saved, drawings, recovery } = session
+    const { saved, recovery } = session
+    const drawings = state.comicDraft?.drawings ?? session.drawings
     const failed = saved === 'failed'
     const warning = failed || !!recovery
-    const label = failed
-      ? '자동 저장 실패'
-      : warning
-        ? '자동 저장 복구'
-        : saved === 'saving'
-          ? '저장 중'
-          : '이 브라우저에 자동 저장됨'
+    const label = state.comicDraft
+      ? '만화에 적용하면 저장됩니다'
+      : failed
+        ? '자동 저장 실패'
+        : warning
+          ? '자동 저장 복구'
+          : saved === 'saving'
+            ? '저장 중'
+            : '이 브라우저에 자동 저장됨'
     const headerStatus = $('#status')
     if (headerStatus.title !== label)
       headerStatus.innerHTML = warning

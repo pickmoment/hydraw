@@ -1,3 +1,8 @@
+.gallery-comic {
+  margin-top: 10px;
+  width: 100%;
+  color: var(--blue);
+}
 #toast {
   position: absolute;
   bottom: 67px;

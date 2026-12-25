@@ -1,0 +1,39 @@
+.speech-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.speech-fields label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--gray);
+  min-width: 0;
+}
+.speech-fields .speech-wide {
+  grid-column: 1 / -1;
+}
+.speech-fields :is(textarea, select, input) {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font: inherit;
+  font-size: 13px;
+  min-height: 34px;
+  padding: 5px 7px;
+  min-width: 0;
+  width: 100%;
+}
+.speech-fields input[type='color'] {
+  padding: 3px;
+}
+.speech-fields .speech-text {
+  resize: vertical;
+  line-height: 1.55;
+  user-select: text;
+}
+.speech-fields .speech-text:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}

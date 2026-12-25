@@ -6,6 +6,7 @@ import { templates } from './artwork/index.js'
 import { sound } from './audio/sound.js'
 import { createState, selection, tools, defaultKeys, defaultTool } from './editor/state.js'
 import { startSession } from './storage/session.js'
+import { Drawings } from './storage/drawings.js'
 import { createPainter } from './editor/paint.js'
 import { setupParts } from './editor/parts.js'
 import { createActions } from './editor/actions.js'
@@ -25,7 +26,7 @@ import { recolor } from './scene/object.js'
 const state = createState(project(templates[0]))
 const starterId = state.doc.docId
 const session = await startSession(state, notify, () => status())
-const { drawings } = session
+let { drawings } = session
 try {
   sound.volume = Number(localStorage.getItem('hydraw-volume')) || 0
 } catch {}
@@ -62,7 +63,7 @@ const {
 })
 const files = createFiles({
   state,
-  drawings,
+  getDrawings: () => drawings,
   modal,
   file: $('#file'),
   notify,
@@ -149,6 +150,7 @@ $('#inspector').addEventListener('focusout', summary)
 const parts = setupParts({ ...context, tool, panels, modal, dialog })
 input.parts = parts
 const action = createActions({
+  editComicDrawing,
   parts,
   editLooks,
   dialog,
@@ -183,13 +185,76 @@ const action = createActions({
 })
 
 let layerUpdate
+function persistActive() {
+  if (state.comicDraft) status()
+  else session.persist()
+}
+
+// A panel uses the studio's regular tools and history, but never appends
+// edits to the user's active drawing or its cross-document undo trail.
+function editComicDrawing(doc, start) {
+  const original = {
+    doc: state.doc,
+    tool: state.tool,
+    color: state.color,
+    ids: state.ids,
+    sym: state.sym,
+    symOrigin: state.symOrigin,
+    symAngle: state.symAngle,
+    rays: state.rays,
+    perspective: state.perspective,
+    traceMode: state.traceMode,
+    showDividers: state.showDividers,
+  }
+  const draft = new Drawings(doc)
+  const bar = document.createElement('div')
+  bar.className = 'comic-return'
+  bar.innerHTML =
+    '<button data-action="comicCancel" class="soft">취소</button><button data-action="comicApply" class="primary">만화에 적용</button>'
+  $('#top').prepend(bar)
+  const guard = (event) => {
+    if (draft.history.index > 0 || input.text.active || state.curve) {
+      event.preventDefault()
+      event.returnValue = true
+    }
+  }
+  window.addEventListener('beforeunload', guard)
+  return new Promise((resolve) => {
+    drawings = draft
+    state.comicDraft = {
+      drawings,
+      finish(apply) {
+        if (input.isDragging() || modal.open) return
+        if (
+          !apply &&
+          draft.history.index > 0 &&
+          !confirm('이번 그림 편집을 취소하고 만화로 돌아갈까요?')
+        )
+          return
+        const result = apply ? draft.history.get() : null
+        window.removeEventListener('beforeunload', guard)
+        bar.remove()
+        close()
+        drawings = session.drawings
+        state.comicDraft = null
+        displayDoc(original.doc, original.tool, false)
+        Object.assign(state, original)
+        update()
+        resolve(result)
+      },
+    }
+    displayDoc(draft.history.get(), start === 'draw' ? 'pen' : defaultTool, false)
+    if (start === 'parts' || start === 'addFigure') action(start)
+  })
+}
+
 function commit(previousLayer) {
   const change =
     typeof previousLayer === 'string' && previousLayer !== state.pin
       ? [previousLayer, state.pin]
       : undefined
   if (drawings.add(state.doc, change)) {
-    session.persist()
+    persistActive()
     if (state.panel === 'layers' && !layerUpdate)
       layerUpdate = requestAnimationFrame(() => {
         layerUpdate = null
@@ -379,10 +444,10 @@ function applyStep(dir) {
   state.mode = 'move'
   if (refit) input.fit()
   update()
-  session.persist()
+  persistActive()
 }
 
-function displayDoc(doc, nextTool = defaultTool) {
+function displayDoc(doc, nextTool = defaultTool, persist = true) {
   if (parts.isOpen()) parts.close()
   state.curve = null
   state.traceMode = false
@@ -399,7 +464,7 @@ function displayDoc(doc, nextTool = defaultTool) {
   tool(nextTool)
   input.fit()
   update()
-  session.persist()
+  if (persist) persistActive()
 }
 
 function renameDrawing(id, name) {

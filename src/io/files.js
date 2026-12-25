@@ -23,7 +23,7 @@ const errors = {
 
 export function createFiles({
   state,
-  drawings,
+  getDrawings,
   modal,
   file,
   notify,
@@ -44,6 +44,7 @@ export function createFiles({
   }
 
   function saveProject(backup = false) {
+    const drawings = getDrawings()
     try {
       const data = backup ? drawings.snapshot() : drawings.history.snapshot()
       download(
@@ -92,7 +93,7 @@ export function createFiles({
     if (newSize) {
       const drawing = project({ name }, newSize)
       drawing.layers = layers
-      displayDoc(drawings.create(drawing))
+      displayDoc(getDrawings().create(drawing))
       notify(source + '로 새 그림을 만들었어요.')
       return
     }
@@ -182,7 +183,7 @@ export function createFiles({
           )
           modal.querySelector('#restoreLibrary').onclick = () => {
             try {
-              const restored = drawings.importBackup(data)
+              const restored = getDrawings().importBackup(data)
               modal.close()
               displayDoc(restored)
               notify('그림 목록에 복사본을 추가했어요.')
@@ -200,7 +201,7 @@ export function createFiles({
         )
         modal.querySelector('#go').onclick = () => {
           modal.close()
-          displayDoc(drawings.import(history))
+          displayDoc(getDrawings().import(history))
         }
       }
     } catch {

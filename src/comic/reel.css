@@ -1,0 +1,24 @@
+.toon-reel {
+  flex: none;
+  margin: auto;
+  background: white;
+  box-shadow: var(--float);
+}
+.toon-scene {
+  position: relative;
+  background: #fff;
+}
+.toon-scene[role='button'] {
+  cursor: pointer;
+}
+.toon-scene[role='button']:hover {
+  outline: 2px dashed var(--blue);
+}
+.toon-scene > .toon-sheet {
+  outline: 2px solid var(--accent);
+}
+.toon-scene > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}

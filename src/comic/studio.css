@@ -1,0 +1,109 @@
+.comic-return {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+#top .comic-return button {
+  width: auto;
+  min-width: max-content;
+  padding-inline: 10px;
+}
+#top:has(.comic-return) :is(.logo, .new-art, .drawing-library, .sep) {
+  display: none;
+}
+body:has(.comic-return) #shapes-new {
+  display: none;
+}
+.toon-editor .toon-tools [data-cmd='studio'] {
+  color: var(--blue);
+  background: var(--pale);
+  font-weight: 700;
+}
+.toon-editor .toon-tools [data-cmd='studio']:hover {
+  color: white;
+  background: var(--accent);
+}
+.toon-sources,
+.toon-design,
+.toon-pop .toon-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-block: 10px;
+  min-width: 0;
+}
+.toon-sources button {
+  padding-inline: 6px;
+  min-height: 45px;
+}
+.toon-list button canvas {
+  flex: none;
+  object-fit: contain;
+  width: 54px;
+  height: 54px;
+  border-radius: 6px;
+  background: var(--soft);
+}
+.toon-proof {
+  background: var(--workspace);
+  min-height: 230px;
+  display: grid;
+  place-items: center;
+  padding: 15px;
+  border-radius: 10px;
+}
+.toon-proof canvas {
+  max-width: 100%;
+  max-height: min(52vh, 480px);
+  box-shadow: 0 3px 12px #1428501f;
+}
+.toon-form,
+.toon-form label,
+.toon-editor .toon-control:has([data-cmd='editDrawing']) {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.toon-form label,
+.toon-control:has([data-cmd='editDrawing']) label {
+  color: var(--gray);
+  font-size: 12px;
+}
+.toon-editor .toon-control:has([data-cmd='editDrawing']) p {
+  margin: 0;
+}
+.toon-pop .toon-form p {
+  margin: 3px 0;
+}
+@media (max-width: 700px) {
+  #top:has(.comic-return) :is(.play, .focus-toggle, #status, [data-action='panel:export']) {
+    display: none;
+  }
+  #top:has(.comic-return) {
+    display: flex;
+    gap: 4px;
+    padding: 0 5px;
+  }
+  #top .comic-return button:is(.soft, .primary) {
+    padding: 0 7px;
+    font-size: 12px;
+  }
+  #top:has(.comic-return) .title {
+    display: flex;
+    min-width: 35px;
+    flex: 1;
+  }
+  #top:has(.comic-return) .title svg:last-child {
+    display: none;
+  }
+  .toon-design {
+    grid-template-columns: 1fr;
+  }
+  .toon-proof {
+    min-height: 105px;
+  }
+  .toon-proof canvas {
+    max-height: 24dvh;
+  }
+}

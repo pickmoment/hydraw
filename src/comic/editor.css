@@ -1,0 +1,714 @@
+/* Comic editor and project dialogs retain the main studio's theme. */
+dialog.toon-editor {
+  --toon-footer: 48px;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+  touch-action: auto;
+}
+.toon-editor[open] {
+  display: grid;
+  grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
+}
+:is(.toon-editor, .toon-pop) button {
+  white-space: nowrap;
+}
+:is(.toon-editor, .toon-pop) .toon-icon > span {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+:is(.toon-editor, .toon-pop) .toon-row,
+.toon-editor :is(.toon-head, .toon-tools, .toon-footer) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+:is(.toon-editor, .toon-pop) .toon-row > :is(strong, h2) {
+  margin-right: auto;
+}
+:is(.toon-editor, .toon-pop) :is([data-cmd^='remove'], [data-cmd='delete'], [data-cmd='noBg']):hover {
+  color: #d84361;
+}
+.toon-editor .toon-head {
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.toon-editor .toon-head [data-cmd='home'] {
+  padding-inline: 8px;
+  font-weight: 650;
+  color: var(--blue);
+}
+.toon-editor .toon-head .toon-title {
+  width: min(300px, 26vw);
+  font-size: 14px;
+  font-weight: 650;
+  border-color: transparent;
+  background: var(--soft);
+  text-overflow: ellipsis;
+}
+.toon-editor .toon-head small {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-left: 4px;
+}
+.toon-editor [data-cmd='undo'] {
+  margin-left: auto;
+}
+.toon-editor [data-cmd='save'] {
+  padding-inline: 10px;
+}
+.toon-editor .toon-tools {
+  padding: 7px 12px;
+  gap: 3px;
+  justify-content: safe center;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--line);
+}
+.toon-editor .toon-tools button {
+  position: relative;
+  padding-inline: clamp(5px, 0.52vw, 10px);
+}
+.toon-editor .toon-tools [data-cmd='actor'],
+.toon-editor .toon-tools [data-cmd='shelf'] {
+  margin-left: 15px;
+}
+.toon-editor .toon-tools :is([data-cmd='actor'], [data-cmd='shelf'])::before {
+  content: '';
+  position: absolute;
+  left: -10px;
+  width: 1px;
+  height: 20px;
+  background: var(--line);
+}
+.toon-editor .toon-tools .active {
+  font-weight: 650;
+}
+.toon-editor .toon-work {
+  display: grid;
+  position: relative;
+  grid-template-columns: 170px minmax(0, 1fr) 300px;
+  grid-template-rows: minmax(0, 1fr);
+}
+.toon-editor :is(.toon-strip, .toon-side, .toon-stage),
+.toon-pop .toon-books {
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dot) transparent;
+  overscroll-behavior: contain;
+}
+.toon-editor .toon-pages {
+  display: grid;
+  grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+}
+.toon-editor .toon-pages > .toon-row {
+  padding: 8px 10px 6px 16px;
+}
+.toon-editor .toon-pages [data-cmd='add'] {
+  background: var(--pale);
+  color: var(--blue);
+}
+.toon-editor .toon-templates {
+  display: flex;
+  gap: 5px;
+  padding: 0 12px 6px;
+}
+.toon-editor .toon-templates button {
+  flex: 1;
+  padding: 0 3px;
+  font-size: 12px;
+}
+.toon-editor .toon-strip {
+  padding: 4px 12px 12px;
+}
+.toon-editor .toon-strip button {
+  width: 100%;
+  padding: 9px 7px 5px;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  border: 2px solid transparent;
+  font-size: 12px;
+  color: var(--gray);
+  font-variant-numeric: tabular-nums;
+}
+.toon-editor .toon-strip button + button {
+  margin-top: 6px;
+}
+.toon-editor .toon-strip button.active {
+  color: var(--blue);
+  border-color: var(--blue);
+  font-weight: 700;
+}
+.toon-editor .toon-strip canvas {
+  display: block;
+  max-width: 114px;
+  max-height: 142px;
+  box-shadow:
+    0 0 0 1px #171b3024,
+    var(--float);
+  pointer-events: none;
+}
+.toon-editor .toon-grid,
+.toon-editor .toon-footer {
+  height: var(--toon-footer);
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.toon-editor .toon-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 6px;
+}
+.toon-editor .toon-center {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+}
+.toon-editor .toon-stage {
+  display: flex;
+  padding: 12px;
+  background: radial-gradient(var(--dot) 0.85px, transparent 1px) 0 0 / 18px 18px var(--workspace);
+}
+.toon-editor .toon-sheet {
+  margin: auto;
+  flex: none;
+  position: relative;
+  background: white;
+  box-shadow:
+    0 1px 4px #191a381c,
+    0 10px 26px #191a3812;
+}
+.toon-editor .toon-sheet canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.toon-editor .toon-overlay:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.toon-editor .toon-footer {
+  justify-content: center;
+  gap: 3px;
+}
+.toon-editor .toon-footer > span {
+  white-space: nowrap;
+  color: var(--gray);
+  text-align: center;
+  min-width: 52px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.toon-editor .toon-footer [data-cmd='out'] {
+  margin-left: 16px;
+}
+.toon-editor .toon-footer [data-cmd='fit'] {
+  padding-inline: 8px;
+  font-size: 12px;
+}
+.toon-editor .toon-mobile {
+  display: none;
+}
+.toon-editor .toon-note {
+  position: absolute;
+  bottom: calc(var(--toon-footer) + 16px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  width: max-content;
+  max-width: 90%;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: #21283bea;
+  color: #fff;
+  line-height: 1.5;
+  text-align: center;
+  word-break: keep-all;
+  pointer-events: none;
+}
+
+/* Selected panel and item properties. */
+.toon-editor .toon-side {
+  padding: 16px;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+}
+.toon-editor .toon-side > div {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.toon-editor .toon-side strong {
+  font-size: 14px;
+}
+.toon-editor .toon-side :is(.toon-row, .toon-layout) button {
+  font-size: 12px;
+  padding-inline: 7px;
+  gap: 5px;
+}
+.toon-editor .toon-side .toon-row:not(:has(strong)) button {
+  flex: 1;
+  border: 1px solid var(--line);
+}
+.toon-editor .toon-side p,
+.toon-pop p {
+  color: var(--gray);
+  font-size: 12px;
+  line-height: 1.65;
+  word-break: keep-all;
+}
+.toon-editor .toon-control:empty {
+  display: none;
+}
+.toon-editor .toon-layout {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+.toon-editor .toon-layout button {
+  flex-direction: column;
+  padding: 8px 0 6px;
+  border: 1px solid var(--line);
+}
+.toon-editor .toon-layout button.active {
+  border-color: currentColor;
+}
+.toon-editor .toon-layout button::before {
+  content: '';
+  width: 20px;
+  height: 22px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+  background:
+    var(--cols, none) center bottom / 1px var(--rows, 100%) no-repeat,
+    var(--lines, none) 0 0 / 100% var(--band, 11px) repeat-y;
+}
+.toon-editor .toon-layout button:not(:first-child) {
+  --lines: linear-gradient(transparent 10px, currentColor 10px 12px, transparent 12px);
+  --band: 22px;
+}
+.toon-editor .toon-layout button:nth-child(n + 3) {
+  --cols: linear-gradient(currentColor, currentColor);
+}
+.toon-editor .toon-layout button:nth-child(3) {
+  --rows: 50%;
+}
+.toon-editor .toon-layout button:nth-child(5) {
+  --lines: linear-gradient(
+    transparent 7px,
+    currentColor 7px 8px,
+    transparent 8px 14px,
+    currentColor 14px 15px,
+    transparent 15px
+  );
+}
+.toon-editor .toon-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.toon-editor :is(.toon-fields, .toon-common, .toon-side > div) > label {
+  display: grid;
+  align-items: center;
+  gap: 5px;
+  color: var(--gray);
+  font-size: 12px;
+}
+.toon-editor .toon-side label:has(> [data-key][type='checkbox']) {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  min-height: 31px;
+  cursor: pointer;
+  color: var(--ink);
+}
+.toon-editor .toon-side [data-key]:not([type='checkbox']) {
+  height: 34px;
+  color: var(--ink);
+  padding: 4px 7px;
+}
+.toon-editor .toon-side input[type='color'] {
+  padding: 3px 5px;
+  cursor: pointer;
+}
+.toon-editor :is(.toon-layers, .toon-common) {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.toon-editor .toon-layers > button {
+  justify-content: flex-start;
+  padding: 0 10px;
+  font-size: 12px;
+  width: 100%;
+}
+.toon-editor .toon-layers > button span,
+.toon-pop [data-open] strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.toon-editor .toon-common summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding-block: 6px;
+}
+.toon-editor .toon-common > label {
+  margin-top: 6px;
+}
+.toon-editor .toon-common p {
+  margin-top: 10px;
+}
+
+/* New projects, library and script entry */
+dialog.toon-pop {
+  width: min(500px, 94vw);
+  max-height: 92dvh;
+  padding: 20px;
+}
+.toon-pop[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+dialog.toon-pop.toon-large {
+  width: min(800px, 94vw);
+}
+.toon-pop > .toon-row:first-child {
+  margin: -4px -4px 0 0;
+}
+.toon-pop h3 {
+  font-size: 14px;
+}
+.toon-pop h3 small {
+  font-weight: 400;
+  margin-left: 5px;
+}
+.toon-pop p {
+  font-size: 13px;
+}
+.toon-pop > label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.toon-pop .toon-welcome {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 20px;
+}
+.toon-pop .toon-welcome section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 12px;
+}
+.toon-pop .toon-welcome section + section {
+  padding-left: 20px;
+  border-left: 1px solid var(--line);
+  grid-template-rows: auto 1fr auto;
+}
+.toon-pop .toon-formats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.toon-pop [data-format] {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  grid-template-rows: 34px auto auto;
+  border: 1px solid var(--line);
+  padding: 10px 0;
+  gap: 3px;
+  border-radius: 10px;
+}
+.toon-pop [data-format] i {
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+  background: var(--surface);
+  box-shadow: 3px 3px var(--line);
+}
+.toon-pop [data-format][aria-pressed='true'] {
+  background: var(--pale);
+  color: var(--blue);
+  border-color: var(--blue);
+}
+.toon-pop [data-format][aria-pressed='true'] i {
+  box-shadow: 3px 3px var(--blue);
+}
+.toon-pop .toon-web-width label {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 12px;
+}
+.toon-pop .toon-welcome section > .toon-row button {
+  flex: 1;
+}
+.toon-pop :is(.toon-books, .toon-list) {
+  max-height: min(305px, 42dvh);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.toon-pop :is(.toon-books, .toon-list) > p {
+  padding: 20px 14px;
+  border-radius: 8px;
+  background: var(--soft);
+}
+.toon-pop :is(.toon-books, .toon-list) .toon-row + .toon-row {
+  border-top: 1px solid var(--line);
+}
+.toon-pop [data-open] {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 7px;
+  flex-direction: column;
+  align-items: start;
+  gap: 2px;
+}
+.toon-pop .toon-list button:not(.toon-icon) {
+  width: 100%;
+  flex-shrink: 1;
+  justify-content: start;
+  padding: 8px;
+}
+.toon-pop .toon-list button:not(.toon-icon) span {
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.toon-pop .toon-script {
+  font: inherit;
+  line-height: 1.65;
+  color: var(--ink);
+  background: var(--soft);
+  width: 100%;
+  height: min(395px, 48dvh);
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px;
+  user-select: text;
+}
+.toon-pop .toon-script:focus-visible {
+  outline: 2px solid var(--blue);
+}
+@media (max-width: 1080px) {
+  .toon-editor .toon-work {
+    grid-template-columns: 152px minmax(0, 1fr) 286px;
+  }
+  .toon-editor .toon-strip canvas {
+    max-width: 106px;
+  }
+  .toon-editor .toon-tools button {
+    flex-direction: column;
+    font-size: 11px;
+    padding: 5px 10px;
+    gap: 3px;
+    min-width: 50px;
+  }
+}
+@media (max-width: 900px) {
+  .toon-editor .toon-work {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .toon-editor :is(.toon-pages, .toon-side) {
+    display: none;
+    position: absolute;
+    top: 0;
+    bottom: var(--toon-footer);
+    z-index: 1;
+    box-shadow: 0 8px 28px #16224c24;
+  }
+  .toon-editor.show-pages .toon-pages {
+    display: grid;
+    left: 0;
+    width: 170px;
+  }
+  .toon-editor.show-options .toon-side {
+    display: block;
+    right: 0;
+    width: min(300px, 92%);
+  }
+  .toon-editor .toon-mobile {
+    display: inline-flex;
+    padding-inline: 8px;
+  }
+  .toon-editor.show-pages [data-cmd='pages'],
+  .toon-editor.show-options [data-cmd='options'] {
+    color: var(--blue);
+    background: var(--pale);
+  }
+  .toon-editor .toon-tools {
+    padding: 4px 6px;
+  }
+  .toon-editor .toon-head {
+    gap: 3px;
+    padding: 6px 8px;
+  }
+  .toon-editor .toon-head [data-cmd='save'] {
+    padding-inline: 4px;
+  }
+  .toon-editor .toon-head [data-cmd='save'] span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+}
+@media (max-width: 710px) {
+  .toon-editor .toon-head button[data-cmd] {
+    padding: 0;
+    width: 35px;
+  }
+  .toon-editor .toon-head button span,
+  .toon-editor .toon-footer .toon-mobile span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .toon-editor .toon-head .toon-title {
+    flex: 1;
+    width: auto;
+    padding-inline: 5px;
+    min-width: 55px;
+    font-size: 13px;
+  }
+  .toon-editor .toon-head small {
+    max-width: 22%;
+    margin: 0;
+  }
+  .toon-editor .toon-footer {
+    gap: 1px;
+  }
+  .toon-editor .toon-footer :is(.toon-mobile, [data-cmd='fit']) {
+    padding: 0;
+  }
+  .toon-editor .toon-footer [data-cmd='out'] {
+    margin-left: 4px;
+  }
+  .toon-editor .toon-footer > span {
+    min-width: 40px;
+    font-size: 11px;
+  }
+  .toon-pop .toon-welcome {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .toon-pop .toon-welcome section + section {
+    border: 0;
+    border-top: 1px solid var(--line);
+    padding: 16px 0 0;
+  }
+}
+@media (max-width: 450px) {
+  dialog.toon-pop {
+    padding: 14px;
+  }
+  .toon-pop .toon-formats {
+    gap: 5px;
+  }
+  .toon-pop [data-format] small {
+    font-size: 11px;
+  }
+  .toon-pop .toon-welcome section > .toon-row button {
+    padding-inline: 4px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .toon-editor .toon-head {
+    padding-inline: 4px;
+    gap: 1px;
+  }
+  .toon-editor .toon-head small {
+    position: absolute;
+    top: 1px;
+    left: 40px;
+    font-size: 10px;
+    max-width: calc(100% - 270px);
+    pointer-events: none;
+  }
+  .toon-editor .toon-head .toon-title {
+    margin-top: 9px;
+    padding-block: 3px;
+    font-size: 12px;
+  }
+  .toon-editor .toon-footer button {
+    min-width: 30px;
+  }
+  .toon-editor .toon-side {
+    padding: 12px;
+  }
+}
+/* Keep tools in reach and let readers see live property changes. */
+@media (max-width: 730px) and (min-height: 600px) {
+  .toon-editor .toon-tools {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 2px;
+    padding: 4px;
+  }
+  .toon-editor .toon-tools button[data-cmd] {
+    min-width: 0;
+    margin: 0;
+    padding-inline: 0;
+    font-size: clamp(10px, 2.9vw, 11px);
+  }
+  .toon-editor .toon-tools [data-cmd='script'] {
+    grid-column: span 2;
+    background: var(--soft);
+  }
+  .toon-editor .toon-tools [data-cmd]::before {
+    display: none;
+  }
+  .toon-editor.show-options .toon-center {
+    grid-template-rows: minmax(0, 1fr) min(42%, 335px) var(--toon-footer);
+  }
+  .toon-editor.show-options .toon-footer {
+    grid-row: 3;
+  }
+  .toon-editor.show-options .toon-side {
+    top: auto;
+    width: 100%;
+    height: min(42%, 335px);
+    border-top: 1px solid var(--line);
+    border-left: 0;
+    box-shadow: 0 -3px 10px #1214270c;
+  }
+}
+@media (max-height: 500px) {
+  dialog.toon-editor {
+    --toon-footer: 38px;
+  }
+  .toon-editor :is(.toon-head, .toon-tools) {
+    padding-block: 2px;
+  }
+  .toon-editor .toon-tools button {
+    flex-direction: row;
+    padding-inline: 6px;
+  }
+  .toon-editor .toon-grid {
+    padding-block: 2px;
+  }
+}

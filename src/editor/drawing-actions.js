@@ -196,10 +196,13 @@ export function createDrawingActions({
         close()
         try {
           const { showMovie, waitForMoviePhotos } = await import('../movie/index.js')
-          const history = drawings.history
+          const history = (state.comicDraft?.drawings ?? drawings).history
           const record = history.records[history.index]
           await waitForMoviePhotos(history)
-          if (history === drawings.history && history.records[history.index] === record)
+          if (
+            history === (state.comicDraft?.drawings ?? drawings).history &&
+            history.records[history.index] === record
+          )
             showMovie(history, modal)
         } catch {
           notify('과정 보기를 열지 못했어요.')

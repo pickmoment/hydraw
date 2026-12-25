@@ -110,7 +110,7 @@ export async function startSession(state, notify, status) {
       } catch {
         ok = false
       }
-      state.doc.docId = drawings.id()
+      if (!state.comicDraft) state.doc.docId = drawings.id()
     } while (n !== token)
     pending = undefined
     session.saved = ok ? 'saved' : 'failed'

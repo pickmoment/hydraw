@@ -1,5 +1,11 @@
 // A fixed set keeps unused Lucide icons out of the browser bundle.
 export {
+  MessageCircle,
+  Cat,
+  WandSparkles,
+  BookOpen,
+  Mountain,
+  Library,
   SlidersHorizontal,
   Focus,
   Settings2,

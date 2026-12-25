@@ -178,6 +178,7 @@ export function createDrawingLibrary({ state, modal, session, dialog }) {
             <button data-action="newSvg:gallery">${icon('FileCode2', 18)}SVG로 새 그림</button>
             <button data-action="load">${icon('FolderOpen', 18)}프로젝트 열기</button>
           </div>
+          <button class="soft gallery-comic" data-action="comic">${icon('PanelsTopLeft', 18)}만화 만들기 · 인스타툰 / 웹툰</button>
         </div>
         <section aria-labelledby="gallery-templates">
           <h3 id="gallery-templates">예제 그림</h3>

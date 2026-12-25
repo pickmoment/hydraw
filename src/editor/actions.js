@@ -114,7 +114,37 @@ export function createActions(context) {
     ) {
       if (!(await input.text.finish())) return
     }
+    if (state.comicDraft) {
+      if (a === 'comicApply' || a === 'comicCancel') return state.comicDraft.finish(a === 'comicApply')
+      if (
+        [
+          'comic',
+          'gallery',
+          'drawingList',
+          'new',
+          'newSvg',
+          'rename',
+          'libraryRestore',
+          'libraryBackup',
+          'saveRecovery',
+        ].includes(a) ||
+        (a === 'load' && !v)
+      ) {
+        return notify('만화에 적용하거나 취소한 다음 다른 그림을 열어 주세요.')
+      }
+    }
     switch (a) {
+      case 'comic':
+        close()
+        modal.close()
+        try {
+          const { openComic } = await import('../comic/index.js')
+          await openComic(context.session, state, context.editComicDrawing)
+        } catch (error) {
+          console.error(error)
+          notify('만화 작업 화면을 열지 못했어요.')
+        }
+        break
       case 'focusMode':
         focusMode()
         break
