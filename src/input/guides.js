@@ -189,6 +189,7 @@ export function createGuides({ state: s, guide, art, selected }) {
       const { x, y } = s.dividerSnapPoint
       html += `<circle data-divider-snap="" cx="${x}" cy="${y}" r="${px * 8}" fill="#16bd9633" stroke="#00886b" stroke-width="${px * 2}"/>`
     }
+    if (s.partPreview && !space && !s.hand) html += s.partPreview
     if (html !== lastOverlay) {
       lastOverlay = html
       guide.innerHTML = html

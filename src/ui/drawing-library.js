@@ -5,7 +5,6 @@ import { escape as esc } from '../shared/escape.js'
 import { btn } from './dom.js'
 import { icon } from './icons.js'
 import { bindSize, sizeFields } from './size.js'
-import { bindSketches, sketchGallery } from './sketches.js'
 
 const drawingNames = new Intl.Collator('ko-KR', { numeric: true })
 const modifiedDate = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
@@ -166,20 +165,7 @@ export function createDrawingLibrary({ state, modal, session, dialog }) {
     renderList()
   }
 
-  function gallery(mode) {
-    if (mode === 'insert') {
-      dialog('밑그림 템플릿 추가', sketchGallery(true))
-      bindSketches(modal, state.doc)
-      return
-    }
-    if (mode === 'templates') {
-      dialog(
-        '도안으로 새 그림',
-        `<div class="stack"><div class="gallery-size stack">${sizeFields()}</div>${sketchGallery()}</div>`,
-      )
-      bindSize(modal, bindSketches(modal))
-      return
-    }
+  function gallery() {
     const recent = drawings.list().sort(byModifiedDate).slice(0, 3)
     dialog(
       '새 그림 시작하기',
@@ -188,6 +174,7 @@ export function createDrawingLibrary({ state, modal, session, dialog }) {
           <div class="gallery-size stack">${sizeFields()}</div>
           <div class="gallery gallery-start">
             <button data-action="new:0"><canvas aria-hidden="true"></canvas>빈 캔버스</button>
+            <button data-action="new:parts">${icon('PencilRuler', 18)}부품으로 시작</button>
             <button data-action="newSvg:gallery">${icon('FileCode2', 18)}SVG로 새 그림</button>
             <button data-action="load">${icon('FolderOpen', 18)}프로젝트 열기</button>
           </div>

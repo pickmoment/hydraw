@@ -20,6 +20,7 @@ function navigateButtons(e, buttons, toolbar = false) {
 }
 
 export function bindKeyboard({
+  parts,
   state: s,
   close,
   text,
@@ -40,6 +41,16 @@ export function bindKeyboard({
       e.altKey
     )
       return
+    if (e.key === 'Enter' && e.target.id === 'art' && parts?.().armed) {
+      e.preventDefault()
+      if (!e.repeat) parts().place({ x: s.doc.width / 2, y: s.doc.height / 2 })
+      return
+    }
+    if (e.key === 'Escape' && parts?.().isOpen()) {
+      e.preventDefault()
+      if (!parts().cancel()) parts().close()
+      return
+    }
     if (text.active) {
       if (e.key === 'Escape') {
         e.preventDefault()
@@ -144,7 +155,16 @@ export function bindKeyboard({
         s: 'save',
         o: 'load',
         a: 'selectAll',
-        g: editingSelection && s.ids.size ? (e.shiftKey ? 'ungroup' : 'group') : null,
+        g:
+          editingSelection && s.dividerSelection?.length > 1
+            ? e.shiftKey
+              ? 'partEdit:ungroup'
+              : 'partEdit:group'
+            : editingSelection && s.ids.size
+              ? e.shiftKey
+                ? 'ungroup'
+                : 'group'
+              : null,
       }[k]
       if (act) {
         e.preventDefault()

@@ -139,7 +139,10 @@ export function sameFrame(a, b) {
       a.layers,
       b.layers,
       (x, y) =>
-        sameFields(x, y, layerFields) && sameList(x.items, y.items) && sameList(x.dividers, y.dividers),
+        sameFields(x, y, layerFields) &&
+        sameList(x.items, y.items) &&
+        sameList(x.dividers, y.dividers) &&
+        sameList(x.parts, y.parts, (a, b) => a.source === b.source && sameList(a.indices, b.indices)),
     )
   )
 }
@@ -150,6 +153,9 @@ export function frameRecord(doc, reference) {
   if (doc.board) frame.board = fields(doc.board, boardFields)
   frame.layers = doc.layers.map((layer) => ({
     ...fields(layer, layerFields),
+    ...(layer.parts?.length && {
+      parts: layer.parts.map(({ source, indices }) => ({ source, indices: indices.slice() })),
+    }),
     ...(layer.dividers?.length && { dividers: layer.dividers.slice() }),
     items: layer.items.map(reference),
   }))

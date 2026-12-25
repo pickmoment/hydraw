@@ -236,6 +236,7 @@ export function layersPanel(context, { reopen, ico, cmd, row, rule, sel, range, 
           change(() => {
             l.items = []
             delete l.dividers
+            delete l.parts
             pruneGroups(doc)
           }),
         'soft danger grow layer-clear',

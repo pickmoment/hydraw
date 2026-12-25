@@ -1,3 +1,5 @@
+import { findPart } from '../../artwork/sketches.js'
+import { partAt } from '../../scene/part-groups.js'
 import { icon } from '../icons.js'
 import { layerEditable } from '../../scene/hierarchy.js'
 import { bounds, values, matrix } from '../../scene/index.js'
@@ -94,12 +96,7 @@ export function toolPanel(context, controls) {
     case 'eraser':
       return eraserSettings(context, controls)
     case 'sketch':
-      return (
-        sketchSettings(context, controls) +
-        dividerSelectionControls(context.state) +
-        controls.rule +
-        '<button class="soft" data-action="gallery:templates">도안으로 새 그림</button>'
-      )
+      return sketchSettings(context, controls) + dividerSelectionControls(context.state)
     case 'fill':
       return fillSettings(context, controls)
     case 'touch':
@@ -209,28 +206,52 @@ export function dividerSelectionControls(s) {
 function dividerOptions(item, context, controls) {
   const { state: s, input } = context
   const { segment, note, row } = controls
+  const group = partAt(s.currentLayer, s.dividerSelection[0].index)
+  const whole =
+    group &&
+    group.indices.length === s.dividerSelection.length &&
+    s.dividerSelection.every((i) => group.indices.includes(i.index))
+  const name = whole && (findPart(group.source)?.name ?? '내 부품')
   return (
     (item
-      ? `<h3>밑그림 선 ${item.index + 1}</h3>` +
+      ? `<h3>${name || '밑그림 선 ' + (item.index + 1)}</h3>` +
         segment({ move: '이동', nodes: '노드 편집' }, s.mode, (mode) => {
           s.mode = mode
           s.picking = false
           input.overlay()
         })
-      : `<h3>밑그림 선 ${s.dividerSelection.length}개 선택</h3>`) +
+      : `<h3>${name ? name + ' · ' : ''}밑그림 선 ${s.dividerSelection.length}개 선택</h3>`) +
     note(
       s.mode === 'move'
         ? '선택 테두리 안의 빈 곳을 끌어도 선이 함께 움직여요. 모서리로 크기를, 위쪽 점으로 회전을 조절하세요.'
         : '점선을 끌면 선 전체가 이동해요. 노드를 끌어 모양을 바꿔도 이미 칠한 면은 유지됩니다.',
     ) +
+    '<button class="soft" data-action="parts">밑그림 부품</button>' +
+    row(
+      '<button class="soft grow" data-action="partEdit:x">좌우 반전</button><button class="soft grow" data-action="partEdit:y">상하 반전</button>',
+    ) +
+    (s.dividerSelection.length > 1
+      ? whole
+        ? '<button class="soft" data-action="partEdit:ungroup">묶음 풀기</button>'
+        : '<button class="soft" data-action="partEdit:group">부품으로 묶기</button>'
+      : '') +
     '<button class="soft" data-action="traceDividers">' +
     icon('Pencil', 16) +
     '선택한 선 따라 그리기</button>' +
     note(`${penPresets[s.pen.tip].label} · ${s.pen.size}px · 현재 색상으로 그려요.`) +
+    '<details class="advanced-settings"><summary>겹친 선 정리</summary>' +
+    note(
+      '선택한 윤곽 안쪽의 다른 밑그림 선을 잘라 내거나 여러 윤곽을 합쳐요. 같은 레이어에만 적용돼요.',
+    ) +
+    '<button class="soft" data-action="partEdit:trim">안쪽의 다른 선 지우기</button>' +
+    (s.dividerSelection.length > 1
+      ? '<button class="soft" data-action="partEdit:union">외곽선 합치기</button>'
+      : '') +
+    '</details>' +
     dividerSnapOption(context, controls) +
     '<button class="soft" data-action="alignEndpoints">선택한 선 끝점 맞추기</button>' +
     note('화면에서 9px 이내인 끝점을 가까운 노드나 선에 맞춰요.') +
-    '<button class="soft" data-action="saveSketchElement" aria-haspopup="dialog">내 요소에 저장</button>' +
+    '<button class="soft" data-action="saveSketchElement" aria-haspopup="dialog">내 부품에 저장</button>' +
     row(
       '<button class="soft grow" data-action="duplicate">' +
         icon('Copy', 16) +
@@ -275,6 +296,9 @@ function transformSettings(context, controls) {
   if (!i)
     return (
       '<button class="soft" data-action="selectAll">전체 선택</button>' +
+      '<button class="soft" data-action="parts">' +
+      icon('PencilRuler', 16) +
+      '부품 보관함 열기</button>' +
       note(
         '도형을 눌러 선택하세요. 현재 레이어에서 여러 개를 선택하려면 빈 곳에서 드래그하거나 Shift를 누른 채 클릭하세요.',
       )

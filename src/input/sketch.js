@@ -1,3 +1,4 @@
+import { rewriteGuides, removeGuides } from '../scene/part-groups.js'
 import { editablePath, nodesPath } from '../geometry/curves.js'
 import { dividerEraser } from '../geometry/dividers.js'
 import { reducePoints, smoothNodes } from '../geometry/common.js'
@@ -217,7 +218,7 @@ export function createSketch(
         overlay()
         return
       }
-      layer.dividers = paths.toSpliced(hit.index, 1, ...hit.section.rest)
+      rewriteGuides(layer, new Map([[hit.index, hit.section.rest]]))
       commit()
       return
     }
@@ -238,10 +239,10 @@ export function createSketch(
       s.dividerDraft = null
     } else {
       if (s.dividerCuts) {
-        if (s.dividerCuts.size) layer.dividers = paths.flatMap((d, i) => s.dividerCuts.get(i) ?? d)
+        if (s.dividerCuts.size) rewriteGuides(layer, s.dividerCuts)
       } else {
         const index = hit(drag.p)
-        if (index >= 0) layer.dividers = paths.toSpliced(index, 1)
+        if (index >= 0) removeGuides(layer, [index])
       }
       clear()
     }

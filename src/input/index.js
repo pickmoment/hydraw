@@ -214,6 +214,11 @@ export function setupInput({
     }
     const p = coords(e),
       base = { p, start: point(e), time: e.timeStamp }
+    if (controller.parts.armed && e.target === art && !space && !s.hand && e.button === 0) {
+      drag = { t: 'part' }
+      controller.parts.preview(p)
+      return
+    }
     const settingOrigin = s.picking === 'origin'
     if (s.picking === 'vanishing' && e.button === 0 && !space && e.target === art) {
       drag = { ...base, t: 'vanishing', previous: s.perspective }
@@ -359,6 +364,10 @@ export function setupInput({
         top: e.clientY + 'px',
       })
     } else cursor.style.display = 'none'
+    if (controller.parts.armed && !space && !s.hand && !pinch && (!drag || drag.t === 'part')) {
+      controller.parts.preview(e.target === art || drag ? p : null)
+      return
+    }
     if (!pointers.has(e.pointerId)) {
       if (s.tool === 'fill' && !drag && !pinch)
         fill.hover(
@@ -481,6 +490,7 @@ export function setupInput({
       panels()
     }
     if (drag?.t === 'text') text.clearPreview()
+    if (drag?.t === 'part') controller.parts.preview(null)
     if (drag?.before && drag.before === s.doc) {
       s.doc = restoreGesture()
       s.nodeEdit = null
@@ -512,6 +522,12 @@ export function setupInput({
     sound.end()
     if (e.type === 'pointercancel') {
       cancel()
+      return
+    }
+    if (drag.t === 'part') {
+      drag = null
+      controller.parts.preview(null)
+      controller.parts.place(coords(e))
       return
     }
     if (drag.t === 'frame') {
@@ -591,6 +607,7 @@ export function setupInput({
     }
   })
   art.addEventListener('pointerleave', () => {
+    if (!drag && controller.parts.armed) controller.parts.preview(null)
     if (!drag) fill.hover(null)
     cursor.style.display = 'none'
     if (!drag && (s.dividerSnapPoint || s.traceHit)) {
@@ -605,7 +622,8 @@ export function setupInput({
       !space &&
       !s.hand &&
       !s.picking &&
-      s.dividerSelection.length > 1 &&
+      s.dividerSelection.length > 0 &&
+      s.mode === 'move' &&
       (e.target === art || e.target === stage)
     ) {
       const index = sketch.hit(coords(e))
@@ -643,6 +661,7 @@ export function setupInput({
   )
 
   bindKeyboard({
+    parts: () => controller.parts,
     state: s,
     close,
     text,
@@ -664,7 +683,8 @@ export function setupInput({
     pointers.clear()
     pinch = null
   })
-  return {
+  const controller = {
+    coords: viewportCoords,
     isDragging: () => !!drag || finger.active,
     cancelFinger() {
       if (finger.active) cancel()
@@ -680,4 +700,5 @@ export function setupInput({
     reflow,
     updateDrawingCursor: drawingCursor.update,
   }
+  return controller
 }

@@ -1,3 +1,4 @@
+import { validParts } from '../scene/part-groups.js'
 import { History, checkpoint, expand, packDividers, projectVersion } from './history.js'
 import { boards, media, looks } from '../effects/materials.js'
 import { frameRecord, itemRecord } from './records.js'
@@ -282,15 +283,21 @@ function validateFrame(f, step, previous, items, active) {
     )
       throw Error('레이어 정보를 확인해 주세요.')
     layers.add(l.id)
-    if (l.patch === undefined) continue
     const prior = previous?.layers[index]
     if (
-      checkpoint(step) ||
-      prior?.id !== l.id ||
-      !validPatch(l.patch, prior) ||
-      (l.patch.length === 4 && f.dividers)
+      l.patch !== undefined &&
+      (checkpoint(step) ||
+        prior?.id !== l.id ||
+        !validPatch(l.patch, prior) ||
+        (l.patch.length === 4 && f.dividers))
     )
       throw Error('저장된 편집 기록이 올바르지 않아요.')
+    if (l.parts !== undefined) {
+      // Indices refer to the expanded layer, including the untouched prefix and suffix.
+      const retained = l.patch?.length === 4 ? prior.dividers.length - l.patch[3] : 0
+      if (!validParts(l.parts, retained + (l.dividers?.length ?? 0)))
+        throw Error('부품의 밑그림 선 정보를 확인해 주세요.')
+    }
   }
 
   // Remove all replaced ranges before checking insertions so items can

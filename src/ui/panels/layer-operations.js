@@ -1,3 +1,4 @@
+import { appendGuides } from '../../scene/part-groups.js'
 import { groupPath, pruneGroups, writeGroups } from '../../scene/hierarchy.js'
 import { intersectWithBase, clipMergeWarning } from '../../scene/clip-merge.js'
 
@@ -74,7 +75,7 @@ export function mergeDown(state) {
   layers.splice(index, 1)
   lower.items = lower.items.concat(items)
   if (items.length !== upper.items.length) pruneGroups(state.doc)
-  if (upper.dividers?.length) lower.dividers = (lower.dividers ?? []).concat(upper.dividers)
+  if (upper.dividers?.length) appendGuides(lower, upper.dividers, upper.parts)
   state.pin = lower.id
 }
 

@@ -60,7 +60,7 @@ dialog:has(#transfer-layer) .drawing-actions {
 dialog .heading {
   margin-bottom: 16px;
 }
-dialog:has(.guide, .sketch-gallery) > .heading {
+dialog:has(.guide) > .heading {
   position: sticky;
   top: -24px;
   z-index: 1;
@@ -98,10 +98,6 @@ dialog:has(.gallery-layout, .drawing-library-content) {
 }
 dialog:has(.gallery-layout) {
   width: min(860px, 94vw);
-}
-dialog:has(.sketch-gallery) {
-  width: min(780px, 94vw);
-  scroll-padding-top: 60px;
 }
 dialog:has(.drawing-library-content) {
   width: min(720px, 94vw);
@@ -482,6 +478,7 @@ dialog:has(.gallery-layout, .drawing-library-content) > .heading {
   color: var(--gray);
 }
 .gallery-start {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin-top: -6px;
 }
 .gallery-start button {
@@ -516,147 +513,6 @@ dialog:has(.gallery-layout, .drawing-library-content) > .heading {
 }
 .gallery-art .size-preview {
   height: clamp(72px, 11dvh, 105px);
-}
-.sketch-gallery .row {
-  cursor: pointer;
-  font-size: 12px;
-  gap: 5px;
-  white-space: nowrap;
-}
-.sketch-gallery input {
-  margin: 0;
-}
-.sketch-options {
-  margin-bottom: 10px;
-  flex-wrap: wrap;
-}
-.sketch-options > .row {
-  gap: 14px;
-}
-.sketch-options p {
-  margin-top: 4px;
-}
-.sketch-filters {
-  display: flex;
-  flex-wrap: wrap;
-  margin-bottom: 10px;
-  gap: 8px;
-}
-.sketch-filters > select {
-  flex: 1;
-  min-width: 105px;
-}
-.sketch-gallery select {
-  width: auto;
-  height: 34px;
-  font-size: 12px;
-}
-.sketch-tabs {
-  margin-bottom: 10px;
-}
-.sketch-tabs button {
-  min-width: 0;
-  padding-inline: 4px;
-}
-.pattern-cards {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-@media (min-width: 561px) {
-  .part-cards {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  .part-cards .size-preview {
-    height: clamp(76px, 12dvh, 112px);
-  }
-}
-.sketch-gallery {
-  min-width: 0;
-}
-.sketch-gallery .empty-sketch {
-  padding: 16px 0;
-}
-.sketch-gallery .size-preview {
-  padding: 4px;
-  background: white;
-}
-.sketch-gallery svg {
-  width: 100%;
-  height: 100%;
-}
-.sketch-gallery:has(#showExample:checked) .example-lines,
-.sketch-gallery:has(#showExample:not(:checked)) .example-paint {
-  display: none;
-}
-.sketch-caption {
-  width: 100%;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  padding: 8px 9px;
-}
-.sketch-caption small {
-  color: var(--gray);
-  white-space: nowrap;
-}
-.sketch-element-card {
-  display: grid;
-  min-width: 0;
-  grid-template-rows: 1fr auto;
-  gap: 4px;
-}
-.sketch-element-card .sketch-caption {
-  display: block;
-  overflow: hidden;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.gallery .sketch-element-delete {
-  justify-self: end;
-  justify-content: center;
-  min-width: 36px;
-  min-height: 36px;
-  border-color: transparent;
-}
-.sketch-element-confirm {
-  margin-bottom: 10px;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  overflow-wrap: anywhere;
-}
-.sketch-element-error:empty {
-  display: none;
-}
-.sketch-element-error {
-  color: #b6344e;
-  margin-bottom: 8px;
-}
-[data-theme='dark'] .sketch-element-error {
-  color: #ff9bad;
-}
-.sketch-reference svg {
-  width: 100%;
-  background: white;
-  border-radius: 6px;
-  margin: 8px 0;
-}
-.example-swatches {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-.example-swatches button {
-  min-width: 0;
-  width: 24px;
-  min-height: 24px;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-}
-.example-swatches button:hover {
-  outline: 2px solid var(--blue);
 }
 .size-preview canvas {
   max-width: 100%;
@@ -715,25 +571,18 @@ dialog:has(.gallery-layout, .drawing-library-content) > .heading {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-@media (max-width: 900px) {
-  .sketch-caption {
-    flex-direction: column;
-    padding: 5px 2px;
-    gap: 2px;
-  }
-}
 @media (max-width: 560px) {
   .gallery {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
-  .gallery-start [data-action='new:0'] {
-    grid-column: 1 / -1;
+  .gallery-start button {
+    font-size: 12px;
   }
   dialog {
     padding: 16px;
   }
-  dialog:has(.guide, .sketch-gallery) > .heading {
+  dialog:has(.guide) > .heading {
     top: -16px;
   }
   .gallery-layout,

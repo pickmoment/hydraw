@@ -3,14 +3,13 @@ import assert from 'node:assert/strict'
 import paper from 'paper'
 import { checkGaps } from '../src/geometry/gaps.js'
 import { traceFill } from '../src/geometry/fill.js'
-import { motifs } from '../src/artwork/sketches.js'
 
 paper.setup([1200, 900])
 
 test('the leaf has no false positives and a 4px vein gap previews the actual bucket path', () => {
   const doc = { width: 1200, height: 900 }
   const p = { x: 450, y: 360 }
-  const leaf = motifs.find((motif) => motif.name === '나뭇잎').dividers
+  const leaf = ['M265 740Q140 85 935 160Q1000 812 265 740Z', 'M265 740Q545 370 935 160']
   const intact = checkGaps(doc, leaf, p)
   assert.deepEqual(intact.gaps, [])
   const loose = Object.freeze([

@@ -7,6 +7,7 @@ import { sound } from './audio/sound.js'
 import { createState, selection, tools, defaultKeys, defaultTool } from './editor/state.js'
 import { startSession } from './storage/session.js'
 import { createPainter } from './editor/paint.js'
+import { setupParts } from './editor/parts.js'
 import { createActions } from './editor/actions.js'
 import { createFiles } from './io/files.js'
 import { setupInput } from './input/index.js'
@@ -120,7 +121,10 @@ context.toggleSketch = studio.toggleSketch
 context.preference = studio.preference
 $('#inspector').addEventListener('input', summary)
 $('#inspector').addEventListener('focusout', summary)
+const parts = setupParts({ ...context, tool, panels, modal, dialog })
+input.parts = parts
 const action = createActions({
+  parts,
   dialog,
   palettes: () => managePalettes({ state, modal, dialog, commit, update }),
   focusMode: studio.focusMode,
@@ -200,6 +204,7 @@ function close() {
   panelTrigger = null
 }
 function open(p) {
+  if (p && parts.isOpen()) parts.close()
   if (p && state.picking) {
     state.picking = false
     input.overlay()
@@ -253,6 +258,7 @@ function resetTool() {
   tool(defaultTool)
 }
 function tool(t, explicit = false) {
+  if ((t !== 'transform' || explicit) && parts.isOpen()) parts.close()
   if (state.dividerSelection.length && t !== state.tool) notify('')
   if (state.curve && t !== state.tool) input.curve.finish()
   if (t !== 'sketch' || state.tool !== 'sketch') {
@@ -351,6 +357,7 @@ function applyStep(dir) {
 }
 
 function displayDoc(doc, nextTool = defaultTool) {
+  if (parts.isOpen()) parts.close()
   state.curve = null
   state.traceMode = false
   state.perspective = []
@@ -387,6 +394,7 @@ function canvasView() {
 }
 
 function panels() {
+  if (parts.isOpen()) parts.refresh()
   if (studio.render()) return
   if (!state.panel) {
     panel.hidden = true

@@ -1,5 +1,4 @@
 import { templates } from '../artwork/index.js'
-import { findSketch } from '../artwork/sketches.js'
 import { project, resizeProject } from '../scene/index.js'
 import { defaultSize } from '../shared/dimensions.js'
 import { readSize } from '../ui/size.js'
@@ -12,13 +11,12 @@ export function createDrawingActions({
   files,
   input,
   close,
-  color,
   displayDoc,
   renameDrawing,
-  toggleSketch,
   commit,
   update,
   notify,
+  parts,
   gallery,
   drawingList,
   drawingName,
@@ -72,7 +70,7 @@ export function createDrawingActions({
     switch (a) {
       case 'gallery':
         close()
-        gallery(v)
+        gallery()
         break
       case 'drawingList':
         close()
@@ -155,33 +153,12 @@ export function createDrawingActions({
         update()
         break
       }
-      case 'sketch': {
-        const size = readSize(modal)
-        const sketch = findSketch(v)
-        if (!size || !sketch) return
-        const palette = modal.querySelector('#suggestedPalette').checked ? sketch.palette : undefined
-        const doc = drawings.create(project({ ...sketch, palette }, size))
-        modal.close()
-        if (!state.showDividers) toggleSketch()
-        Object.assign(state.fillStyle, {
-          type: 'solid',
-          startAlpha: 1,
-          offset: 0,
-          fade: 0,
-          medium: 'plain',
-          look: 'plain',
-          overpaint: false,
-        })
-        displayDoc(doc, 'fill')
-        color(doc.palette.at(-2))
-        notify('색을 고르고 선 안쪽을 눌러 보세요. 눈 버튼으로 밑그림 선을 숨길 수 있어요.')
-        break
-      }
       case 'new': {
         const size = readSize(modal)
         if (!size) return
         modal.close()
-        displayDoc(drawings.create(project(templates[Number(v) - 1], size)))
+        displayDoc(drawings.create(project(v === 'parts' ? undefined : templates[Number(v) - 1], size)))
+        if (v === 'parts') parts.open()
         if (v === '0') hintOnce('blank', '선을 그리려면 펜을 선택하세요.')
         break
       }

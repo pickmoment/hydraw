@@ -4,7 +4,6 @@ import { escape as esc } from '../../shared/escape.js'
 import { icon } from '../icons.js'
 import { pickerHex } from '../../scene/gradient.js'
 import { faceLookChoices, mediumChoices, paintSample } from './board.js'
-import { sketchReference } from '../sketches.js'
 import { gapRadius } from '../../geometry/gaps.js'
 
 export const fillCursorModes = {
@@ -249,7 +248,7 @@ function fillOptions({ state, input, preference }, { advanced, checkbox, sel, ra
 export function fillSettings(context, controls) {
   const { state, activeLayer, commit, preference, input } = context
   const { sel, segment, reopen, range, cmd, note, rule } = controls
-  let body = sketchReference(state.doc.sketchId, controls)
+  let body = ''
   const { layers } = state.doc
   const destination = activeLayer()
   const reference = state.fillReference

@@ -16,7 +16,7 @@ export function filePanel({ state, preference }, { action, segment, checkbox }) 
     action('rename', 'FilePenLine', '이름 변경') +
     action('resize', 'Scaling', `그림 크기 <small>${doc.width} × ${doc.height} px</small>`) +
     action('panel:board', 'PanelsTopLeft', '그림판 <small>재질과 배경색</small>') +
-    action('gallery:insert', 'PencilRuler', '밑그림 템플릿 추가') +
+    action('parts', 'PencilRuler', '밑그림 부품') +
     action('addFigure', 'PersonStanding', '인체 모형 추가') +
     action('load:svg', 'FileCode2', '현재 그림에 SVG 추가') +
     action('load:vectorize', 'Scan', '이미지를 도형으로 변환') +

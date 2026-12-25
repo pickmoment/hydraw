@@ -1,3 +1,4 @@
+import { partAt } from '../scene/part-groups.js'
 import { nearestSegment } from '../geometry/curves.js'
 import { matrix } from '../scene/model.js'
 import { insertNode, isNodeMode } from '../scene/node-edit.js'
@@ -106,15 +107,22 @@ export function createSelection(
         ? sketch.hit(p, e.pointerType === 'touch' ? 15 : 7)
         : -1
     if (dividerIndex >= 0) {
+      const part = partAt(s.currentLayer, dividerIndex)
       if (e.shiftKey) {
         const indices = new Set(s.dividerSelection.map((item) => item.index))
-        if (!indices.delete(dividerIndex)) indices.add(dividerIndex)
+        const toggle = part?.indices ?? [dividerIndex]
+        const remove = toggle.every((i) => indices.has(i))
+        for (const i of toggle)
+          if (remove) indices.delete(i)
+          else indices.add(i)
         selectDividers(s, [...indices])
         overlay()
         panels()
         return
       }
-      if (!s.dividerSelection.some((item) => item.index === dividerIndex))
+      if (part && (tap || !s.dividerSelection.some((item) => item.index === dividerIndex)))
+        selectDividers(s, part.indices)
+      else if (!s.dividerSelection.some((item) => item.index === dividerIndex))
         selectDividers(s, [dividerIndex], 'nodes')
       else s.nodeEdit?.selected.clear()
       overlay()

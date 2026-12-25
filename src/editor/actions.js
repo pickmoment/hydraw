@@ -1,4 +1,3 @@
-import { findSketch } from '../artwork/sketches.js'
 import {
   selectable,
   editSelection,
@@ -8,11 +7,10 @@ import {
   selectDividers,
   selectedItems,
 } from '../scene/selection.js'
+import { copyParts } from '../scene/part-groups.js'
 import { placeDividers } from '../scene/model.js'
 import { layerEditable } from '../scene/hierarchy.js'
 import { captureSketchElement, penDividers } from '../scene/sketch-elements.js'
-import { placement } from '../shared/dimensions.js'
-import { readSketchElement } from '../storage/sketch-elements.js'
 import { openFigure } from '../ui/figure.js'
 import { showLayerTransfer } from '../ui/dialogs.js'
 import { showSaveSketchElement } from '../ui/sketches.js'
@@ -58,7 +56,7 @@ export function createActions(context) {
     document.querySelector('#art').focus({ preventScroll: true })
   }
 
-  function insertGuides({ dividers, size, id }, ratio = 1) {
+  function insertGuides({ dividers, size }, ratio = 1) {
     const { doc, currentLayer: layer } = state
     modal.close()
     if (!layerEditable(layer)) {
@@ -66,7 +64,6 @@ export function createActions(context) {
       return
     }
     const paths = placeDividers(dividers, doc, ratio, size)
-    if (id) doc.sketchId = id
     addGuides(paths)
     notify('추가한 점선을 끌어 옮기거나 모서리로 크기를 조절하세요.')
   }
@@ -186,29 +183,24 @@ export function createActions(context) {
         }
         openFigure({ modal, dialog, onApply: insertGuides })
         break
-      case 'insertSketch': {
-        const sketch = findSketch(v)
-        if (sketch) insertGuides(sketch, Number(modal.querySelector('#sketchSize').value))
+      case 'parts':
+        context.parts.open()
         break
-      }
-      case 'insertSketchElement': {
-        let sketch
-        try {
-          sketch = readSketchElement(v)
-        } catch {}
-        if (!sketch) {
-          modal.querySelector('.sketch-element-error').textContent = '저장한 요소를 불러오지 못했어요.'
-          break
-        }
-        const ratio = Number(modal.querySelector('#sketchSize').value)
-        insertGuides(sketch, ratio / Math.max(1, placement(sketch.size, state.doc).scale))
+      case 'partEdit':
+        context.parts.edit(v)
         break
-      }
       case 'saveSketchElement': {
         if (!layerEditable(state.currentLayer) || !state.dividerSelection.length) break
         const sketch = captureSketchElement(state.dividerSelection.map(({ d }) => d))
-        if (sketch) showSaveSketchElement({ modal, dialog, notify }, sketch)
-        else notify('저장할 수 있는 밑그림 선이 없어요.')
+        if (sketch) {
+          const groups = copyParts(
+            state.currentLayer,
+            state.dividerSelection.map((item) => item.index),
+          )
+          if (groups.length && groups.flatMap((g) => g.indices).length === sketch.dividers.length)
+            sketch.groups = groups
+          showSaveSketchElement(context, sketch)
+        } else notify('저장할 수 있는 밑그림 선이 없어요.')
         break
       }
       case 'penToDividers': {
