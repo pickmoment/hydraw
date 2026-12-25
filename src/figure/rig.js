@@ -162,7 +162,7 @@ export function resizeRig(rig, key, value) {
   return true
 }
 
-function skeleton(rig) {
+export function skeleton(rig) {
   const radius = 235 / rig.heads
   const body = bodyLength(rig)
   const hip = 235 - body * 0.575

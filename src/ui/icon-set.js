@@ -53,6 +53,7 @@ export {
   Pencil,
   PencilRuler,
   PersonStanding,
+  Box,
   FilePlus2,
   FolderOpen,
   Save,

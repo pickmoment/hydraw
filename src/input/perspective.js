@@ -28,8 +28,9 @@ function points(s) {
 export function placeVanishingPoint(s, p, index) {
   const x = clamp(p.x / s.doc.width, 0, 1)
   const y = clamp(p.y / s.doc.height, 0, 1)
+  const shared = s.perspective[index]?.vertical ? { x } : { y }
   s.perspective = s.perspective.map((point, i) =>
-    i === index ? { x, y } : i < 2 && index < 2 ? { ...point, y } : point,
+    i === index ? { ...point, x, y } : i < 2 && index < 2 ? { ...point, ...shared } : point,
   )
 }
 
@@ -40,7 +41,7 @@ export function ruledLine(s, start, end, shift) {
   if (!rulerActive(s)) return end
   const axes = points(s).map((p) => [p.x - start.x, p.y - start.y])
   if (axes.length === 1) axes.push([1, 0])
-  if (s.perspective.length <= 2) axes.push([0, 1])
+  if (s.perspective.length <= 2) axes.push(s.perspective[0].vertical ? [1, 0] : [0, 1])
   let best = Infinity
   let result = end
   for (const [x, y] of axes) {
@@ -67,6 +68,27 @@ export function perspectiveGuide(s, px) {
     origins
       .map(({ x, y }, i) => {
         const rays = []
+        // A model's vanishing points often lie well outside the paper.
+        // Fan the guides across the page instead of drawing a distant marker.
+        if (x < 0 || y < 0 || x > width || y > height) {
+          for (let j = 0; j < 4; j++) {
+            const t = j / 4
+            for (const [a, b] of [
+              [t, 0],
+              [1, t],
+              [1 - t, 1],
+              [0, 1 - t],
+            ]) {
+              const dx = a * width - x,
+                dy = b * height - y
+              const length = Math.hypot(width, height) / Math.hypot(dx, dy)
+              rays.push(
+                `M${a * width - dx * length} ${b * height - dy * length}l${2 * dx * length} ${2 * dy * length}`,
+              )
+            }
+          }
+          return `<path d="${rays.join('')}" stroke="${colors[i]}" fill="none" stroke-opacity=".22" stroke-width="${px}" stroke-dasharray="${4 * px} ${4 * px}"/>`
+        }
         for (let j = 0; j < 16; j++) {
           const a = (j * Math.PI) / 8
           const dx = Math.cos(a),

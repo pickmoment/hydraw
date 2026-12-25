@@ -1,4 +1,3 @@
-import { parts } from '../artwork/sketches.js'
 import { escape as esc } from '../shared/escape.js'
 import {
   exportSketchElements,
@@ -9,9 +8,7 @@ import {
 } from '../storage/sketch-elements.js'
 import { icon } from './icons.js'
 
-// Offer varied starting points before the detailed lists of individual features.
-const featured = ['ch-joy', 'ch-sitting-cat', 'w-sunflower', 'w-house', 'scene-camp', 'scene-harbor']
-const tabs = { all: '전체', assemblies: '조합', recent: '최근', favorites: '즐겨찾기', mine: '내 부품' }
+const tabs = { mine: '내 부품', recent: '최근', favorites: '즐겨찾기' }
 const checks = { repeat: '반복', mirror: '좌우 반전', pair: '한 쌍', snap: '스냅' }
 const mobile = '(max-width: 899px), (max-height: 599px)'
 const holdMs = 250
@@ -25,21 +22,21 @@ const preview = ({ size: { width, height }, dividers }) => {
 
 function card(part, favorite, active) {
   const name = esc(part.name)
-  const label = [part.category, part.section, part.name, part.tags].filter(Boolean).join(' · ')
-  return `<div class="part-card${part.assembly ? ' composed' : ''}">
+  const label = [part.category, part.name, part.tags].filter(Boolean).join(' · ')
+  return `<div class="part-card">
     <button data-part-id="${esc(part.id)}" aria-pressed="${active}" aria-label="${name} 배치" title="${esc(label)}">
       ${preview(part)}<span>${name}</span>
     </button>
     <button class="part-star" aria-pressed="${favorite}" aria-label="${name} 즐겨찾기" title="즐겨찾기">${icon('Star', 14)}</button>
-    ${part.key ? `<button class="part-delete" aria-label="${name} 삭제" title="삭제">${icon('Trash2', 14)}</button>` : ''}
+    <button class="part-delete" aria-label="${name} 삭제" title="삭제">${icon('Trash2', 14)}</button>
   </div>`
 }
 
 function libraryMarkup() {
   return `<div class="part-heading row">
-      <h2 id="part-title">부품 보관함</h2><span class="part-count" role="status"></span>
+      <h2 id="part-title">내 부품</h2><span class="part-count" role="status"></span>
       <button class="part-fold" aria-controls="part-browser" aria-expanded="true" aria-label="부품 목록 접기" title="목록 접기"><span>목록 펼치기</span>${icon('ChevronDown', 17)}</button>
-      <button class="part-close" aria-label="부품 보관함 닫기" title="닫기">${icon('X', 18)}</button>
+      <button class="part-close" aria-label="내 부품 닫기" title="닫기">${icon('X', 18)}</button>
     </div>
     <div id="part-browser">
       <div class="part-filters">
@@ -50,9 +47,9 @@ function libraryMarkup() {
             .join('')}
         </div>
         <div class="part-classify row">
-          <select aria-label="카테고리"></select><select aria-label="세부 분류"></select>
+          <select aria-label="카테고리"></select>
         </div>
-        <div class="part-transfer row" hidden>
+        <div class="part-transfer row">
           <input type="file" accept=".json,application/json" hidden>
           <button class="soft part-import" title="JSON 파일에서 내 부품 가져오기">${icon('Upload', 15)}가져오기</button>
           <button class="soft part-export" title="내 부품을 JSON 파일로 저장">${icon('Download', 15)}내보내기</button>
@@ -93,7 +90,8 @@ function libraryMarkup() {
 function readIds(key) {
   try {
     const ids = JSON.parse(localStorage.getItem(key))
-    if (Array.isArray(ids)) return ids.filter((id) => typeof id === 'string')
+    if (Array.isArray(ids))
+      return ids.filter((id) => typeof id === 'string' && id.startsWith('personal-'))
   } catch {}
   return []
 }
@@ -120,8 +118,7 @@ export function createPartLibrary(
   const grid = find('.part-grid'),
     empty = find('.part-empty')
   const search = find('[type=search]'),
-    category = find('select'),
-    section = find('.part-classify select:last-child')
+    category = find('select')
   const browser = find('#part-browser'),
     fold = find('.part-fold')
   const error = find('[role=alert]'),
@@ -133,7 +130,7 @@ export function createPartLibrary(
     [...panel.querySelectorAll('[name]')].map((field) => [field.name, field]),
   )
   const prefs = { favorites: readIds('hydraw-part-favorites'), recent: readIds('hydraw-part-recent') }
-  let tab = 'all',
+  let tab = 'mine',
     active = null,
     personal = [],
     byId = new Map()
@@ -152,14 +149,18 @@ export function createPartLibrary(
       personal = listSketchElements().map((part) => ({
         ...part,
         id: 'personal-' + part.key,
-        section: '내 부품',
       }))
     } catch {
       personal = []
       error.textContent = '이 브라우저에서 내 부품을 읽을 수 없어요.'
     }
-    byId = new Map([...parts, ...personal].map((p) => [p.id, p]))
+    byId = new Map(personal.map((p) => [p.id, p]))
     find('.part-export').disabled = !personal.length
+    find('.part-checks').hidden = find('.part-sizes').hidden = !personal.length
+    find('.part-instruction').hidden = !personal.length
+    search.hidden = !personal.length
+    find('.part-tabs').hidden = !personal.length
+    if (!personal.length) tab = 'mine'
   }
 
   function choices(field, label, values) {
@@ -174,14 +175,7 @@ export function createPartLibrary(
   }
 
   function render(reset = false) {
-    let items =
-      tab === 'mine'
-        ? personal
-        : tab === 'assemblies'
-          ? parts.filter((p) => p.assembly?.length)
-          : tab === 'all'
-            ? [...byId.values()]
-            : prefs[tab].map((id) => byId.get(id)).filter(Boolean)
+    let items = tab === 'mine' ? personal : prefs[tab].map((id) => byId.get(id)).filter(Boolean)
     const initial = items.length
     choices(
       category,
@@ -189,25 +183,12 @@ export function createPartLibrary(
       items.map((p) => p.category),
     )
     if (category.value) items = items.filter((p) => p.category === category.value)
-    choices(
-      section,
-      '전체 세부 분류',
-      items.map((p) => p.section),
-    )
-    section.hidden = tab === 'mine'
-    if (section.value) items = items.filter((p) => p.section === section.value)
+    category.parentElement.hidden = category.options.length <= 2
     const terms = search.value.trim().toLowerCase().normalize().split(/\s+/)
     items = items.filter((p) => {
-      const text = [p.name, p.category, p.section, p.tags].join(' ').toLowerCase().normalize()
+      const text = [p.name, p.category, p.tags].join(' ').toLowerCase().normalize()
       return terms.every((term) => text.includes(term))
     })
-    if (tab === 'all' && !category.value && !section.value && !terms[0]) {
-      items = [
-        ...featured.map((id) => byId.get(id)).filter(Boolean),
-        ...items.filter((p) => !featured.includes(p.id)),
-      ]
-    }
-    grid.classList.toggle('assemblies', tab === 'assemblies')
     find('.part-count').textContent = items.length + '개'
     grid.innerHTML = items
       .map((p) => card(p, prefs.favorites.includes(p.id), p.id === active?.id))
@@ -228,17 +209,12 @@ export function createPartLibrary(
     tab = next
     for (const button of panel.querySelectorAll('[data-tab]'))
       button.setAttribute('aria-pressed', button.dataset.tab === tab)
-    find('.part-transfer').hidden = tab !== 'mine'
-    category.value = section.value = search.value = ''
+    category.value = search.value = ''
     render(true)
   }
   for (const button of panel.querySelectorAll('[data-tab]'))
     button.onclick = () => selectTab(button.dataset.tab)
-  search.oninput = section.onchange = () => render(true)
-  category.onchange = () => {
-    section.value = ''
-    render(true)
-  }
+  search.oninput = category.onchange = () => render(true)
 
   function collapse(value) {
     browser.hidden = value
@@ -327,7 +303,7 @@ export function createPartLibrary(
         )
       load()
       render()
-      find('[data-tab][aria-pressed=true]').focus()
+      find(personal.length ? '[data-tab][aria-pressed=true]' : '.part-import').focus()
     }
   }
 
@@ -455,7 +431,8 @@ export function createPartLibrary(
     load()
     selectTab(tab)
     select(null)
-    if (document.activeElement.matches('button:focus-visible')) search.focus()
+    if (document.activeElement.matches('button:focus-visible'))
+      (personal.length ? search : find('.part-import')).focus()
   }
   function close() {
     endDrag()
@@ -477,13 +454,19 @@ export function createPartLibrary(
 }
 
 export function showSaveSketchElement({ modal, dialog, notify }, sketch) {
+  let categories = []
+  try {
+    categories = [...new Set(listSketchElements().map((p) => p.category))]
+  } catch {
+    // The form can still be used without autocomplete.
+  }
   dialog(
     '내 부품에 저장',
     `<form class="stack part-save">
       <div class="row">${preview(sketch)}<p class="small">선택한 밑그림 선 ${sketch.dividers.length}개를 이 브라우저에 저장해요.</p></div>
       <label>부품 이름<input required maxlength="60" name="partName" autofocus></label>
       <label>카테고리<input maxlength="40" name="category" placeholder="미분류" list="part-categories"></label>
-      <datalist id="part-categories">${[...new Set(parts.map((p) => p.category))].map((name) => `<option value="${esc(name)}">`).join('')}</datalist>
+      <datalist id="part-categories">${categories.map((name) => `<option value="${esc(name)}">`).join('')}</datalist>
       <label>태그<input maxlength="160" name="tags" placeholder="띄어쓰기로 구분하세요"></label>
       <p role="alert" class="part-error"></p>
       <div class="row"><button type="button" class="soft" data-action="dismiss">취소</button><button class="primary grow" type="submit">저장</button></div>

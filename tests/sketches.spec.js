@@ -1,15 +1,16 @@
 import { test, expect } from '@playwright/test'
 import { setup, savedProject, openProjectFile, save } from './canvas-helpers.js'
-import { parts } from '../src/artwork/sketches.js'
+import { parts, importParts, findPart } from './personal-parts.js'
 
 const library = (page) => page.locator('#part-library')
-const card = (page, id) => library(page).locator('[data-part-id="' + id + '"]')
+const card = (page, id) => library(page).locator('[data-part-id="personal-' + id + '"]')
 const selected = (page) => page.locator('[data-divider][data-selected]')
 const lines = (page) => page.locator('[data-divider]')
 const open = async (page) => {
   await page.keyboard.press('b')
   await page.locator('#properties [data-action=parts]').click()
   await expect(library(page)).toBeVisible()
+  if (!(await library(page).locator('[data-part-id]').count())) await importParts(page)
 }
 const bounds = (loc) =>
   loc.evaluateAll((paths) => {
@@ -37,14 +38,14 @@ test('filter, favorite, place a face, snap eyes and replace them without losing 
   await card(page, 'ch-egg').click()
   await click(600, 450)
   await expect(lines(page)).toHaveCount(1)
-  await lib.locator('[data-tab=all]').click()
+  await lib.locator('[data-tab=mine]').click()
   await lib.getByLabel('카테고리').selectOption('인물')
-  await lib.getByLabel('세부 분류').selectOption('눈')
+  await expect(lib.locator('[data-part-id]')).toHaveCount(4)
   await card(page, 'ch-dots').click()
   const box = await page.locator('#art').boundingBox()
-  await page.mouse.move(box.x + box.width * 0.48, box.y + box.height * 0.51)
+  await page.mouse.move(box.x + box.width * 0.495, box.y + box.height * 0.51)
   await expect(page.locator('[data-part-preview]')).toHaveAttribute('stroke', '#009575')
-  await click(580, 460)
+  await click(592, 458)
   await expect(selected(page)).toHaveCount(2)
   const before = await bounds(selected(page))
   expect(Math.abs((before[0] + before[1]) / 2 - 600)).toBeLessThan(2)
@@ -125,9 +126,8 @@ test('a dragged part provides a closed coloring boundary without pre-painted fil
 test('assembled parts keep their components after placing, grouping and undo', async ({ page }) => {
   const { click } = await setup(page)
   await open(page)
-  await library(page).locator('[data-tab=assemblies]').click()
-  const preset = parts.find((p) => p.assembly)
-  await card(page, preset.id).click()
+  const preset = findPart('composite')
+  await card(page, preset.key).click()
   await click(600, 450)
   await page.keyboard.press('Escape')
   await expect(selected(page)).toHaveCount(preset.dividers.length)
@@ -146,8 +146,8 @@ test('start with parts at a custom size, place by keyboard and trim overlapping 
   await page.locator('.new-art').click()
   await page.locator('#canvasWidth').fill('800')
   await page.locator('#canvasHeight').fill('800')
-  await page.locator('[data-action="new:parts"]').click()
-  await expect(library(page)).toBeVisible()
+  await page.locator('[data-action="new:0"]').click()
+  await open(page)
   await card(page, 'ch-dots').click()
   await page.keyboard.press('Enter')
   await card(page, 'ch-egg').click()

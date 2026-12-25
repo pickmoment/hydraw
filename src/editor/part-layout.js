@@ -1,5 +1,4 @@
 import paper from 'paper'
-import { findPart } from '../artwork/sketches.js'
 import { appendGuides, rewriteGuides } from '../scene/part-groups.js'
 
 const path = (d) => new paper.Path({ pathData: d, insert: false })
@@ -7,49 +6,23 @@ export function guideBounds(layer, indices) {
   return indices.map((i) => path(layer.dividers[i]).bounds).reduce((a, b) => a.unite(b))
 }
 
-// Snap only compatible components on this layer. Use the live outline so a
-// moved or resized host remains usable after reopening or undoing an edit.
-export function attachmentSites(layer, slot, pair = false) {
-  if (!slot) return []
-  const sites = []
-  for (const { source, indices } of layer.parts ?? []) {
-    const host = findPart(source)
-    // The two ends of the hand's open outline connect to the short
-    // edge of the wrist, even after the arm has rotated or flipped.
-    if (slot === 'hand' && !pair && host?.wrist != null) {
-      const arm = path(layer.dividers[indices[0]])
-      const edge = arm.curves[host.wrist]
-      if (!arm.closed || !edge?.isStraight() || !edge.length) continue
-      const { x, y } = edge.point1.add(edge.point2).divide(2)
-      const vector = edge.point2.subtract(edge.point1).multiply(arm.clockwise ? 1 : -1)
-      sites.push({ x, y, vector, radius: edge.length * 1.6 })
-      continue
-    }
-    const anchors = host?.anchors
-    const anchor = (pair ? anchors?.[slot + 'Pair'] : null) ?? anchors?.[slot]
-    if (!anchor) continue
-    const [x, y, width, align = 0.5, spacing] = anchor
-    const b = guideBounds(layer, indices)
-    sites.push({
-      x: b.x + x * b.width,
-      y: b.y + y * b.height,
-      width: b.width * width,
-      align,
-      spacing,
-      radius: Math.max(b.width, b.height) * 0.28,
-    })
-  }
-  return sites
+// Derive anchors from each live group so imported and hand-drawn parts
+// snap in exactly the same way, even after a move or a resize.
+export function attachmentSites(layer) {
+  return (layer.parts ?? []).flatMap(({ indices }) => {
+    const box = guideBounds(layer, indices)
+    return [box.center, box.topCenter, box.bottomCenter, box.leftCenter, box.rightCenter]
+  })
 }
 
 export function layoutPart(part, options, doc, point, sites = [], zoom = 1, target = null) {
   const { pair = false, scale = 1, mirror = false, snap = true } = options
   const { width, height } = part.size
-  let spacing = options.spacing ?? 0.5
-  let span = pair ? 2 + spacing : 1
+  const spacing = options.spacing ?? 0.5
+  const span = pair ? 2 + spacing : 1
   let x = point.x,
     y = point.y
-  let factor = (part.width ? (part.width * Math.min(doc.width, doc.height)) / width : 1) * scale
+  let factor = scale
   let match
   if (target) {
     factor = target.width > 0 ? target.width / (width * span) : target.height / height
@@ -57,39 +30,17 @@ export function layoutPart(part, options, doc, point, sites = [], zoom = 1, targ
     let distance = Infinity
     for (const site of sites) {
       const d = Math.hypot(site.x - x, site.y - y)
-      if (d < distance && d <= Math.max(26 / zoom, site.radius)) {
+      if (d < distance && d <= 18 / zoom) {
         distance = d
         match = site
       }
     }
-    if (match?.vector) {
-      const hand = path(part.dividers[0])
-      const a = hand.firstSegment.point,
-        b = hand.lastSegment.point
-      const wrist = b.subtract(a)
-      const m = new paper.Matrix()
-        .translate(match.x, match.y)
-        .rotate(match.vector.angle)
-        .scale(
-          ((mirror ? -1 : 1) * match.vector.length) / wrist.length,
-          match.vector.length / wrist.length,
-        )
-        .rotate(-wrist.angle)
-        .translate(a.add(b).divide(-2))
-      return { match, matrices: [m] }
-    }
     if (match) {
-      if (pair && match.spacing != null) {
-        spacing = match.spacing
-        span = 2 + spacing
-      }
-      factor = (match.width / (width * span)) * scale
       x = match.x
       y = match.y
     }
   }
   if (!target) factor = Math.min(factor, doc.width / (width * span), doc.height / height)
-  if (match) y += (0.5 - match.align) * height * factor
   const matrices = [mirror]
   if (pair) matrices.push(!mirror)
   return {

@@ -16,7 +16,7 @@ export function createDrawingActions({
   commit,
   update,
   notify,
-  parts,
+  openSolid,
   gallery,
   drawingList,
   drawingName,
@@ -157,8 +157,8 @@ export function createDrawingActions({
         const size = readSize(modal)
         if (!size) return
         modal.close()
-        displayDoc(drawings.create(project(v === 'parts' ? undefined : templates[Number(v) - 1], size)))
-        if (v === 'parts') parts.open()
+        displayDoc(drawings.create(project(templates[Number(v) - 1], size)))
+        if (v === 'solid') openSolid()
         if (v === '0') hintOnce('blank', '선을 그리려면 펜을 선택하세요.')
         break
       }

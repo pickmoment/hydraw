@@ -12,6 +12,8 @@ import { placeDividers } from '../scene/model.js'
 import { layerEditable } from '../scene/hierarchy.js'
 import { captureSketchElement, penDividers } from '../scene/sketch-elements.js'
 import { openFigure } from '../ui/figure.js'
+import { openSolid } from '../ui/solid.js'
+import { solidRuler } from '../solid/ruler.js'
 import { showLayerTransfer } from '../ui/dialogs.js'
 import { showSaveSketchElement } from '../ui/sketches.js'
 import { alignEndpoints } from '../geometry/divider-snap.js'
@@ -39,7 +41,19 @@ export function createActions(context) {
     help,
     shortcuts,
   } = context
-  const drawingAction = createDrawingActions(context)
+  const drawingAction = createDrawingActions({ ...context, openSolid: () => openModel('addSolid') })
+
+  function openModel(action) {
+    close()
+    if (context.parts.isOpen()) context.parts.close()
+    const solid = action === 'addSolid'
+    if (!layerEditable(state.currentLayer)) {
+      notify((solid ? '입체' : '인체') + ' 모형을 추가하려면 현재 레이어를 표시하고 잠금을 해제하세요.')
+      return
+    }
+    const show = solid ? openSolid : openFigure
+    show({ modal, dialog, onApply: insertGuides, smartGuides: state.smartGuides })
+  }
 
   function addGuides(paths) {
     const layer = state.currentLayer
@@ -56,7 +70,7 @@ export function createActions(context) {
     document.querySelector('#art').focus({ preventScroll: true })
   }
 
-  function insertGuides({ dividers, size }, ratio = 1) {
+  function insertGuides({ dividers, size, view }, ratio = 1) {
     const { doc, currentLayer: layer } = state
     modal.close()
     if (!layerEditable(layer)) {
@@ -64,6 +78,7 @@ export function createActions(context) {
       return
     }
     const paths = placeDividers(dividers, doc, ratio, size)
+    if (view?.perspective) state.perspective = solidRuler(view, size, doc)
     addGuides(paths)
     notify('추가한 점선을 끌어 옮기거나 모서리로 크기를 조절하세요.')
   }
@@ -210,12 +225,8 @@ export function createActions(context) {
         context.editLooks()
         break
       case 'addFigure':
-        close()
-        if (!layerEditable(state.currentLayer)) {
-          notify('인체 모형을 추가하려면 현재 레이어를 표시하고 잠금을 해제하세요.')
-          break
-        }
-        openFigure({ modal, dialog, onApply: insertGuides })
+      case 'addSolid':
+        openModel(a)
         break
       case 'parts':
         context.parts.open()

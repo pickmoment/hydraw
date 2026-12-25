@@ -99,15 +99,6 @@
   grid-template-columns: repeat(auto-fill, minmax(77px, 1fr));
   gap: 7px;
 }
-.part-grid.assemblies {
-  grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
-}
-.part-grid.assemblies .part-preview {
-  height: 86px;
-}
-.part-card.composed .part-preview {
-  stroke-width: 1.2;
-}
 .part-card {
   position: relative;
   min-width: 0;

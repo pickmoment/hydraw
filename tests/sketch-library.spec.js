@@ -1,3 +1,4 @@
+import { importParts } from './personal-parts.js'
 import { test, expect } from '@playwright/test'
 import { setup, savedProject, toolOptions } from './canvas-helpers.js'
 import { editablePath } from '../src/geometry/curves.js'
@@ -19,7 +20,10 @@ test('save, export, reuse and restore a personal part in an offline mobile drawi
   const { click } = await setup(page, '', true)
   const lib = await openGallery(page)
   const modal = page.locator('#modal')
-  await lib.locator('[data-part-id=ch-egg]').click()
+  await expect(lib.locator('[data-part-id]')).toHaveCount(0)
+  await expect(lib.locator('.part-empty')).toContainText('저장한 부품이 없어요')
+  await importParts(page)
+  await lib.locator('[data-part-id=personal-ch-egg]').click()
   await click(600, 450)
   await expect(selectedGuides(page)).toHaveCount(1)
   const [source] = (await savedProject(page)).layers[0].dividers

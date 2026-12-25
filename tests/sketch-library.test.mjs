@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import paper from 'paper'
-import { parts } from '../src/artwork/sketches.js'
+import { parts } from './personal-parts.js'
 import { layoutPart, materializePart } from '../src/editor/part-layout.js'
 import { appendGuides } from '../src/scene/part-groups.js'
 import { project } from '../src/scene/model.js'

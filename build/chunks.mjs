@@ -21,6 +21,7 @@ export function featureChunk(id) {
   if (source.startsWith('ui/panels/') || source === 'ui/inspector.js') return 'panels'
   if (source.startsWith('shared/')) return 'scene'
   if (source.startsWith('figure/')) return 'figure'
+  if (source.startsWith('solid/')) return 'solid'
   const domain = source.split('/')[0]
   return ['geometry', 'scene', 'effects', 'audio', 'ui', 'input', 'artwork', 'storage'].includes(domain)
     ? domain

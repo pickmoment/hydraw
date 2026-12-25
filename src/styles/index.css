@@ -12,5 +12,6 @@
 @import './studio.css';
 @import './layers.css';
 @import './figure.css';
+@import './solid.css';
 @import './finger.css';
 @import '../ui/part-library.css';

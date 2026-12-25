@@ -174,7 +174,7 @@ export function createDrawingLibrary({ state, modal, session, dialog }) {
           <div class="gallery-size stack">${sizeFields()}</div>
           <div class="gallery gallery-start">
             <button data-action="new:0"><canvas aria-hidden="true"></canvas>빈 캔버스</button>
-            <button data-action="new:parts">${icon('PencilRuler', 18)}부품으로 시작</button>
+            <button data-action="new:solid">${icon('Box', 18)}입체 모형으로 시작</button>
             <button data-action="newSvg:gallery">${icon('FileCode2', 18)}SVG로 새 그림</button>
             <button data-action="load">${icon('FolderOpen', 18)}프로젝트 열기</button>
           </div>

@@ -19,7 +19,7 @@ const spines = {
 }
 const samples = new Map()
 const bezierHelp = '점을 찍거나 드래그해 굽힙니다. 첫 점을 누르면 닫히고 Enter로 완료합니다.'
-const addParts = (cls = '') => `<button class="${cls}" data-action="parts">밑그림 부품</button>`
+const addParts = (cls = '') => `<button class="${cls}" data-action="parts">내 부품</button>`
 
 function sample(tip) {
   if (samples.has(tip)) return samples.get(tip)
@@ -97,8 +97,9 @@ export function sketchSettings(context, controls) {
     s.eraseDivider = erase
     input.overlay()
   }
-  let body = addParts('soft')
+  let body = '<button class="soft" data-action="addSolid">입체 모형 추가</button>'
   body += '<button class="soft" data-action="addFigure">인체 모형 추가</button>'
+  body += addParts('soft')
   body += '<button class="soft" data-action="load:sketch">이미지로 밑그림 만들기</button>'
   if (!s.showDividers) body += '<button class="soft" data-action="toggleSketch">밑그림 선 표시</button>'
   body +=

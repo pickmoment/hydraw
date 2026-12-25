@@ -1,4 +1,3 @@
-import { findPart } from '../../artwork/sketches.js'
 import { partAt } from '../../scene/part-groups.js'
 import { icon } from '../icons.js'
 import { layerEditable } from '../../scene/hierarchy.js'
@@ -211,7 +210,7 @@ function dividerOptions(item, context, controls) {
     group &&
     group.indices.length === s.dividerSelection.length &&
     s.dividerSelection.every((i) => group.indices.includes(i.index))
-  const name = whole && (findPart(group.source)?.name ?? '내 부품')
+  const name = whole && '내 부품'
   return (
     (item
       ? `<h3>${name || '밑그림 선 ' + (item.index + 1)}</h3>` +
@@ -226,7 +225,7 @@ function dividerOptions(item, context, controls) {
         ? '선택 테두리 안의 빈 곳을 끌어도 선이 함께 움직여요. 모서리로 크기를, 위쪽 점으로 회전을 조절하세요.'
         : '점선을 끌면 선 전체가 이동해요. 노드를 끌어 모양을 바꿔도 이미 칠한 면은 유지됩니다.',
     ) +
-    '<button class="soft" data-action="parts">밑그림 부품</button>' +
+    '<button class="soft" data-action="parts">내 부품</button>' +
     row(
       '<button class="soft grow" data-action="partEdit:x">좌우 반전</button><button class="soft grow" data-action="partEdit:y">상하 반전</button>',
     ) +
@@ -298,7 +297,7 @@ function transformSettings(context, controls) {
       '<button class="soft" data-action="selectAll">전체 선택</button>' +
       '<button class="soft" data-action="parts">' +
       icon('PencilRuler', 16) +
-      '부품 보관함 열기</button>' +
+      '내 부품 열기</button>' +
       note(
         '도형을 눌러 선택하세요. 현재 레이어에서 여러 개를 선택하려면 빈 곳에서 드래그하거나 Shift를 누른 채 클릭하세요.',
       )

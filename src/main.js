@@ -244,7 +244,7 @@ function editComicDrawing(doc, start) {
       },
     }
     displayDoc(draft.history.get(), start === 'draw' ? 'pen' : defaultTool, false)
-    if (start === 'parts' || start === 'addFigure') action(start)
+    if (['parts', 'addFigure', 'addSolid'].includes(start)) action(start)
   })
 }
 

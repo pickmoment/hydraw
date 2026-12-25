@@ -39,15 +39,13 @@ export function setupParts(context) {
     if (
       cache?.dividers !== layer.dividers ||
       cache?.parts !== layer.parts ||
-      cache?.part !== part ||
-      cache?.pair !== options.pair
+      cache?.snap !== options.snap
     )
       cache = {
         dividers: layer.dividers,
         parts: layer.parts,
-        part,
-        pair: options.pair,
-        sites: attachmentSites(layer, part.slot, options.pair),
+        snap: options.snap,
+        sites: options.snap ? attachmentSites(layer) : [],
       }
     return layoutPart(part, options, s.doc, p, cache.sites, s.view.s, target)
   }

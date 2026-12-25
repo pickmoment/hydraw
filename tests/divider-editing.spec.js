@@ -1,3 +1,4 @@
+import { importParts } from './personal-parts.js'
 import { test, expect } from '@playwright/test'
 import { setup, save, toolOptions, savedProject, openProjectFile } from './canvas-helpers.js'
 import { editablePath } from '../src/geometry/curves.js'
@@ -111,7 +112,8 @@ test('guide editing, layer duplication, undo and project loading keep paths on t
 })
 
 async function place(page, id, click, x = 600, y = 450) {
-  await page.locator('#part-library [data-part-id="' + id + '"]').click()
+  await importParts(page)
+  await page.locator('#part-library [data-part-id="personal-' + id + '"]').click()
   await click(x, y)
   await page.keyboard.press('Escape')
 }
@@ -131,7 +133,7 @@ test('parts insert only editable guides and tracing returns to the previous pen 
   await page.keyboard.press('p')
   const trace = page.getByRole('checkbox', { name: '따라 그리기' })
   await expect(trace).toBeDisabled()
-  await button(page, '밑그림 부품').click()
+  await button(page, '내 부품').click()
   await place(page, 'ch-dots', click)
   await expect(selected(page)).toHaveCount(2)
   expect(await save(page)).toEqual([])
@@ -176,7 +178,7 @@ test('trace individual guides or a whole selection as editable smart pen strokes
 }, info) => {
   const { click, drag, color } = await setup(page)
   await page.keyboard.press('b')
-  await button(page, '밑그림 부품').click()
+  await button(page, '내 부품').click()
   await place(page, 'ch-dots', click)
   const paths = await line(page).evaluateAll((els) => els.map((e) => e.getAttribute('d')))
   await page.keyboard.press('p')
@@ -255,7 +257,7 @@ test('insert on painted artwork, move, select only guides over paint and undo', 
   const colors = await page.locator('#colors .swatch').evaluateAll((els) => els.map((el) => el.title))
   const title = await page.locator('#top .title').innerText()
   await page.locator('#top .title').click()
-  await page.getByRole('button', { name: '밑그림 부품' }).click()
+  await page.getByRole('button', { name: '내 부품' }).click()
   await place(page, 'ch-love', click)
   await expect(selected(page)).toHaveCount(2)
   await expect(page.locator('#top .title')).toHaveText(title)
@@ -345,7 +347,7 @@ test('mobile sketch tool inserts additional parts as a single undo step', async 
   await drag(200, 90, 850, 90)
   const d = await line(page).first().getAttribute('d')
   await toolOptions(page)
-  await panel.getByText('밑그림 부품').click()
+  await panel.getByText('내 부품').click()
   await place(page, 'ch-dots', click)
   await expect(line(page)).toHaveCount(3)
   await expect(selected(page)).toHaveCount(2)

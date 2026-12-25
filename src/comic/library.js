@@ -232,7 +232,7 @@ export function chooseSource(s, api, session, state, role, sample) {
   const el = popup(
     title + ' 만들기',
     `<p>Hydraw에서 직접 그리거나 저장한 그림을 편집 가능한 사본으로 넣으세요.</p>
-   <div class="toon-sources">${b('draw', '직접 그리기', 'PenTool', 'primary')}${b('mine', '내 그림 불러오기', 'Images', 'soft')}${b('parts', '밑그림 부품', 'PencilRuler', 'soft')}${b('addFigure', '인체 모형', 'PersonStanding', 'soft')}</div>
+   <div class="toon-sources">${b('draw', '직접 그리기', 'PenTool', 'primary')}${b('mine', '내 그림 불러오기', 'Images', 'soft')}${b('addSolid', '입체 모형', 'Box', 'soft')}${b('addFigure', '인체 모형', 'PersonStanding', 'soft')}${b('parts', '내 부품', 'PencilRuler', 'soft')}</div>
    ${saved.length ? '<h3>내 ' + title + '</h3><div class="toon-list">' + saved.map((e, i) => b('reuse:' + i, e.name)).join('') + '</div>' : ''}
    ${sample ? b('sample', '예제 ' + title + ' 사용', role === 'actor' ? 'Cat' : 'Mountain') : ''}`,
   )
