@@ -5,20 +5,24 @@ import { layerEditable } from '../scene/hierarchy.js'
 import { escape as esc } from '../shared/escape.js'
 import { dist, snapLine } from './coordinates.js'
 import { endpoint, snapPoint, closestDivider } from '../geometry/divider-snap.js'
+import { constructionLines, figureAt, figureIndices, removeDividers } from '../scene/figures.js'
 
 // Guides share the document's coordinate system. Only the overlay draws
 // their dash and handles; the fill solver reads the centre paths directly.
 export function sketchGuide(s, px) {
   const paths = s.showDividers ? (s.doc.dividers ?? []) : []
   let html = ''
-  const divider = (d, selected = false) =>
-    `<path data-divider="" ${selected ? 'data-selected="true"' : ''} d="${esc(d)}" fill="none" stroke="${selected ? '#3847e5' : '#089bd9'}" stroke-opacity=".9" stroke-width="${px * (selected ? 2.6 : 1.8)}" stroke-dasharray="${px * 6} ${px * 4}" stroke-linecap="round"/>`
+  const construction = constructionLines(s.doc)
+  const divider = (d, selected = false, guide = false) =>
+    guide && !selected
+      ? `<path data-divider="" data-construction="" d="${esc(d)}" fill="none" stroke="#785abe" stroke-opacity=".62" stroke-width="${px * 1.45}" stroke-linecap="round"/>`
+      : `<path data-divider="" ${selected ? 'data-selected="true"' : ''} d="${esc(d)}" fill="none" stroke="${selected ? '#3847e5' : '#089bd9'}" stroke-opacity=".9" stroke-width="${px * (selected ? 2.6 : 1.8)}" stroke-dasharray="${px * 6} ${px * 4}" stroke-linecap="round"/>`
 
   const selected = new Set(s.dividerSelection.map((item) => item.index))
   if (s.tracing) selected.add(s.traceIndex)
   for (const [j, d] of paths.entries())
     if (!s.erasedDividers?.has(j) && !(s.dividerDraft && s.dividerEdit?.index === j))
-      html += divider(d, selected.has(j))
+      html += divider(d, selected.has(j), construction?.has(j))
   if (s.dividerDraft) html += divider(s.dividerDraft)
   if (s.dividerEdit)
     for (const n of s.dividerEdit.contour.nodes)
@@ -125,7 +129,8 @@ export function createSketch(s, { drawing, curve, overlay, commit, activeLayer, 
             y: start.y + ((p.y - start.y) * k) / steps,
           }
           if (nearestSegment({ d }, q, 9 / s.view.s)) {
-            s.erasedDividers.add(j)
+            const figure = figureAt(s.doc, j)
+            for (const index of figure ? figureIndices(figure) : [j]) s.erasedDividers.add(index)
             break
           }
         }
@@ -149,14 +154,15 @@ export function createSketch(s, { drawing, curve, overlay, commit, activeLayer, 
         (s.dividerMode === 'line' && dist(drag.p, end) * s.view.s < 0.5)
       ) {
         const index = hit(p)
-        if (index >= 0) s.dividerEdit = { index, contour: editablePath(paths[index])[0] }
+        if (figureAt(s.doc, index)) notify('선택 도구로 인체 모형을 두 번 누르면 포즈를 바꿀 수 있어요.')
+        else if (index >= 0) s.dividerEdit = { index, contour: editablePath(paths[index])[0] }
       } else {
         const copies = drawing.matrices().map((m) => transformDivider(s.dividerDraft, m))
         s.doc.dividers = [...paths, ...copies]
       }
       s.dividerDraft = null
     } else {
-      if (s.erasedDividers.size) s.doc.dividers = paths.filter((_, i) => !s.erasedDividers.has(i))
+      if (s.erasedDividers.size) removeDividers(s.doc, s.erasedDividers)
       clear()
     }
     commit()

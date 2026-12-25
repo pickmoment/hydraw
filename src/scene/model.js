@@ -1,4 +1,5 @@
 import paper from 'paper'
+import { figureIndices, replaceFigure } from './figures.js'
 export { refresh } from './source.js'
 import { defaultSize, placement, sameSize, validSize } from '../shared/dimensions.js'
 
@@ -49,6 +50,7 @@ export function resizeProject(doc, size, mode = 'fit') {
   const { x, y, scale } = placement(doc, size, mode)
   const transform = new DOMMatrix().translate(x, y).scale(scale)
   if (doc.dividers) doc.dividers = doc.dividers.map((d) => transformDivider(d, transform))
+  if (doc.figures) doc.figures = transformFigures(doc.figures, transform)
   for (const layer of doc.layers) {
     for (const i of layer.items) {
       i.m = values(transform.multiply(matrix(i)))
@@ -61,6 +63,29 @@ export function resizeProject(doc, size, mode = 'fit') {
 export const matrix = (i) => new DOMMatrix(i?.m || [1, 0, 0, 1, 0, 0])
 export const values = (m) => [m.a, m.b, m.c, m.d, m.e, m.f]
 export const local = (i, p) => matrix(i).inverse().transformPoint(p)
+
+export function transformFigures(figures, transform, indices) {
+  return figures.map((f) =>
+    !indices || indices.has(f.start) ? { ...f, m: values(transform.multiply(matrix(f))) } : f,
+  )
+}
+
+export function placeFigure(doc, previous, pose, paths) {
+  const scale = Math.min(doc.width / 520, doc.height / 600)
+  const placement = previous
+    ? matrix(previous)
+    : new DOMMatrix()
+        .translate(doc.width / 2, doc.height / 2)
+        .scale(scale)
+        .translate(-260, -300)
+  const figure = replaceFigure(
+    doc,
+    previous,
+    { ...pose, m: values(placement) },
+    paths.map((d) => transformDivider(d, placement)),
+  )
+  return figureIndices(figure)
+}
 
 export function placeDividers(paths, size, ratio) {
   const scale = placement(defaultSize, size).scale * ratio

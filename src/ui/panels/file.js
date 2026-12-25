@@ -17,6 +17,7 @@ export function filePanel({ state, preference }, { action, segment, checkbox }) 
     action('resize', 'Scaling', `그림 크기 <small>${doc.width} × ${doc.height} px</small>`) +
     action('panel:board', 'PanelsTopLeft', '그림판 <small>재질과 배경색</small>') +
     action('gallery:insert', 'PencilRuler', '밑그림 템플릿 추가') +
+    action('addFigure', 'PersonStanding', '인체 모형 추가') +
     action('load:svg', 'FileCode2', '현재 그림에 SVG 추가') +
     action('load:image', 'Images', '사진 밑그림 추가') +
     '</div><div class="menu-group"><h3>작업 화면</h3>' +

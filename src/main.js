@@ -116,6 +116,7 @@ context.toggleSketch = studio.toggleSketch
 $('#inspector').addEventListener('input', summary)
 $('#inspector').addEventListener('focusout', summary)
 const action = createActions({
+  dialog,
   palettes: () => managePalettes({ state, modal, dialog, commit, update }),
   focusMode: studio.focusMode,
   toggleSketch: studio.toggleSketch,

@@ -45,6 +45,7 @@ export {
   Copy,
   Pencil,
   PencilRuler,
+  PersonStanding,
   FilePlus2,
   FolderOpen,
   Save,

@@ -8,7 +8,9 @@ import {
   pasteSelection,
   selectDividers,
 } from '../scene/selection.js'
-import { placeDividers } from '../scene/model.js'
+import { placeDividers, placeFigure } from '../scene/model.js'
+import { selectedFigure, figureAt } from '../scene/figures.js'
+import { openFigure } from '../ui/figure.js'
 import { readSize } from '../ui/size.js'
 import { hintOnce } from '../ui/dom.js'
 import { defaultSize } from '../shared/dimensions.js'
@@ -20,6 +22,7 @@ export function createActions({
   state,
   session,
   modal,
+  dialog,
   files,
   input,
   open,
@@ -224,6 +227,38 @@ export function createActions({
         update()
         break
       }
+      case 'addFigure':
+      case 'editFigure': {
+        const { doc } = state
+        const previous = a === 'editFigure' ? selectedFigure(state) : null
+        if (a === 'editFigure' && !previous) return
+        close()
+        openFigure({
+          modal,
+          dialog,
+          initial: previous,
+          onApply: ({ rig, mode, paths }) => {
+            const indices = placeFigure(doc, previous, { rig, mode }, paths)
+            selectDividers(state, indices)
+            if (!state.showDividers) toggleSketch()
+            tool('transform')
+            commit()
+            panels()
+            notify('밑그림 선을 끌어 옮기거나 두 번 눌러 포즈를 바꾸세요.')
+          },
+        })
+        break
+      }
+      case 'detachFigure': {
+        const figure = selectedFigure(state)
+        if (!figure) return
+        state.doc.figures = state.doc.figures.filter((f) => f !== figure)
+        if (!state.doc.figures.length) delete state.doc.figures
+        commit()
+        panels()
+        notify('개별 밑그림 선으로 분리했어요. 실행 취소하면 모형이 복원됩니다.')
+        break
+      }
       case 'insertSketch': {
         const sketch = findSketch(v)
         if (!sketch) return
@@ -330,7 +365,9 @@ export function createActions({
         break
       case 'alignEndpoints': {
         if (!state.dividerSelection.length) break
-        const indices = state.dividerSelection.map((item) => item.index)
+        const indices = state.dividerSelection
+          .map((item) => item.index)
+          .filter((i) => !figureAt(state.doc, i))
         const { paths, changed } = alignEndpoints(state.doc.dividers, indices, 9 / state.view.s)
         if (changed) {
           state.doc.dividers = paths

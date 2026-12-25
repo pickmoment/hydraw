@@ -18,6 +18,7 @@ import { corners, selectedItems, selectHit, selectBox, selectDividers } from '..
 import { nearestSegment } from '../geometry/curves.js'
 import { snapPoint } from '../geometry/divider-snap.js'
 import { insertNode, isNodeMode } from '../scene/node-edit.js'
+import { figureAt, figureIndices, selectedFigure } from '../scene/figures.js'
 
 export function setupInput({
   state: s,
@@ -317,7 +318,12 @@ export function setupInput({
       if (dividerIndex >= 0) {
         if (e.shiftKey) {
           const indices = new Set(s.dividerSelection.map((item) => item.index))
-          if (!indices.delete(dividerIndex)) indices.add(dividerIndex)
+          const figure = figureAt(s.doc, dividerIndex)
+          const removing = indices.has(dividerIndex)
+          for (const index of figure ? figureIndices(figure) : [dividerIndex]) {
+            if (removing) indices.delete(index)
+            else indices.add(index)
+          }
           selectDividers(s, [...indices])
           overlay()
           panels()
@@ -582,6 +588,17 @@ export function setupInput({
     }
   })
   stage.addEventListener('dblclick', (e) => {
+    if (
+      s.tool === 'transform' &&
+      !space &&
+      !s.hand &&
+      !s.picking &&
+      (e.target === art || e.target === stage) &&
+      selectedFigure(s)
+    ) {
+      action('editFigure')
+      return
+    }
     if (
       s.tool === 'transform' &&
       !space &&

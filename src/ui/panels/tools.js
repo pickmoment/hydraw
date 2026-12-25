@@ -1,4 +1,5 @@
 import { icon } from '../icons.js'
+import { selectedFigure } from '../../scene/figures.js'
 import { bounds, values, matrix } from '../../scene/index.js'
 import { touchSettings } from './touch.js'
 import { edgeSettings, fillSettings } from './fill.js'
@@ -241,15 +242,23 @@ export function dividerSelectionControls(s) {
 function dividerOptions(item, context, controls) {
   const { state: s, input } = context
   const { segment, note, row } = controls
+  const figure = selectedFigure(s)
   return (
-    (item
-      ? `<h3>밑그림 선 ${item.index + 1}</h3>` +
-        segment({ move: '이동', nodes: '노드 편집' }, s.mode, (mode) => {
-          s.mode = mode
-          s.picking = false
-          input.overlay()
-        })
-      : `<h3>밑그림 선 ${s.dividerSelection.length}개 선택</h3>`) +
+    (figure
+      ? '<h3>인체 모형</h3><button class="primary" data-action="editFigure">포즈 편집</button>' +
+        note(
+          figure.mode === 'outline'
+            ? '윤곽선은 채우기 영역을 나눠요.'
+            : '이 모형은 채우기 영역을 나누지 않아요.',
+        )
+      : item
+        ? `<h3>밑그림 선 ${item.index + 1}</h3>` +
+          segment({ move: '이동', nodes: '노드 편집' }, s.mode, (mode) => {
+            s.mode = mode
+            s.picking = false
+            input.overlay()
+          })
+        : `<h3>밑그림 선 ${s.dividerSelection.length}개 선택</h3>`) +
     note(
       s.mode === 'move'
         ? '점선을 끌어 이동하고 모서리로 크기, 위쪽 점으로 회전을 조절하세요.'
@@ -259,9 +268,12 @@ function dividerOptions(item, context, controls) {
     icon('Pencil', 16) +
     '선택한 선 따라 그리기</button>' +
     note(`${penPresets[s.pen.tip].label} · ${s.pen.size}px · 현재 색상으로 그려요.`) +
-    dividerSnapOption(context, controls) +
-    '<button class="soft" data-action="alignEndpoints">선택한 선 끝점 맞추기</button>' +
-    note('화면에서 9px 이내인 끝점을 가까운 노드나 선에 맞춰요.') +
+    (figure
+      ? '<button class="soft" data-action="detachFigure">개별 밑그림 선으로 분리</button>' +
+        note('분리하면 포즈 편집이 끝나고 각 선을 채우기 경계로 사용해요.')
+      : dividerSnapOption(context, controls) +
+        '<button class="soft" data-action="alignEndpoints">선택한 선 끝점 맞추기</button>' +
+        note('화면에서 9px 이내인 끝점을 가까운 노드나 선에 맞춰요.')) +
     row(
       '<button class="soft grow" data-action="duplicate">' +
         icon('Copy', 16) +

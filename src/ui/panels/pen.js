@@ -57,6 +57,7 @@ export function sketchSettings(context, controls) {
     input.overlay()
   }
   let body = addTemplate('soft')
+  body += '<button class="soft" data-action="addFigure">인체 모형 추가</button>'
   if (!s.showDividers) body += '<button class="soft" data-action="toggleSketch">밑그림 선 표시</button>'
   body +=
     '<div class="segment">' +
@@ -84,11 +85,16 @@ export function sketchSettings(context, controls) {
     ) +
     '</div>'
   if (s.eraseDivider)
-    return body + note('점선을 누르거나 가로지르면 한 획씩 지워져요. 이미 칠한 색은 유지됩니다.')
+    return (
+      body +
+      note(
+        '점선을 누르거나 가로지르면 한 획씩 지워져요. 인체 모형은 통째로 지워집니다. 이미 칠한 색은 유지됩니다.',
+      )
+    )
   body += segment(modes, s.dividerMode, (k) => change(k))
   body += dividerSnapOption(context, controls)
   body += note(
-    '파란 점선은 채색 영역을 나눠요. 실제 선으로 그리려면 스마트 펜에서 따라 그리기를 켜세요.',
+    '파란 점선은 채색 영역을 나눠요. 보라색 인체 보조선은 채색에 영향을 주지 않아요. 스마트 펜에서 따라 그리기를 켜면 실제 선을 그릴 수 있어요.',
   )
   if (s.dividerMode === 'bezier') return body + note(bezierHelp)
   if (s.dividerMode === 'line') body += note('Shift를 누르면 15° 간격으로 맞춥니다.')

@@ -4,6 +4,7 @@ import { frameRecord, itemRecord } from './records.js'
 import { validText } from '../text/model.js'
 import { validPenSettings } from '../geometry/pen-style.js'
 import { validSize } from '../shared/dimensions.js'
+import { normalizeRig } from '../figure/rig.js'
 
 const string = (value) => typeof value === 'string'
 const record = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -202,6 +203,31 @@ export function restoreHistory(records, index, docId = records?.[0]?.frame?.docI
   return history
 }
 
+function readFigures(figures, pathCount) {
+  if (!Array.isArray(figures)) throw Error('인체 모형 정보를 확인해 주세요.')
+  let end = 0
+  const result = []
+  for (const figure of figures) {
+    const { start, count, m, mode } = figure ?? {}
+    const rig = normalizeRig(figure?.rig)
+    if (
+      !rig ||
+      !Number.isInteger(start) ||
+      start < end ||
+      !Number.isInteger(count) ||
+      count < 1 ||
+      start + count > pathCount ||
+      !list(m, Number.isFinite) ||
+      m.length !== 6 ||
+      !['skeleton', 'volume', 'outline'].includes(mode)
+    )
+      throw Error('인체 모형 정보를 확인해 주세요.')
+    end = start + count
+    result.push({ rig, mode, m, start, count })
+  }
+  return result
+}
+
 function validateFrame(f, step, previous, items, active) {
   if (
     !validSize(f) ||
@@ -268,7 +294,9 @@ function validateFrame(f, step, previous, items, active) {
       for (let i = start; i < start + count; i++) active.delete(items.get(layer.items[i]).id)
     }
   }
-  const frame = frameRecord(f, (ref) => {
+  const validated =
+    f.figures === undefined ? f : { ...f, figures: readFigures(f.figures, f.dividers?.length ?? 0) }
+  const frame = frameRecord(validated, (ref) => {
     const item = items.get(ref)
     if (!item || active.has(item.id)) throw Error('레이어 정보를 확인해 주세요.')
     active.set(item.id, ref)

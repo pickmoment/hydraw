@@ -1,5 +1,6 @@
 import { bounds } from './hit-test.js'
-import { id, matrix, values, transformDivider } from './model.js'
+import { id, matrix, values, transformDivider, transformFigures } from './model.js'
+import { figureAt, includeFigures, removeDividers } from './figures.js'
 import { nodeEdit, shiftNodes, deleteNodes, isNodeMode, scaleNodes } from './node-edit.js'
 import {
   groupAncestors,
@@ -45,7 +46,8 @@ export const selectedItems = (s) =>
 // a layer, receives paint, or becomes an exported drawing object.
 export function selectDividers(s, indices, mode = 'move') {
   s.selected = null
-  s.mode = indices.length === 1 ? mode : 'move'
+  indices = includeFigures(s.doc, indices)
+  s.mode = indices.length === 1 && !figureAt(s.doc, indices[0]) ? mode : 'move'
   s.dividerSelection = indices.map((index) => ({
     index,
     get d() {
@@ -310,7 +312,7 @@ export function editSelection(s, op, arg) {
   if (s.dividerSelection?.length) {
     const indices = new Set(s.dividerSelection.map((item) => item.index))
     if (op === 'removeDivider' || (op === 'delete' && !s.nodeEdit?.selected.size)) {
-      s.doc.dividers = s.doc.dividers.filter((_, index) => !indices.has(index))
+      removeDividers(s.doc, indices)
       s.selected = null
       s.mode = 'move'
       return true
@@ -318,6 +320,7 @@ export function editSelection(s, op, arg) {
     if (op === 'nudge' && !s.nodeEdit?.selected.size) {
       const [x, y] = arg.split(',').map(Number)
       const move = new DOMMatrix().translate(x, y)
+      if (s.doc.figures) s.doc.figures = transformFigures(s.doc.figures, move, indices)
       s.doc.dividers = s.doc.dividers.map((d, index) =>
         indices.has(index) ? transformDivider(d, move) : d,
       )
@@ -327,6 +330,15 @@ export function editSelection(s, op, arg) {
       const start = s.doc.dividers.length
       const offset = new DOMMatrix().translate(28, 28)
       const copies = s.dividerSelection.map((item) => transformDivider(item.d, offset))
+      if (s.doc.figures) {
+        const originals = s.doc.figures.filter((f) => indices.has(f.start))
+        const positions = new Map(s.dividerSelection.map(({ index }, i) => [index, start + i]))
+        const cloned = transformFigures(originals, offset).map((f) => ({
+          ...f,
+          start: positions.get(f.start),
+        }))
+        s.doc.figures = [...s.doc.figures, ...cloned]
+      }
       s.doc.dividers = [...s.doc.dividers, ...copies]
       selectDividers(
         s,
