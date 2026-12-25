@@ -10,6 +10,10 @@ export class Drawings {
   id() {
     return this.history?.frame.docId
   }
+  // Unopened drawings have only the metadata used by the list and undo labels.
+  isLoaded(id) {
+    return this.histories.get(id) instanceof History
+  }
   list() {
     return Array.from(this.histories, ([id, history]) => {
       const { name, width, height } = history.frame
@@ -17,11 +21,11 @@ export class Drawings {
     }).reverse()
   }
   get(id) {
-    return this.histories.get(id)?.get()
+    if (this.isLoaded(id)) return this.histories.get(id).get()
   }
   open(id) {
     const history = this.histories.get(id)
-    if (!history || history === this.history) return
+    if (!this.isLoaded(id) || history === this.history) return
     this.history = history
     this.trail = [id]
     return history.get()
@@ -37,7 +41,7 @@ export class Drawings {
   }
   duplicate(id, name) {
     const history = this.histories.get(id)
-    if (!history) return
+    if (!this.isLoaded(id)) return
     return this.append(
       history.copy({ docId: crypto.randomUUID(), name: name ?? history.frame.name + ' 복사본' }),
     )
@@ -71,6 +75,7 @@ export class Drawings {
     return this.history.get()
   }
   fork(id) {
+    if (!this.isLoaded(id)) throw Error('그림을 먼저 열어 주세요.')
     const history = this.histories.get(id)
     const docId = crypto.randomUUID()
     history.update({ docId })
@@ -112,31 +117,35 @@ export class Drawings {
       return this.history.step(dir)
     }
     const id = this.neighbor(dir)
-    if (id === undefined) return
+    if (!this.isLoaded(id)) return
     this.history = this.histories.get(id)
     return this.history.get()
   }
   rename(id, name) {
     const history = this.histories.get(id)
-    if (!history || history.frame.name === name) return false
+    if (!this.isLoaded(id) || history.frame.name === name) return false
     history.rename(name)
     history.modified = Date.now()
     return true
   }
   remove(id) {
+    if (!this.isLoaded(id)) return
     const active = id === this.id()
+    const next = active ? this.list().find((entry) => entry.id !== id) : undefined
+    if (next && !this.isLoaded(next.id)) throw Error('다음 그림을 먼저 열어 주세요.')
     this.histories.delete(id)
     this.trail = this.trail.filter((entry) => entry !== id)
-    if (!active) return
-    const next = Array.from(this.histories.keys()).at(-1)
-    if (next !== undefined) return this.open(next)
+    if (next) return this.open(next.id)
   }
   snapshot() {
     return {
       version: projectVersion,
       active: this.id(),
       trail: [...this.trail],
-      drawings: Array.from(this.histories.values(), (history) => history.snapshot()),
+      drawings: Array.from(this.histories, ([id, history]) => {
+        if (!this.isLoaded(id)) throw Error('그림 목록을 모두 불러온 뒤 백업해 주세요.')
+        return history.snapshot()
+      }),
     }
   }
 }

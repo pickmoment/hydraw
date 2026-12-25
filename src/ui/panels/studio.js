@@ -3,7 +3,8 @@ import { icon } from '../icons.js'
 import { createControls } from './controls.js'
 import { bindTextPanel } from './text.js'
 import { toolPanel, dividerSelectionControls } from './tools.js'
-import { frame, selectedItems } from '../../scene/selection.js'
+import { selectedItems } from '../../scene/selection.js'
+import { geometryFields, bindGeometry } from './geometry.js'
 import { pickerHex } from '../../scene/gradient.js'
 
 const storageKey = 'hydraw-studio-view'
@@ -33,12 +34,14 @@ export function createStudio(context, panels) {
   s.theme = 'system'
   s.dots = false
   s.smartGuides = true
+  s.selectAllLayers = false
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey)) || {}
     if (['light', 'dark', 'system'].includes(saved.theme)) s.theme = saved.theme
     if (Number.isFinite(saved.width)) width = Math.min(420, Math.max(min, saved.width))
     s.dots = saved.dots === true
     s.smartGuides = saved.smartGuides !== false
+    s.selectAllLayers = saved.selectAllLayers === true
     s.showDividers = saved.showDividers !== false
     if (['sketch', 'art', 'both'].includes(saved.fillBoundary)) s.fillBoundary = saved.fillBoundary
     if (saved.traceScope === 'current') s.traceScope = 'current'
@@ -46,6 +49,7 @@ export function createStudio(context, panels) {
   const sketchButton = $('#zoom [data-action=toggleSketch]')
   function sketchStatus() {
     sketchButton.setAttribute('aria-pressed', String(s.showDividers))
+    sketchButton.title = s.showDividers ? '밑그림 선 숨기기 (3)' : '밑그림 선 표시 (3)'
     sketchButton.innerHTML = icon(s.showDividers ? 'Eye' : 'EyeOff', 17)
   }
   sketchStatus()
@@ -64,7 +68,7 @@ export function createStudio(context, panels) {
     sketchStatus()
     save()
     input.overlay()
-    if (s.sketching || s.tool === 'pen' || s.tool === 'transform') panels()
+    if (s.sketching || s.tool === 'pen' || s.tool === 'transform' || s.tool === 'fill') panels()
   }
   function save() {
     try {
@@ -75,6 +79,7 @@ export function createStudio(context, panels) {
           theme: s.theme,
           dots: s.dots,
           smartGuides: s.smartGuides,
+          selectAllLayers: s.selectAllLayers,
           showDividers: s.showDividers,
           fillBoundary: s.fillBoundary,
           traceScope: s.traceScope,
@@ -174,21 +179,14 @@ export function createStudio(context, panels) {
       <button data-action="resize:canvas" title="그림 크기 변경">${icon('Scaling', 17)}그림 크기<span>${w} × ${h} px</span></button>
       <label>배경색<input type="color" aria-label="캔버스 배경색" value="${pickerHex(bg)}"></label>
       </div>${guides}`
-    const [a, , b] = frame(items)
-    const dimensions = [
-      ['X', a.x],
-      ['Y', a.y],
-      ['W', b.x - a.x],
-      ['H', b.y - a.y],
-    ]
     const groupActions =
       items.length > 1
         ? btn('duplicate', 'Copy', '선택 복제', 'soft', 15) +
           btn('delete', 'Trash2', '선택 삭제', 'soft danger', 15)
         : ''
     return (
-      `<div class="line"><h3>${items.length}개 선택</h3><small>px</small></div>
-      <div class="geometry">${dimensions.map(([field, n]) => `<span><small>${field}</small>${Math.round(n * 10) / 10}</span>`).join('')}</div>` +
+      `<div class="line"><h3>${items.length}개 선택</h3><small>px</small></div>` +
+      geometryFields(items, s.mode === 'move') +
       row(
         cmd(icon('ScanSearch', 15) + '확대', input.fitSelection, 'soft grow', '선택 확대') +
           groupActions,
@@ -214,6 +212,7 @@ export function createStudio(context, panels) {
     if (!inline && !properties.querySelector('.advanced-settings'))
       properties.querySelector('.detail-button').remove()
     controls.bind()
+    if (transform) bindGeometry(properties, context)
     bindTextPanel(context, controls)
     const background = properties.querySelector('.document-info input[type=color]')
     if (background)

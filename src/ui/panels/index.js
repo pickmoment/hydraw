@@ -38,8 +38,9 @@ export function showPanels(context) {
   }
   const { title, render, mount, position } = panels[key]
   const controls = createControls(panel, () => open(key))
+  const compactPen = key === 'tool' && state.tool === 'pen'
   const body =
-    render(context, controls) +
+    render(compactPen ? { ...context, compactPen } : context, controls) +
     (key === 'tool' && state.tool === 'transform' ? dividerSelectionControls(state) : '')
   const isText =
     key === 'tool' && (state.tool === 'text' || (state.tool === 'transform' && context.selected()?.text))
@@ -73,6 +74,7 @@ export function showPanels(context) {
   panel.hidden = false
   panel.dataset.settings = settingsKey
   panel.dataset.pos = isText ? 'text' : (position ?? key)
+  panel.classList.toggle('compact-pen', compactPen)
   panel.classList.toggle('text-ready', isText && state.tool === 'text' && !context.input.text.active)
   panel.classList.toggle('popover', ['file', 'export', 'sound'].includes(key))
   panel.innerHTML = `<div class="heading"><h2 id="panel-title">${heading}</h2><div class="row panel-heading-actions">${toggle}${settingsJump}${closeButton}</div></div><div class="stack" id="panel-body">${body}</div>`

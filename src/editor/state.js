@@ -145,7 +145,8 @@ export function createState(doc) {
 export function selection(state) {
   function selected() {
     if (state.selectedDivider) return state.selectedDivider
-    return state.doc.layers.flatMap((l) => l.items).find((i) => i.id === state.selected)
+    const id = state.selected
+    if (id) return state.currentLayer.items.find((item) => item.id === id)
   }
   function activeLayer() {
     return state.currentLayer

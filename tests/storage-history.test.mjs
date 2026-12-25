@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { timeline } from '../src/movie/timeline.js'
 import { Drawings } from '../src/storage/drawings.js'
 import { History } from '../src/storage/history.js'
 import { openProject, restoreHistory } from '../src/storage/project.js'
@@ -49,6 +50,130 @@ test('append-only drawings store and export a linear number of references', () =
   assert.equal(portable.index, 511)
 })
 
+test('append-only dividers stay compact across checkpoints, file import and random seeks', () => {
+  const doc = scene('ink')
+  const history = new History(doc)
+  const paths = (doc.layers[0].dividers = [])
+  for (let i = 1; i <= 400; i++) {
+    paths.push('M' + String(i).padStart(3, '0') + ' 0H10' + 'L1 1'.repeat(100))
+    history.add(doc)
+  }
+  const stored = history.records.reduce((n, r) => n + (r.frame.layers[0].dividers?.length ?? 0), 0)
+  assert.ok(stored <= paths.length * 3)
+  history.step(-1)
+  const json = JSON.stringify(history.snapshot())
+  assert.ok(Buffer.byteLength(json) < 600000)
+  const restored = openProject(JSON.parse(json))
+  assert.deepEqual(restored.records, history.records)
+  for (const index of [399, 256, 255, 3, 0, 1, 400, 127, 256, 398]) {
+    restored.seek(index)
+    assert.deepEqual(restored.get().layers[0].dividers, index ? paths.slice(0, index) : undefined)
+  }
+  assert.deepEqual(restored.step(1).layers[0].dividers, paths.slice(0, -1))
+  assert.deepEqual(restored.step(1), doc)
+  assert.equal(JSON.stringify(restored.snapshot().records), JSON.stringify(history.records))
+})
+
+test('divider and item edits replay independently through backup, movie playback and undo branches', () => {
+  const doc = scene('ink')
+  const drawings = new Drawings(doc)
+  const ink = doc.layers[0]
+  const expected = [structuredClone(doc)]
+  function save() {
+    assert.ok(drawings.add(doc))
+    expected.push(structuredClone(doc))
+  }
+  ink.dividers = [1, 2, 3, 4].map((id) => stroke(id).d)
+  save()
+  ink.items.push(stroke(1))
+  save()
+  ink.items.push(stroke(2))
+  ink.dividers.splice(1, 2, stroke(5).d)
+  save()
+  assert.deepEqual(drawings.history.records[3].frame.layers[0].patch, [1, 0, 1, 2])
+  doc.layers.push({ ...layer('top'), dividers: [stroke(6).d] })
+  save()
+  doc.layers[1].dividers.push(ink.dividers.splice(1, 1)[0])
+  save()
+  ink.items = [stroke(7)]
+  save()
+  doc.layers.reverse()
+  save()
+  delete ink.dividers
+  save()
+  delete doc.layers[0].dividers
+  save()
+
+  drawings.step(-1)
+  const backup = JSON.parse(JSON.stringify(drawings.snapshot()))
+  drawings.importBackup(backup)
+  const h = drawings.history
+  const movie = timeline(h)
+  assert.deepEqual(movie.frameAt(240 + 3 * 480).doc.layers, expected[3].layers)
+  assert.deepEqual(movie.final.layers, expected[8].layers)
+  assert.deepEqual(h.step(1).layers, expected[9].layers)
+  for (const frame of expected.slice(0, -1).reverse()) assert.deepEqual(h.step(-1).layers, frame.layers)
+  h.seek(5)
+  const branch = h.get()
+  branch.layers[0].dividers.push(stroke(8).d)
+  h.add(branch)
+  const restored = reload(h)
+  assert.deepEqual(restored.get(), branch)
+  assert.equal(restored.step(1), undefined)
+  assert.deepEqual(restored.step(-1).layers, expected[5].layers)
+})
+
+test('legacy v2 frame and layer guides compact on import and accept later edits', () => {
+  const doc = scene('ink')
+  const history = new History(doc)
+  for (let i = 1; i <= 5; i++) {
+    doc.layers[0].items.push(stroke(i))
+    history.add(doc)
+  }
+  const legacy = structuredClone(history.snapshot())
+  for (const [step, { frame }] of legacy.records.entries()) {
+    if (step) (step < 4 ? frame : frame.layers[0]).dividers = [stroke(1).d, stroke(step).d]
+  }
+  const restored = openProject(legacy)
+  assert.deepEqual(restored.records[3].frame.layers[0].patch, [2, 0, 1, 1])
+  assert.deepEqual(restored.records[5].frame.layers[0].dividers, [stroke(5).d])
+  const next = restored.get()
+  next.layers[0].dividers.push(stroke(6).d)
+  restored.add(next)
+  // IndexedDB keeps already committed records and appends just the new step.
+  const mixed = restoreHistory([...legacy.records, restored.records[6]], 6)
+  assert.deepEqual(mixed.get(), next)
+  assert.deepEqual(mixed.step(-1).layers[0].dividers, [stroke(1).d, stroke(5).d])
+  assert.deepEqual(reload(mixed).step(1), next)
+})
+
+test('divider patches reject invalid paths, ranges, layer changes and checkpoints even in redo', () => {
+  const doc = scene('ink')
+  const history = new History(doc)
+  doc.layers[0].dividers = []
+  for (let i = 1; i <= 4; i++) {
+    doc.layers[0].dividers.push(stroke(i).d)
+    history.add(doc)
+  }
+  history.seek(2)
+  for (const edit of [
+    (layer) => (layer.patch = [0, 0, 1]),
+    (layer) => (layer.patch = [0, 0, 1, 0, 0]),
+    (layer) => (layer.patch = [0, 0, 1.5, 0]),
+    (layer) => (layer.patch = [0, 0, 2, -1]),
+    (layer) => (layer.patch = [0, 0, 2, 1]),
+    (layer) => (layer.id = 'other'),
+    (layer) => (layer.dividers = ['invalid']),
+    (_, records) => delete records[2].frame.layers[0].dividers,
+    (_, records) => (records[3].frame.dividers = [stroke(8).d]),
+    (_, records) => (records[4].frame.layers[0].patch = [0, 0, 3, 0]),
+  ]) {
+    const data = structuredClone(history.snapshot())
+    edit(data.records[3].frame.layers[0], data.records)
+    assert.throws(() => openProject(data))
+  }
+})
+
 test('middle splices, layer moves and undo branches survive log replay', () => {
   const doc = scene('ink')
   doc.layers[0].items = [1, 2, 3, 4].map(stroke)
@@ -92,6 +217,34 @@ test('a single-file import gets its own identity, cursor and redo branch', () =>
   assert.deepEqual(drawings.step(1), { ...doc, docId: copy.docId })
   assert.deepEqual(drawings.get('second'), scene('second'))
   assert.deepEqual(drawings.get('first'), scene('first'))
+})
+
+test('directory entries label undo destinations but cannot become active or enter a backup', () => {
+  const drawings = new Drawings(scene('current'))
+  drawings.histories.set('next', {
+    frame: { docId: 'next', name: 'On disk', width: 320, height: 240 },
+    modified: 123,
+  })
+  drawings.trail.push('next')
+  assert.equal(drawings.isLoaded('current'), true)
+  assert.equal(drawings.isLoaded('next'), false)
+  assert.equal(drawings.stepDestination(1), 'On disk')
+  assert.equal(drawings.get('next'), undefined)
+  assert.equal(drawings.open('next'), undefined)
+  assert.equal(drawings.duplicate('next'), undefined)
+  assert.equal(drawings.step(1), undefined)
+  assert.equal(drawings.rename('next', 'new'), false)
+  drawings.remove('next')
+  assert.throws(() => drawings.remove('current'))
+  assert.throws(() => drawings.snapshot())
+  assert.equal(drawings.id(), 'current')
+  assert.deepEqual(drawings.list()[0], {
+    id: 'next',
+    name: 'On disk',
+    width: 320,
+    height: 240,
+    modified: 123,
+  })
 })
 
 test('library import is atomic, rekeys copies and preserves independent redo branches', () => {

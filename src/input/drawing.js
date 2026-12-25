@@ -1,5 +1,6 @@
 import { hit, refresh, id, values, resolveFillReference, fillAt } from '../scene/index.js'
 import { eraserPath } from '../geometry/stroke.js'
+import { createPenPreview } from '../geometry/pen.js'
 import { sound } from '../audio/sound.js'
 import { layerEditable } from '../scene/hierarchy.js'
 import { dist, snapLine } from './coordinates.js'
@@ -83,9 +84,22 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
     if (target) target.l.items.splice(target.l.items.indexOf(target.i), 1)
   }
 
-  function updateStroke(item, erase) {
-    if (erase) item.d = eraserPath(item.points, item.size)
-    else refresh(item)
+  function updateStroke(items, erase, preview) {
+    const head = items[0]
+    if (erase) head.d = eraserPath(head.points, head.size)
+    else if (preview) Object.assign(head, preview)
+    else refresh(head)
+    for (let index = 1; index < items.length; index++) {
+      const item = items[index]
+      if (head.spine) item.spine = head.spine
+      item.d = head.d
+    }
+  }
+
+  function finish(drag) {
+    s.penPreview = null
+    // Even if pointerup beats the next frame, always commit from all source samples.
+    updateStroke(drag.items, false)
   }
 
   function begin(e, base, before) {
@@ -99,17 +113,20 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
       ...(erase ? { size: s.eraser, edge: s.eraserEdge } : s.pen),
       fill: erase ? '#000000' : s.color,
     }
-    updateStroke(head, erase)
     const items = matrices().map((m, k) => {
       const item = { ...head, id: id() }
       if (k) item.m = values(m)
       return item
     })
-    if (!erase) l.items.push(...items)
+    updateStroke(items, erase)
     drag.items = items
     if (erase) {
       s.eraserPreview = { layer: l, items }
       drag.eraser = s.eraserPreview
+    } else {
+      l.items.push(...items)
+      const preview = createPenPreview(head)
+      drag.preview = () => updateStroke(items, false, preview?.())
     }
     s.selected = erase ? null : items[0].id
     if (!erase) sound.start()
@@ -122,23 +139,21 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
     if (t === 'pen') {
       const events = e.getCoalescedEvents?.()
       const pts = drag.items[0].points
+      const last = pts.at(-1)
       for (const pe of events?.length ? events : [e]) {
         const q = coords(pe)
         if (drag.items[0].penMode === 'line') {
           pts[1] = sample(pe, e.shiftKey ? snapLine(pts[0], q) : q, drag.time)
         } else if (dist(q, pts.at(-1)) > 0.65) pts.push(sample(pe, q, drag.time))
       }
-      const head = drag.items[0]
-      updateStroke(head, drag.eraser)
-      for (let index = 1; index < drag.items.length; index++) {
-        const item = drag.items[index]
-        if (head.spine) item.spine = head.spine
-        item.d = head.d
+      if (last !== pts.at(-1)) {
+        if (drag.eraser) updateStroke(drag.items, true)
+        else s.penPreview = drag.preview
       }
       sound.move(dist(p, drag.last) / Math.max(1, e.timeStamp - drag.lastTime))
       drag.lastTime = e.timeStamp
       drag.last = p
     }
   }
-  return { begin, move, flood, removeAt, matrices }
+  return { begin, move, finish, flood, removeAt, matrices }
 }

@@ -11,7 +11,7 @@ import { createActions } from './editor/actions.js'
 import { createFiles } from './io/files.js'
 import { setupInput } from './input/index.js'
 import { positionToolPanel, showPanels } from './ui/panels/index.js'
-import { drawLayerPreviews } from './ui/panels/layers.js'
+import { drawLayerPreviews } from './ui/panels/layer-previews.js'
 import { createStudio } from './ui/panels/studio.js'
 import { createToolbar } from './ui/toolbar.js'
 import { createDialogs } from './ui/dialogs.js'
@@ -53,7 +53,7 @@ const {
 } = createDialogs({
   state,
   modal,
-  drawings,
+  session,
   tools,
   defaultKeys,
   commit,
@@ -73,6 +73,10 @@ const files = createFiles({
 })
 const input = setupInput({
   state,
+  rails,
+  ensureSketchVisible: () => {
+    if (!state.showDividers) studio.toggleSketch()
+  },
   restoreGesture: () => drawings.history.get(),
   art,
   activeLayer,
@@ -293,7 +297,41 @@ function color(c) {
   const background = panel.querySelector('.layer-background')
   if (background) background.textContent = '배경색 적용 ' + state.color
 }
-function step(dir) {
+// Queue key repeats only for the frame that is waiting for IndexedDB.
+// A new edit can be undone immediately, even if the old read is pending.
+let pendingStep
+async function step(dir) {
+  const { history } = drawings
+  const { frame } = history
+  const { doc } = state
+  if (pendingStep?.frame === frame && pendingStep.doc === doc) {
+    pendingStep.queue.push(dir)
+    return
+  }
+  const target = !history.records[history.index + dir] && drawings.neighbor(dir)
+  if (!target || drawings.isLoaded(target)) return applyStep(dir)
+
+  const request = { frame, doc, queue: [] }
+  pendingStep = request
+  const loaded = await session.ensureDrawing(target)
+  if (pendingStep !== request) return
+  pendingStep = null
+  if (
+    !loaded ||
+    doc !== state.doc ||
+    frame !== drawings.history.frame ||
+    target !== drawings.neighbor(dir) ||
+    input.isDragging() ||
+    input.text.active ||
+    state.curve ||
+    modal.open
+  )
+    return
+  applyStep(dir)
+  for (const next of request.queue) step(next)
+}
+
+function applyStep(dir) {
   const { history } = drawings
   const change = history.records[history.index + (dir > 0 ? 1 : 0)]?.layerChange
   const active = state.pin

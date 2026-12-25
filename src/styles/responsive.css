@@ -28,7 +28,7 @@
     gap: 0;
   }
   .focus-toggle,
-  .new-art {
+  #top .new-art .label {
     display: none;
   }
   .logo img {
@@ -57,6 +57,7 @@
   }
   #top .play,
   #top .primary,
+  #top .new-art,
   #top .drawing-library,
   #top .history button {
     padding: 0;
@@ -241,6 +242,17 @@
     padding: 0 7px;
   }
 }
+@media (max-width: 380px) and (orientation: portrait) {
+  #stage #save-alert {
+    top: 49px;
+  }
+  #stage:has(#save-alert:not([hidden])) :is(#selection:not(.lower), #curve-actions, #node-delete) {
+    top: 91px;
+  }
+  .focus-mode #stage #save-alert {
+    top: 12px;
+  }
+}
 @media (max-width: 360px) {
   #colors {
     gap: 2px;
@@ -257,9 +269,15 @@
   }
   #top .history button,
   #top .play,
+  #top .new-art,
   #top .primary {
     width: 31px;
     min-width: 31px;
+  }
+}
+@media (max-width: 340px) {
+  #top .new-art {
+    display: none;
   }
 }
 @media (max-height: 599px) and (orientation: landscape) {

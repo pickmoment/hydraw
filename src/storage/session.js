@@ -1,4 +1,4 @@
-import { localLibrary, save, restore } from './indexed-db.js'
+import { localLibrary, loadHistory, save, restore } from './indexed-db.js'
 
 const failure = '자동 저장 실패 · 현재 그림이나 그림 목록을 파일로 저장해 주세요.'
 const conflicts = {
@@ -22,18 +22,53 @@ export async function startSession(state, notify, status) {
   let warning = library.damaged.length ? recovered : ''
   let token = 0
   let pending
+  const loading = new Map()
   const session = {
     drawings,
-    saved: library.failed ? 'CloudOff' : 'CloudCheck',
+    saved: library.failed ? 'failed' : 'saved',
     recovery: library.failed ? failure : warning,
     recoveryBackup: library.damaged.length ? { drawings: library.damaged } : null,
+    ensureDrawing(id) {
+      if (drawings.isLoaded(id)) return Promise.resolve(true)
+      if (!drawings.histories.has(id)) return Promise.resolve(false)
+      if (!loading.has(id))
+        loading.set(
+          id,
+          load(id).finally(() => loading.delete(id)),
+        )
+      return loading.get(id)
+    },
+    async ensureAll() {
+      // Bound the number of raw, unvalidated edit logs held during backup.
+      for (const id of drawings.histories.keys()) {
+        if (!drawings.isLoaded(id) && !(await session.ensureDrawing(id))) return false
+      }
+      return true
+    },
     persist() {
       token++
-      session.saved = 'Loader'
+      session.saved = 'saving'
       status()
       pending ??= flush()
       return pending
     },
+  }
+  async function load(id) {
+    let issue
+    try {
+      issue = await loadHistory(library, id)
+    } catch {
+      // A failed read is retryable and does not imply a corrupt drawing.
+      notify('저장된 그림을 불러오지 못했어요. 다시 시도해 주세요.')
+      return false
+    }
+    if (!issue) return true
+    if (issue === 'damaged') session.recoveryBackup = { drawings: library.damaged }
+    warning = issue === 'damaged' ? recovered : conflicts[issue]
+    if (session.saved !== 'failed') session.recovery = warning
+    notify(warning)
+    status()
+    return false
   }
   // One transaction at a time. Changes arriving during a write coalesce
   // into the next transaction and cannot be marked saved by this one.
@@ -51,7 +86,7 @@ export async function startSession(state, notify, status) {
       state.doc.docId = drawings.id()
     } while (n !== token)
     pending = undefined
-    session.saved = ok ? 'CloudCheck' : 'CloudOff'
+    session.saved = ok ? 'saved' : 'failed'
     const message = ok ? warning : failure
     if (message && session.recovery !== message) notify(message)
     session.recovery = message

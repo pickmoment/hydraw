@@ -1,14 +1,4 @@
-export {
-  ink,
-  id,
-  layer,
-  project,
-  resizeProject,
-  matrix,
-  values,
-  local,
-  refresh,
-} from './model.js'
+export { ink, id, layer, project, resizeProject, matrix, values, local, refresh } from './model.js'
 export { bitmap, path, colored, drawItem } from './canvas.js'
 export { hit, bounds } from './hit-test.js'
 export { render } from './render.js'

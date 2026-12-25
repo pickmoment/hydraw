@@ -31,7 +31,13 @@ export function bindKeyboard({
   tool,
 }) {
   document.addEventListener('keydown', (e) => {
-    if (document.querySelector('#modal').open || isDragging() || e.isComposing || e.keyCode === 229)
+    if (
+      document.querySelector('#modal').open ||
+      isDragging() ||
+      e.isComposing ||
+      e.keyCode === 229 ||
+      e.altKey
+    )
       return
     if (text.active) {
       if (e.key === 'Escape') {
@@ -58,7 +64,7 @@ export function bindKeyboard({
       return
     }
     const command = e.ctrlKey || e.metaKey
-    const plain = !command && !e.altKey
+    const plain = !command
     const popover = e.target.matches('#panel.popover *')
     if (popover && plain) {
       const items = [...document.querySelectorAll('#panel :is(button, input, select):enabled')].filter(
@@ -109,8 +115,10 @@ export function bindKeyboard({
       return
     }
     const k = /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key.toLowerCase()
-    if (e.ctrlKey || e.metaKey) {
-      if (s.tool === 'transform' && s.ids.size && !e.altKey && !s.picking) {
+    const editingSelection =
+      s.tool === 'transform' && !s.picking && (s.ids.size || s.dividerSelection?.length)
+    if (command) {
+      if (editingSelection && s.ids.size) {
         const front = e.code === 'BracketRight' || k === ']'
         if (front || e.code === 'BracketLeft' || k === '[') {
           e.preventDefault()
@@ -122,13 +130,13 @@ export function bindKeyboard({
       const act = {
         z: e.shiftKey ? 'redo' : 'undo',
         y: 'redo',
-        c: s.tool === 'transform' && (s.ids.size || s.dividerSelection?.length) ? 'copy' : null,
+        c: editingSelection ? 'copy' : null,
         v: s.clipboard ? (e.shiftKey ? 'paste:here' : 'paste') : null,
-        d: 'duplicate',
+        d: editingSelection && !e.shiftKey ? 'duplicate' : null,
         s: 'save',
         o: 'load',
         a: 'selectAll',
-        g: e.shiftKey ? 'ungroup' : 'group',
+        g: editingSelection && s.ids.size ? (e.shiftKey ? 'ungroup' : 'group') : null,
       }[k]
       if (act) {
         e.preventDefault()
@@ -136,12 +144,12 @@ export function bindKeyboard({
       }
       return
     }
-    if (s.tool === 'transform' && s.nodeEdit && !s.picking && !e.altKey && (k === '[' || k === ']')) {
+    if (editingSelection && s.nodeEdit && (k === '[' || k === ']')) {
       e.preventDefault()
       action(k === ']' ? 'scaleNodes:grow' : 'scaleNodes:shrink')
       return
     }
-    if (s.tool === 'transform' && (s.ids.size || s.dividerSelection.length) && k.startsWith('arrow')) {
+    if (editingSelection && k.startsWith('arrow')) {
       const step = e.shiftKey ? 10 : 1
       const delta = {
         arrowleft: [-step, 0],
@@ -169,9 +177,9 @@ export function bindKeyboard({
     if (s.picking === 'node' && (k === 'delete' || k === 'backspace' || k.startsWith('arrow'))) return
     if (k === '0') action('fit')
     if (k === '2' || e.code === 'Digit2') action('fitSelection')
-    if (k === '3' && !e.repeat && !e.altKey) action('toggleSketch')
+    if (k === '3' && !e.repeat) action('toggleSketch')
     if (k === 'i') action('pick')
-    if (s.tool === 'transform' && (k === 'delete' || k === 'backspace')) {
+    if (editingSelection && (k === 'delete' || k === 'backspace')) {
       e.preventDefault()
       action('delete')
     }
@@ -181,7 +189,7 @@ export function bindKeyboard({
       action('panel:layers')
       return
     }
-    if (!t && k === 'c' && !e.altKey && !e.repeat && !document.body.classList.contains('focus-mode'))
+    if (!t && k === 'c' && !e.repeat && !document.body.classList.contains('focus-mode'))
       action('panel:color')
     if (t) {
       tool(t)

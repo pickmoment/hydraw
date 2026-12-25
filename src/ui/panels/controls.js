@@ -11,10 +11,11 @@ export function createControls(panel, reopen) {
     const index = previews.push(draw) - 1
     return `<canvas aria-hidden="true" width="${width}" height="${height}" data-preview="${index}"></canvas>`
   }
-  function cmd(label, fn, cls = '', title = '', disabled = false, pressed) {
+  function cmd(label, fn, cls = '', title = '', disabled = false, pressed, focusKey) {
     const index = commands.push(fn) - 1
     const toggle = pressed === undefined ? '' : `aria-pressed="${pressed}"`
-    return `<button class="${cls}" data-cmd="${index}" ${toggle} ${title ? 'title="' + title + '" aria-label="' + title + '"' : ''} ${disabled ? 'disabled' : ''}>${label}</button>`
+    const key = focusKey ? `data-focus-key="${esc(focusKey)}"` : ''
+    return `<button class="${cls}" data-cmd="${index}" ${key} ${toggle} ${title ? 'title="' + title + '" aria-label="' + title + '"' : ''} ${disabled ? 'disabled' : ''}>${label}</button>`
   }
   function range(name, value, fn, min = 0, max = 100, unit = '%', end = () => {}) {
     value = Math.max(min, Math.min(max, Math.round(value)))
@@ -49,7 +50,8 @@ export function createControls(panel, reopen) {
   const note = (text) => `<p class="small">${text}</p>`,
     rule = '<div class="rule"></div>'
   const row = (html) => '<div class="row">' + html + '</div>'
-  const ico = (ic, title, fn, disabled = false) => cmd(icon(ic, 17), fn, '', title, disabled)
+  const ico = (ic, title, fn, disabled = false, focusKey) =>
+    cmd(icon(ic, 17), fn, '', title, disabled, undefined, focusKey)
   const sel = (name, options, value, fn) => {
     const index = inputs.push({ fn }) - 1
     return `<select aria-label="${name}" data-select="${index}">${Object.entries(options)
@@ -105,6 +107,10 @@ export function createControls(panel, reopen) {
       commands[b.dataset.cmd]()
       // A setting can rebuild its entire panel, including the focused button.
       if (focused && !b.isConnected && document.activeElement === document.body) {
+        if (b.dataset.focusKey) {
+          $(`[data-focus-key="${CSS.escape(b.dataset.focusKey)}"]`)?.focus({ preventScroll: true })
+          return
+        }
         const next = $(`[data-cmd="${b.dataset.cmd}"]`)
         if (next && next.textContent === b.textContent && next.title === b.title)
           next.focus({ preventScroll: true })

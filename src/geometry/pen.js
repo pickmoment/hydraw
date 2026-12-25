@@ -1,12 +1,16 @@
 import paper from 'paper'
 import { clamp, ellipse, fmt, length, smoothNodes, unit, xy } from './common.js'
-import { nodesPath } from './curves.js'
+import { appendSegments, nodesPath } from './curves.js'
 import { variableWidth } from './pen-style.js'
 
 // The centerline is independent of nib size and style. Keep raw device
 // samples for re-filtering and for the pressure profile after node edits.
 export function penLine(points, weight = 0.55) {
   if (!points?.length) return ''
+  return nodesPath([{ nodes: penNodes(points, weight), closed: false }])
+}
+
+function penNodes(points, weight) {
   const filtered = points.map(({ x, y }) => ({ x, y }))
   if (weight > 0 && points.length > 2) {
     const mix = (i, j) => {
@@ -19,8 +23,7 @@ export function penLine(points, weight = 0.55) {
     for (let i = 1; i < points.length - 1; i++) mix(i, i - 1)
     for (let i = points.length - 2; i > 0; i--) mix(i, i + 1)
   }
-  const nodes = smoothNodes(filtered, weight ? 0.7 + 0.3 * weight : 0, false)
-  return nodesPath([{ nodes, closed: false }])
+  return smoothNodes(filtered, weight ? 0.7 + 0.3 * weight : 0, false)
 }
 
 export function lineStyle({ cap, join, dash }, size) {
@@ -30,11 +33,12 @@ export function lineStyle({ cap, join, dash }, size) {
 
 // Walk the two offset sides in opposite directions. Closed lines have two
 // separately wound rings so there is no seam or filled interior.
-function ribbon(points, closed, cap, join) {
+function ribbonSides(points, closed, cap, join, skipStart, skipEnd) {
   const last = points.length - 1
-  function side(pts) {
+  function side(pts, skipFirst, skipLast) {
     let d = ''
-    for (let j = 0; j < pts.length; j++) {
+    const end = skipLast ? last : pts.length
+    for (let j = skipFirst ? 1 : 0; j < end; j++) {
       const p = pts[j],
         r = p.r
       const prev = closed || j ? unit(pts.at(j - 1), p) : null
@@ -46,7 +50,7 @@ function ribbon(points, closed, cap, join) {
       const cross = a.x * b.y - a.y * b.x
       const f = 1 + a.x * b.x + a.y * b.y
       const to = (x, y) => {
-        d += (d ? 'L' : 'M') + xy(x, y)
+        d += (j ? 'L' : 'M') + xy(x, y)
       }
       if (!prev || !next) {
         const extension = cap === 'square' ? r * (!prev ? -1 : 1) : 0
@@ -63,16 +67,24 @@ function ribbon(points, closed, cap, join) {
     }
     return d
   }
-  const forward = side(points),
-    back = side(points.slice().reverse())
+  return {
+    forward: side(points, skipStart, skipEnd),
+    back: side(points.slice().reverse(), skipEnd, skipStart),
+  }
+}
+
+function ribbon(points, closed, cap, join, prefix) {
+  const { forward, back } = ribbonSides(points, closed, cap, join, !!prefix, false)
   if (closed) return forward + 'Z' + back + 'Z'
   const connect = (r) => (cap === 'round' && r > 0.001 ? 'A' + fmt(r) + ' ' + fmt(r) + ' 0 0 1 ' : 'L')
   return (
+    (prefix?.forward ?? '') +
     forward +
-    connect(points[last].r) +
+    connect(points.at(-1).r) +
     back.slice(1) +
+    (prefix?.back ?? '') +
     connect(points[0].r) +
-    forward.slice(1).split(/[LA]/, 1)[0] +
+    (prefix?.forward ?? forward).slice(1).split(/[LA]/, 1)[0] +
     'Z'
   )
 }
@@ -105,6 +117,64 @@ function dashed(points, pattern, cap, join, measure) {
   }
   if (ink && piece.length > 1) d += ribbon(piece, false, cap, join)
   return d
+}
+
+// The smoothing filter's influence decays as exp(-travel / (8 * weight)).
+// Keep 24 decay lengths plus a neighbour for the cubic tangent at either
+// end of the reusable region. Input samples are at least 0.65 units apart.
+function overlapStart(points, index, weight) {
+  let i = Math.max(0, index - 1)
+  let remaining = 24 * 8 * weight
+  while (i && remaining > 0) {
+    remaining -= length(points[i], points[i - 1])
+    i--
+  }
+  return i
+}
+
+// Only for an append-only drag. Dashes, nib-space transforms and width
+// profiles depend on the full path and use the normal refresh instead.
+export function createPenPreview({ penMode, points, smoothing = 0.55, size, penStyle }) {
+  if (penMode !== 'free' || penStyle.aspect < 1 || penStyle.dash !== 'solid' || variableWidth(penStyle))
+    return
+  const { cap, join } = penStyle
+  let cursor = 0
+  let prefix
+  function piece(nodes) {
+    const start = 'M' + xy(nodes[0].x, nodes[0].y)
+    const segments = appendSegments(nodes, false)
+    const path = new paper.Path({ pathData: start + segments, insert: false })
+    return {
+      spine: (prefix?.spine ?? start) + segments,
+      pts: flatten(path, size / 2, prefix?.previous),
+    }
+  }
+  return () => {
+    const settled = overlapStart(points, points.length - 1, smoothing)
+    const freeze = settled - cursor >= 32
+    if (!prefix && !freeze) return
+    if (!paper.project) paper.setup([1200, 900])
+    const start = overlapStart(points, cursor, smoothing)
+    let nodes = penNodes(points.slice(start), smoothing).slice(cursor - start)
+    if (freeze) {
+      const split = settled - cursor
+      const { spine, pts } = piece(nodes.slice(0, split + 1))
+      if (pts.length < 3) return
+      // Leave the last vertex for the next piece. Its join needs the incoming
+      // tangent, so carry one flattened point but never draw it twice.
+      const sides = ribbonSides(pts, false, cap, join, !!prefix, true)
+      prefix = {
+        spine,
+        forward: (prefix?.forward ?? '') + sides.forward,
+        back: sides.back + (prefix?.back ?? ''),
+        previous: pts.at(-2),
+      }
+      cursor = settled
+      nodes = nodes.slice(split)
+    }
+    const { spine, pts } = piece(nodes)
+    if (pts.length >= 3) return { spine, d: ribbon(pts, false, cap, join, prefix) }
+  }
 }
 
 function pressureAt(samples) {
@@ -156,6 +226,15 @@ function adjustWidth(points, samples, style, size, closed, measure) {
   return dense
 }
 
+function flatten(path, r, previous) {
+  if (path.segments.length > 1) path.flatten(0.12)
+  const pts = previous ? [previous] : []
+  for (const { point } of path.segments) {
+    if (!pts.length || length(pts.at(-1), point) > 0.001) pts.push({ x: point.x, y: point.y, r })
+  }
+  return pts
+}
+
 // Reconstruct a portable painted outline from the exact editable centerline.
 // Compute offsets in nib space and measure travel in drawing coordinates.
 export function penOutline({ spine, points, size, penStyle: style }) {
@@ -174,11 +253,7 @@ export function penOutline({ spine, points, size, penStyle: style }) {
     measure = (a, b) => Math.hypot(b.x - a.x, (b.y - a.y) * aspect)
   }
   const closed = path.closed
-  if (path.segments.length > 1) path.flatten(0.12)
-  const pts = []
-  for (const { point } of path.segments) {
-    if (!pts.length || length(pts.at(-1), point) > 0.001) pts.push({ x: point.x, y: point.y, r })
-  }
+  const pts = flatten(path, r)
   if (closed && pts.length > 1 && length(pts[0], pts.at(-1)) < 0.001) pts.pop()
   if (!pts.length) return ellipse(path.bounds.x, path.bounds.y, r, r)
   let d

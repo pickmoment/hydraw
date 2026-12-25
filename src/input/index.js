@@ -1,10 +1,11 @@
-import { hit, matrix } from '../scene/index.js'
+import { matrix } from '../scene/index.js'
 import { sound } from '../audio/sound.js'
 import { point, mid, dist, clamp } from './coordinates.js'
 import { createGuides } from './guides.js'
 import { createDrawing } from './drawing.js'
 import { createFill } from './fill.js'
 import { createSketch } from './sketch.js'
+import { createSelection } from './selection.js'
 import { startTouch, moveTouch } from './touch.js'
 import { createBezier } from './bezier.js'
 import { createDrawingCursor } from './drawing-cursor.js'
@@ -14,10 +15,9 @@ import { transform } from './transform.js'
 import { bindKeyboard } from './keyboard.js'
 import { createViewport } from './viewport.js'
 import { createTextEditor } from '../text/editor.js'
-import { corners, selectedItems, selectHit, selectBox, selectDividers } from '../scene/selection.js'
-import { nearestSegment } from '../geometry/curves.js'
+import { corners, selectedItems, selectDividers } from '../scene/selection.js'
 import { snapPoint } from '../geometry/divider-snap.js'
-import { insertNode, isNodeMode } from '../scene/node-edit.js'
+import { isNodeMode } from '../scene/node-edit.js'
 
 export function setupInput({
   state: s,
@@ -31,6 +31,8 @@ export function setupInput({
   open,
   close,
   panels,
+  rails,
+  ensureSketchVisible,
   tool,
   resetTool,
   color,
@@ -85,7 +87,29 @@ export function setupInput({
     commit,
   })
   const fill = createFill(s, { drawing, overlay, panels, paint, commit, notify, refreshPalette })
-  const sketch = createSketch(s, { drawing, curve, overlay, commit, activeLayer, notify })
+  const sketch = createSketch(s, {
+    drawing,
+    curve,
+    overlay,
+    commit,
+    activeLayer,
+    notify,
+    ensureSketchVisible,
+  })
+  const selection = createSelection(s, {
+    art,
+    paper,
+    stage,
+    guides,
+    sketch,
+    coords,
+    selected,
+    notify,
+    rails,
+    overlay,
+    panels,
+    commit,
+  })
   const brushDragging = () =>
     drag?.t === s.tool || (drag?.t === 'bezier' && (s.tool === 'pen' || s.sketching))
   const drawingCursor = createDrawingCursor({
@@ -131,143 +155,6 @@ export function setupInput({
     s.symOrigin = { docId, x: clamp(p.x / width, 0, 1), y: clamp(p.y / height, 0, 1) }
     overlay()
   }
-  function nearSegment(e) {
-    if (!s.nodeEdit?.d) return null
-    return nearestSegment(
-      { d: s.nodeEdit.d, m: s.nodeEdit.item.m },
-      coords(e),
-      (e.pointerType === 'touch' ? 18 : 9) / view.s,
-    )
-  }
-  function addNode(e, explicit) {
-    const edit = s.nodeEdit
-    if (!edit || selectedItems(s)[0] !== edit.item) return
-    const hit = nearSegment(e)
-    if (!hit || hit.distance * view.s < (explicit ? 3 : 6)) {
-      if (explicit)
-        notify(hit ? '기존 노드에서 조금 떨어진 곳을 누르세요.' : '점과 점 사이의 선을 누르세요.')
-      return
-    }
-    if (!insertNode(edit, hit)) return
-    notify('')
-    s.picking = false
-    commit()
-    panels()
-  }
-  function startMarquee(base, add, guidesOnly = false) {
-    const previous = {
-      ids: s.ids,
-      dividerSelection: s.dividerSelection,
-      mode: s.mode,
-      nodeEdit: s.nodeEdit,
-    }
-    if (!add || (guidesOnly && s.ids.size)) s.selected = null
-    s.mode = 'move'
-    drag = {
-      ...base,
-      t: 'marquee',
-      previous,
-      baseIds: s.ids,
-      baseDividers: s.dividerSelection,
-      guidesOnly,
-    }
-    overlay()
-    panels()
-  }
-  function startTransform(base, handle) {
-    const items = selectedItems(s)
-    const i = items[0]
-    if (!i) return
-    if (!handle) stage.classList.add('moving-selection')
-    drag = {
-      ...base,
-      before: s.doc,
-      t: handle?.t || 'move',
-      i,
-      handle,
-      originals: items.map((item) => [item, matrix(item)]),
-      dividerPaths: s.dividerSelection.length ? s.currentLayer.dividers : null,
-    }
-  }
-  function selectAt(e, base, handle, tap = false) {
-    const { p } = base
-    const inFrame = !tap && !handle && !e.shiftKey && guides.insideFrame(p)
-    // Defer picking until release so dragging across gaps or background paint
-    // can move a selection without first changing its members.
-    if (inFrame && (s.dividerSelection.length || s.ids.size > 1)) {
-      drag = { t: 'frame', event: e, base }
-      return
-    }
-    if (isNodeMode(s.mode) && handle?.n) {
-      const chosen = s.nodeEdit.selected
-      const toggle = e.shiftKey && handle.t === 'node'
-      if (toggle && chosen.has(handle.n)) chosen.delete(handle.n)
-      else {
-        if (!toggle && !chosen.has(handle.n)) chosen.clear()
-        chosen.add(handle.n)
-      }
-      overlay()
-      panels()
-      if (toggle) return
-    }
-    // Shift still selects painted artwork underneath a guide.
-    const painted = () => hit(s.doc, p, s.pin, false, 4 / view.s, true)
-    const underneath = !handle && e.shiftKey ? painted() : null
-    const dividerIndex =
-      !handle && !underneath && !(e.shiftKey && s.ids.size)
-        ? sketch.hit(p, e.pointerType === 'touch' ? 15 : 7)
-        : -1
-    if (dividerIndex >= 0) {
-      if (e.shiftKey) {
-        const indices = new Set(s.dividerSelection.map((item) => item.index))
-        if (!indices.delete(dividerIndex)) indices.add(dividerIndex)
-        selectDividers(s, [...indices])
-        overlay()
-        panels()
-        return
-      }
-      if (!s.dividerSelection.some((item) => item.index === dividerIndex))
-        selectDividers(s, [dividerIndex], 'nodes')
-      else s.nodeEdit?.selected.clear()
-      overlay()
-      panels()
-    } else if (!handle) {
-      const found = e.shiftKey ? underneath : painted()
-      if (
-        !e.shiftKey &&
-        isNodeMode(s.mode) &&
-        s.nodeEdit &&
-        (found?.i === selected() || nearSegment(e))
-      ) {
-        s.nodeEdit.selected.clear()
-        overlay()
-        panels()
-        return
-      }
-      if (!found) {
-        // With one painted item, honor any other object visible through a hole first.
-        if (inFrame) {
-          drag = { t: 'frame', event: e, base }
-          return
-        }
-        if (!tap) return startMarquee(base, e.shiftKey)
-        s.selected = null
-        overlay()
-        panels()
-        return
-      }
-      if (e.shiftKey || !s.ids.has(found.i.id)) {
-        if (!selectHit(s, found.i, e.shiftKey)) {
-          notify('현재 레이어에서 편집할 수 있는 도형을 선택하세요.')
-          return
-        }
-      }
-      overlay()
-      panels()
-      if (e.shiftKey) return
-    }
-    if (!tap) startTransform(base, handle)
-  }
   function down(e) {
     const marker = e.target.closest('[data-origin]')
     if (e.button > 1 || (!marker && ![art, stage, paper].includes(e.target))) return
@@ -306,7 +193,7 @@ export function setupInput({
     if (s.picking === 'dividers' && e.button === 0 && !space) {
       s.picking = false
       notify('')
-      startMarquee(base, e.shiftKey, true)
+      drag = selection.startMarquee(base, e.shiftKey, true)
       return
     }
     if (s.picking === 'area' && e.button === 0 && !space) {
@@ -385,7 +272,10 @@ export function setupInput({
     // The committed frame is immutable until release. Only a cancelled
     // gesture needs a fresh copy, even for documents with long pen strokes.
     const before = s.doc
-    if (s.tool === 'transform') return selectAt(e, base, guides.handleAt(p, e.pointerType))
+    if (s.tool === 'transform') {
+      drag = selection.selectAt(e, base, guides.handleAt(p, e.pointerType))
+      return
+    }
     if (s.tool === 'fill') {
       drag = fill.down(base)
       return
@@ -462,8 +352,7 @@ export function setupInput({
     if (drag?.t === 'frame') {
       const { base, event } = drag
       if (dist(point(e), base.start) < (event.pointerType === 'touch' ? 6 : 3)) return
-      drag = null
-      startTransform(base)
+      drag = selection.startTransform(base)
     }
     if (!drag) return
     const { t } = drag
@@ -487,6 +376,8 @@ export function setupInput({
     if (t === 'fill') return fill.move(drag, p)
     if (t === 'insert' || t === 'trace') return
     if (t === 'marquee' || t === 'area') {
+      if (drag.canOffer && dist(point(e), drag.start) >= (e.pointerType === 'touch' ? 6 : 3))
+        drag.canOffer = false
       s.marquee = { a: drag.p, b: p }
       overlay()
       return
@@ -522,6 +413,7 @@ export function setupInput({
       panels()
     }
     s.eraserPreview = null
+    s.penPreview = null
     drag = null
     sound.end()
     overlay()
@@ -545,8 +437,7 @@ export function setupInput({
     }
     if (drag.t === 'frame') {
       const { event, base } = drag
-      drag = null
-      selectAt(event, base, null, true)
+      drag = selection.selectAt(event, base, null, true)
       return
     }
     if (drag.t === 'bezier') {
@@ -557,7 +448,7 @@ export function setupInput({
       sketch.trace(source ? [source.layer.dividers[source.index]] : [])
       overlay()
     } else if (drag.t === 'insert') {
-      addNode(e, true)
+      selection.addNode(e, true)
     } else if (drag.t === 'area') {
       s.marquee = null
       s.picking = false
@@ -572,10 +463,7 @@ export function setupInput({
     } else if (drag.t === 'pan') {
       if (drag.canClick && dist(point(e), drag.start) <= 4) resetTool()
     } else if (drag.t === 'marquee') {
-      selectBox(s, drag.p, coords(e), drag.baseIds, drag.baseDividers, drag.guidesOnly)
-      s.marquee = null
-      overlay()
-      panels()
+      selection.finishMarquee(drag, e)
     } else if (drag.t === 'text') text.place(drag.p, coords(e))
     else if (drag.t === 'sketch') sketch.up(drag, coords(e), e.shiftKey)
     else if (drag.t === 'fill') fill.up(drag, coords(e))
@@ -589,6 +477,7 @@ export function setupInput({
         s.nodeEdit.selected.clear()
         s.nodeEdit.selected.add(drag.handle.n)
       }
+      if (drag.t === 'pen' && !drag.eraser) drawing.finish(drag)
       if (drag.eraser) {
         s.eraserPreview = null
         const layer = drag.eraser.layer
@@ -642,7 +531,7 @@ export function setupInput({
       selected() &&
       (e.target === art || e.target === stage)
     ) {
-      if (isNodeMode(s.mode)) return addNode(e, false)
+      if (isNodeMode(s.mode)) return selection.addNode(e, false)
       if (selected().text) return text.edit(selected())
       if (selected().raster) return
       s.mode = 'nodes'
@@ -680,6 +569,7 @@ export function setupInput({
     pinch = null
   })
   return {
+    isDragging: () => !!drag,
     fit,
     fitSelection,
     zoom,

@@ -171,17 +171,21 @@ test('deletion keys edit only explicit selections or the active Bezier curve', (
   })
   const state = { tool: 'pen', keys: {}, ids: new Set(['hidden']) }
   bindKeyboard({ state, text: {}, isDragging: () => false, action: (key) => actions.push(key) })
-  const press = (key, ctrlKey = false) =>
-    down({ key, ctrlKey, preventDefault() {}, target: { matches: () => false } })
+  const press = (key, ctrlKey = false, altKey = false) =>
+    down({ key, ctrlKey, altKey, preventDefault() {}, target: { matches: () => false } })
   press('Delete')
   press('Backspace')
+  press('d', true)
+  press('g', true)
   state.curve = {}
   press('Backspace')
   state.curve = null
   state.tool = 'transform'
+  press('ArrowLeft', false, true)
+  press('d', true)
   press('Delete')
   press('c', true)
   state.clipboard = {}
   press('v', true)
-  assert.deepEqual(actions, ['undo', 'delete', 'copy', 'paste'])
+  assert.deepEqual(actions, ['undo', 'duplicate', 'delete', 'copy', 'paste'])
 })

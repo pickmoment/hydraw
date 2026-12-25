@@ -1,11 +1,10 @@
 import { icon } from '../icons.js'
-import { drawItem } from '../../scene/index.js'
+import { mountLayerSheet } from './layer-sheet.js'
 import { insertLayer } from '../../scene/model.js'
 import { clippingBaseBelow, layerVisible, pruneGroups } from '../../scene/hierarchy.js'
 import { escape as esc } from '../../shared/escape.js'
 import {
   duplicateLayers,
-  moveLayer,
   clippingBases,
   detachBrokenClips,
   deleteLayers,
@@ -13,7 +12,6 @@ import {
   mergeWarning,
   mergeDown,
 } from './layer-operations.js'
-import { pendingImages } from '../../scene/raster.js'
 
 const selections = new WeakMap()
 function layerSelection(state) {
@@ -43,6 +41,10 @@ function changeLayers(context, reopen, fn, preserveBases = true) {
   clearEditing(context)
   commit(previous)
   reopen()
+}
+
+export function bindLayerSheet(context, { reopen }) {
+  mountLayerSheet(context, layerSelection(context.state), (fn) => changeLayers(context, reopen, fn))
 }
 
 export function layersPanel(context, { reopen, ico, cmd, row, rule, sel, range, checkbox, $ }) {
@@ -120,8 +122,12 @@ export function layersPanel(context, { reopen, ico, cmd, row, rule, sel, range, 
           `<div class="layerRow ${l === o ? 'current' : ''} ${checked ? 'layer-checked' : ''}" data-layer-id="${key}" data-locked="${o.locked}">` +
           `<button type="button" class="layer-grip" aria-label="순서 변경 · ${name}" title="드래그해 순서 변경">${icon('GripVertical', 16)}</button>` +
           `<label class="layer-check" title="여러 레이어 선택">${check}</label>` +
-          ico(o.visible ? 'Eye' : 'EyeOff', o.visible ? '숨기기' : '보이기', () =>
-            change(() => (o.visible = !o.visible)),
+          ico(
+            o.visible ? 'Eye' : 'EyeOff',
+            o.visible ? '숨기기' : '보이기',
+            () => change(() => (o.visible = !o.visible)),
+            false,
+            'visible-' + o.id,
           ) +
           cmd(
             (o.clip
@@ -135,9 +141,14 @@ export function layersPanel(context, { reopen, ico, cmd, row, rule, sel, range, 
             '',
             false,
             l === o,
+            'select-' + o.id,
           ) +
-          ico(o.locked ? 'Lock' : 'LockOpen', o.locked ? '잠금 해제' : '레이어 잠금', () =>
-            change(() => (o.locked = !o.locked)),
+          ico(
+            o.locked ? 'Lock' : 'LockOpen',
+            o.locked ? '잠금 해제' : '레이어 잠금',
+            () => change(() => (o.locked = !o.locked)),
+            false,
+            'lock-' + o.id,
           ) +
           '</div>'
         )
@@ -149,11 +160,19 @@ export function layersPanel(context, { reopen, ico, cmd, row, rule, sel, range, 
     const locked = selected.every((entry) => entry.locked)
     body +=
       `<div class="layer-bulk"><span>${selected.length}개 선택</span><div class="row">` +
-      ico(visible ? 'EyeOff' : 'Eye', visible ? '선택 레이어 숨기기' : '선택 레이어 보이기', () =>
-        change(() => selected.forEach((entry) => (entry.visible = !visible))),
+      ico(
+        visible ? 'EyeOff' : 'Eye',
+        visible ? '선택 레이어 숨기기' : '선택 레이어 보이기',
+        () => change(() => selected.forEach((entry) => (entry.visible = !visible))),
+        false,
+        'bulk-visible',
       ) +
-      ico(locked ? 'LockOpen' : 'Lock', locked ? '선택 레이어 잠금 해제' : '선택 레이어 잠금', () =>
-        change(() => selected.forEach((entry) => (entry.locked = !locked))),
+      ico(
+        locked ? 'LockOpen' : 'Lock',
+        locked ? '선택 레이어 잠금 해제' : '선택 레이어 잠금',
+        () => change(() => selected.forEach((entry) => (entry.locked = !locked))),
+        false,
+        'bulk-lock',
       ) +
       ico('X', '레이어 선택 해제', () => {
         ids.clear()
@@ -283,189 +302,4 @@ export function layersPanel(context, { reopen, ico, cmd, row, rule, sel, range, 
     'soft layer-background',
   )
   return body
-}
-
-function bindLayersPanel(context, { reopen }) {
-  const { panel, state, getFrame } = context
-  drawLayerPreviews(panel, state.doc, getFrame())
-  const list = panel.querySelector('.layer-list')
-  const doc = state.doc
-  let drag
-
-  const move = (source, target, above) => {
-    const layers = doc.layers.slice()
-    if (!moveLayer(layers, source.dataset.layerId, target.dataset.layerId, above, layerSelection(state)))
-      return
-    changeLayers(context, reopen, () => {
-      doc.layers = layers
-    })
-  }
-  list.onkeydown = (event) => {
-    if (!event.target.closest('.layer-grip, .grow') || !['ArrowUp', 'ArrowDown'].includes(event.key))
-      return
-    const source = event.target.closest('.layerRow')
-    const above = event.key === 'ArrowUp'
-    const target = above ? source.previousElementSibling : source.nextElementSibling
-    event.preventDefault()
-    event.stopPropagation()
-    if (!target) return
-    if (event.target.closest('.grow')) {
-      target.querySelector('.grow').focus()
-      return
-    }
-    move(source, target, above)
-    panel.querySelector(`[data-layer-id="${CSS.escape(source.dataset.layerId)}"] .layer-grip`)?.focus()
-  }
-  list.onpointerdown = (event) => {
-    const grip = event.target.closest('.layer-grip')
-    if (!grip || event.button !== 0 || drag) return
-    drag = { id: event.pointerId, source: grip.closest('.layerRow'), start: event.clientY }
-    list.setPointerCapture(event.pointerId)
-  }
-  function dropTarget(x, y) {
-    drag.target?.classList.remove('layer-drop-above', 'layer-drop-below')
-    const target = document.elementFromPoint(x, y)?.closest('.layerRow')
-    drag.target = target && list.contains(target) && target !== drag.source ? target : null
-    if (!drag.target) return
-    const { top, height } = target.getBoundingClientRect()
-    drag.above = y < top + height / 2
-    target.classList.add(drag.above ? 'layer-drop-above' : 'layer-drop-below')
-  }
-  function scrollDrag() {
-    if (!list.isConnected) return
-    const { top, bottom } = panel.getBoundingClientRect()
-    const { x, y } = drag
-    if (y >= top && y <= bottom) {
-      const before = panel.scrollTop
-      if (y - top < 24) panel.scrollTop -= 7
-      else if (bottom - y < 24) panel.scrollTop += 7
-      if (panel.scrollTop !== before) dropTarget(x, y)
-    }
-    drag.frame = requestAnimationFrame(scrollDrag)
-  }
-  list.onpointermove = (event) => {
-    if (drag?.id !== event.pointerId) return
-    if (!drag.frame && Math.abs(event.clientY - drag.start) < 4) return
-    drag.x = event.clientX
-    drag.y = event.clientY
-    if (!drag.frame) {
-      drag.source.classList.add('layer-dragging')
-      drag.frame = requestAnimationFrame(scrollDrag)
-    }
-    dropTarget(drag.x, drag.y)
-  }
-  const finish = (event) => {
-    if (drag?.id !== event.pointerId) return
-    const { source, target, above, frame } = drag
-    cancelAnimationFrame(frame)
-    drag = null
-    source.classList.remove('layer-dragging')
-    target?.classList.remove('layer-drop-above', 'layer-drop-below')
-    if (target && event.type === 'pointerup') move(source, target, above)
-  }
-  list.onpointerup = list.onpointercancel = list.onlostpointercapture = finish
-}
-
-export function bindLayerSheet(context, controls) {
-  const { panel, close, activeLayer, state } = context
-  bindLayersPanel(context, controls)
-  const heading = panel.querySelector('.heading')
-  const toggle = heading.querySelector('.sheet-toggle')
-  const current = panel.querySelector('.layerRow.current')
-  const layer = activeLayer()
-  const count = state.doc.layers.length
-  heading.querySelector('h2').textContent = count === 1 ? '레이어' : `${layer.name} · 총 ${count}개`
-  function reveal() {
-    requestAnimationFrame(() => {
-      if (current.isConnected) current.scrollIntoView({ block: 'nearest' })
-    })
-  }
-  function resize(full) {
-    panel.dataset.sheet = full ? 'full' : 'half'
-    toggle.title = full ? '레이어 패널 줄이기' : '레이어 패널 전체 펼치기'
-    toggle.setAttribute('aria-label', toggle.title)
-    toggle.setAttribute('aria-expanded', full)
-    toggle.innerHTML = icon(full ? 'Minimize2' : 'Maximize2', 17)
-  }
-  resize(panel.dataset.sheet === 'full')
-  if (panel.dataset.currentLayer !== layer.id) reveal()
-  panel.dataset.currentLayer = layer.id
-  toggle.onclick = () => {
-    resize(panel.dataset.sheet !== 'full')
-    reveal()
-  }
-  let drag
-  heading.onpointerdown = (e) => {
-    if (toggle.offsetWidth === 0 || e.button !== 0 || e.target.closest('button') || drag) return
-    drag = { id: e.pointerId, y: e.clientY }
-    heading.setPointerCapture(e.pointerId)
-  }
-  heading.onpointermove = (e) => {
-    if (drag?.id !== e.pointerId) return
-    panel.style.translate = '0 ' + Math.max(0, e.clientY - drag.y) + 'px'
-  }
-  heading.onpointerup =
-    heading.onlostpointercapture =
-    heading.onpointercancel =
-      (e) => {
-        if (drag?.id !== e.pointerId) return
-        panel.style.translate = ''
-        const distance = e.clientY - drag.y
-        drag = null
-        if (e.type !== 'pointerup') return
-        if (distance > 48) close()
-        else if (distance < -32) {
-          resize(true)
-          reveal()
-        }
-      }
-}
-
-const previews = new WeakMap()
-export function drawLayerPreviews(panel, doc, frame) {
-  const board = JSON.stringify(frame.board)
-  const clear = panel.querySelector('.layer-clear')
-  panel.querySelectorAll('.layerRow canvas').forEach((c, j) => {
-    const index = doc.layers.length - 1 - j
-    const items = doc.layers[index].items
-    const before = previews.get(c)
-    const next = frame.layers[index]
-    if (clear && c.closest('.current'))
-      clear.disabled = next.locked || (!items.length && !next.dividers?.length)
-    if (
-      before &&
-      before.width === frame.width &&
-      before.height === frame.height &&
-      before.board === board &&
-      before.layer.id === next.id &&
-      before.layer.dividers?.length === next.dividers?.length &&
-      !next.dividers?.some((d, i) => before.layer.dividers[i] !== d) &&
-      before.layer.items.length === next.items.length &&
-      before.layer.items.every((id, i) => id === next.items[i])
-    )
-      return
-    previews.set(c, { width: frame.width, height: frame.height, board, layer: next })
-    c.width = 120
-    c.height = 90
-    const ctx = c.getContext('2d')
-    const s = Math.min(c.width / doc.width, c.height / doc.height)
-    ctx.translate((c.width - doc.width * s) / 2, (c.height - doc.height * s) / 2)
-    ctx.scale(s, s)
-    ctx.beginPath()
-    ctx.rect(0, 0, doc.width, doc.height)
-    ctx.clip()
-    const paint = () => {
-      ctx.clearRect(0, 0, doc.width, doc.height)
-      for (const item of items) drawItem(ctx, item, doc.board)
-      ctx.strokeStyle = '#089bd9'
-      ctx.lineWidth = 1.6 / s
-      for (const d of next.dividers ?? []) ctx.stroke(new Path2D(d))
-    }
-    paint()
-    const waiting = pendingImages(items)
-    if (waiting.length)
-      Promise.all(waiting).then(() => {
-        if (c.isConnected) paint()
-      })
-  })
 }

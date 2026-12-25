@@ -11,6 +11,7 @@ import { frame, selectedItems, oneGroup, corners as itemCorners } from '../scene
 export function createGuides({ state: s, guide, art, selected }) {
   const view = s.view
   let handles = []
+  let lastOverlay
   let moveFrame
   function handleAt(p, pointerType) {
     let closest
@@ -72,7 +73,7 @@ export function createGuides({ state: s, guide, art, selected }) {
         html += line(center, { x: center.x + dx * k, y: center.y + dy * k }, 6 * px + ' ' + 6 * px)
       }
     }
-    const i = selected()
+    const i = s.tool === 'transform' ? selected() : null
     if (s.showDividers || s.dividerDraft) html += sketchGuide(s, px)
     if (s.tool === 'fill') html += fillGuide(s, px)
     curveBar.hidden = !s.curve
@@ -87,12 +88,16 @@ export function createGuides({ state: s, guide, art, selected }) {
     const items =
       s.tool === 'transform' && (s.ids.size > 1 || s.dividerSelection.length > 1) ? selectedItems(s) : []
     const multi = items.length > 1 ? items : null
-    bar.hidden = !multi || !!s.marquee
-    if (multi) {
+    const single = !!i && !s.selectedDivider && s.mode === 'move' && !s.picking && !s.hand
+    bar.hidden = (!multi && !single) || !!s.marquee
+    if (!bar.hidden) {
       const guides = !!s.dividerSelection.length
-      const grouped = !guides && oneGroup(multi, s)
-      bar.querySelector('span').textContent = (guides ? '밑그림 선 ' : '') + multi.length + '개 선택'
-      bar.querySelector('[data-action=group]').hidden = guides || grouped
+      const grouped = !!multi && !guides && oneGroup(multi, s)
+      bar.classList.toggle('single', single)
+      bar.querySelector('span').textContent =
+        (guides ? '밑그림 선 ' : '') + (multi?.length ?? 1) + '개 선택'
+      bar.querySelector('[data-action=selectionOrder]').hidden = !single
+      bar.querySelector('[data-action=group]').hidden = single || guides || grouped
       bar.querySelector('[data-action=ungroup]').hidden = !grouped
     }
     if (s.marquee) {
@@ -113,8 +118,8 @@ export function createGuides({ state: s, guide, art, selected }) {
             p.y += k < 2 ? -padY : padY
           })
         }
+        bar.classList.toggle('lower', view.y + Math.min(...corners.map((p) => p.y)) * view.s < 120)
         if (multi) {
-          bar.classList.toggle('lower', view.y + corners[0].y * view.s < 100)
           if (!s.dividerSelection.length)
             for (const [index, member] of multi.entries()) {
               const transform = ` transform="matrix(${values(matrix(member))})"`
@@ -183,8 +188,11 @@ export function createGuides({ state: s, guide, art, selected }) {
       const { x, y } = s.dividerSnapPoint
       html += `<circle data-divider-snap="" cx="${x}" cy="${y}" r="${px * 8}" fill="#16bd9633" stroke="#00886b" stroke-width="${px * 2}"/>`
     }
-    guide.innerHTML = html
-    moveFrame = guide.querySelector('[data-move-frame]')
+    if (html !== lastOverlay) {
+      lastOverlay = html
+      guide.innerHTML = html
+      moveFrame = guide.querySelector('[data-move-frame]')
+    }
     art.style.setProperty(
       '--art-cursor',
       s.picking === 'area'

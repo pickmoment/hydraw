@@ -46,7 +46,10 @@ test('erasing part of a guide opens loops and preserves the curves on both sides
   assert.deepEqual(cuts.get(3), [])
   const next = erase({ x: 50, y: 64 }, { x: 50, y: 110 })
   assert.equal(next.get(0).length, 2)
-  close(next.get(0).reduce((sum, d) => sum + parse(d).length, 0), 380)
+  close(
+    next.get(0).reduce((sum, d) => sum + parse(d).length, 0),
+    380,
+  )
 })
 
 test('stroke smoothing dampens jitter while preserving the pen endpoints', () => {

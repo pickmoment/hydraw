@@ -7,34 +7,62 @@ export const projectVersion = 2
 // keep the total number of references linear for a growing list of strokes.
 export const checkpoint = (index) => !(index & (index - 1))
 
+function difference(a, b) {
+  if (!a?.length || !b?.length) return
+  let start = 0,
+    end = 0
+  const limit = Math.min(a.length, b.length)
+  while (start < limit && a[start] === b[start]) start++
+  while (end < limit - start && a[a.length - end - 1] === b[b.length - end - 1]) end++
+  if (!start && !end) return
+  return { patch: [start, a.length - start - end], values: b.slice(start, b.length - end) }
+}
+
+// The optional second [start, count] pair splices dividers. Older v2 readers
+// require exactly two integers, so they reject these records instead of
+// silently opening only the inserted paths, including in IndexedDB.
+export function packDividers(layer, prior) {
+  const delta = difference(prior.dividers, layer.dividers)
+  if (!delta) return
+  layer.patch = [...(layer.patch ?? [0, prior.items.length]), ...delta.patch]
+  if (delta.values.length) layer.dividers = delta.values
+  else delete layer.dividers
+}
+
 function pack(frame, previous, index) {
   if (checkpoint(index)) return frame
   const layers = frame.layers.map((layer, i) => {
     const prior = previous.layers[i]
-    if (prior?.id !== layer.id || !prior.items.length) return layer
-    const a = prior.items,
-      b = layer.items
-    let start = 0,
-      end = 0
-    const limit = Math.min(a.length, b.length)
-    while (start < limit && a[start] === b[start]) start++
-    while (end < limit - start && a[a.length - end - 1] === b[b.length - end - 1]) end++
-    if (!start && !end) return layer
-    return { ...layer, patch: [start, a.length - start - end], items: b.slice(start, b.length - end) }
+    if (prior?.id !== layer.id) return layer
+    const packed = { ...layer }
+    const delta = difference(prior.items, layer.items)
+    if (delta) {
+      packed.patch = delta.patch
+      packed.items = delta.values
+    }
+    packDividers(packed, prior)
+    return packed
   })
   return { ...frame, layers }
 }
 
 // The working frame is private to a replay. Reuse its arrays so replaying
 // thousands of appends does not copy the entire scene for every step.
+function applyPatch(values, [start, count], insert) {
+  if (insert.length >= 10000) return values.slice(0, start).concat(insert, values.slice(start + count))
+  values.splice(start, count, ...insert)
+  return values
+}
+
 export function expand(frame, previous) {
   const layers = frame.layers.map(({ patch, ...layer }, i) => {
-    if (patch === undefined) return { ...layer, items: layer.items.slice() }
-    const [start, count] = patch
-    let items = previous.layers[i].items
-    if (layer.items.length < 10000) items.splice(start, count, ...layer.items)
-    else items = items.slice(0, start).concat(layer.items, items.slice(start + count))
-    return { ...layer, items }
+    const prior = previous?.layers[i]
+    layer.items = patch ? applyPatch(prior.items, patch, layer.items) : layer.items.slice()
+    if (patch?.length === 4) {
+      layer.dividers = applyPatch(prior.dividers, patch.slice(2), layer.dividers ?? [])
+      if (!layer.dividers.length) delete layer.dividers
+    } else if (layer.dividers) layer.dividers = layer.dividers.slice()
+    return layer
   })
   return { ...frame, layers }
 }

@@ -101,8 +101,11 @@ export function sketchSettings(context, controls) {
   return body
 }
 
-function traceOption({ state: s, input, toggleSketch, preference }, { checkbox, reopen, $, note, sel }) {
-  const available = s.doc.layers.some((layer) => layer.dividers?.length)
+function traceOption(
+  { state: s, input, toggleSketch, preference },
+  { checkbox, reopen, $, note, sel },
+  available,
+) {
   const toggle = checkbox(
     s.tracing,
     (enabled) => {
@@ -144,7 +147,7 @@ function traceOption({ state: s, input, toggleSketch, preference }, { checkbox, 
 }
 
 export function penSettings(context, controls, item) {
-  const { state: s, input, commit, paint } = context
+  const { state: s, input, commit, paint, compactPen } = context
   const { cmd, segment, range, sel, row, note, reopen, advanced } = controls
   const drawing = !item
   const settings = item ?? s.pen
@@ -179,15 +182,18 @@ export function penSettings(context, controls, item) {
       end,
     )
   }
-  let body = drawing ? traceOption(context, controls) : ''
-  if (drawing && !s.tracing) {
-    body += segment(modes, s.pen.penMode, (k) => {
-      if (s.curve) input.curve.finish()
-      s.pen.penMode = k
-    })
-    if (s.pen.penMode === 'bezier') body += note(bezierHelp)
-  }
-  body +=
+  const hasGuides = drawing && s.doc.layers.some((layer) => layer.dividers?.length)
+  const trace = drawing ? traceOption(context, controls, hasGuides) : ''
+  const showTrace = hasGuides || s.tracing
+  const canDraw = drawing && !s.tracing
+  const mode = canDraw
+    ? segment(modes, s.pen.penMode, (k) => {
+        if (s.curve) input.curve.finish()
+        s.pen.penMode = k
+      })
+    : ''
+  const curveHint = canDraw && s.pen.penMode === 'bezier' ? note(bezierHelp) : ''
+  const kinds =
     '<div class="pen-kinds" role="group" aria-label="펜 종류">' +
     Object.entries(penPresets)
       .map(([tip, { label }]) =>
@@ -207,9 +213,13 @@ export function penSettings(context, controls, item) {
       )
       .join('') +
     '</div>'
-  body += slider(drawing ? '굵기' : '선 굵기', 'size', 1, 180, ' px', 1)
-  body += slider('불투명도', 'opacity', 1)
-  let details = ''
+  const width = slider(drawing ? '굵기' : '선 굵기', 'size', 1, 180, ' px', 1)
+  const opacity = slider('불투명도', 'opacity', 1)
+  const quick = `<div class="pen-quick"><div class="pen-values">${width}${opacity}</div>${kinds}</div>`
+  let body = compactPen
+    ? quick + mode + (showTrace ? trace : '')
+    : trace + mode + curveHint + kinds + width + opacity
+  let details = compactPen && !showTrace ? trace : ''
   if (!s.tracing && settings.penMode === 'free') details += slider('손떨림 보정', 'smoothing')
   details +=
     '<h3>선 모양</h3>' +
@@ -246,9 +256,8 @@ export function penSettings(context, controls, item) {
     '<h3>표면 질감</h3>' +
     styleSlider('질감', 'grain') +
     styleSlider('거칠기', 'roughness')
-  body += advanced('pen-properties', details)
-  if (drawing) body += brushPresets(context, controls)
-  if (drawing && !s.tracing && s.pen.penMode === 'line')
-    body += note('Shift를 누르고 그리면 15° 간격으로 맞춥니다.')
+  const extra = advanced('pen-properties', details) + (drawing ? brushPresets(context, controls) : '')
+  body += compactPen ? `<div class="pen-extras">${extra}</div>${curveHint}` : extra
+  if (canDraw && s.pen.penMode === 'line') body += note('Shift를 누르고 그리면 15° 간격으로 맞춥니다.')
   return body
 }

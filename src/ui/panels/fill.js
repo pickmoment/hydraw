@@ -181,7 +181,7 @@ export function fillSettings(context, controls) {
   const destination = activeLayer()
   const reference = state.fillReference
   const sketchOnly = state.fillBoundary === 'sketch'
-  const { references, warning } = resolveFillReference(
+  const { references, warning, dividers } = resolveFillReference(
     state.doc,
     destination,
     reference,
@@ -215,15 +215,18 @@ export function fillSettings(context, controls) {
     custom: `선택한 레이어 ${references.length}개`,
   }[mode]
   const description = {
-    sketch: '밑그림만 경계로 사용해요. 숨긴 점선도 포함돼요.',
+    sketch: '밑그림만 경계로 사용해요.',
     art: '선과 면만 경계로 사용해요. 밑그림은 무시해요.',
-    both: '선과 면, 밑그림을 경계로 사용해요. 숨긴 점선도 포함돼요.',
+    both: '선과 면, 밑그림을 경계로 사용해요.',
   }
   const blocked = destination.locked || !destination.visible || destination.opacity <= 0
   body +=
     warning || blocked
       ? `<p class="ref-warning" role="status">${warning || '채색 대상의 표시 상태, 불투명도와 잠금을 확인하세요.'}</p>`
       : note(scope + '의 ' + description[state.fillBoundary])
+  if (!state.showDividers && dividers?.length && !blocked && !warning)
+    body +=
+      '<button class="soft" data-action="toggleSketch">숨긴 밑그림도 경계에 포함돼요 · 선 표시</button>'
   if (!sketchOnly)
     body += range(
       '틈새 허용치',

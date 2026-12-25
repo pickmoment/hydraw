@@ -1,4 +1,4 @@
-import { History, checkpoint, expand, projectVersion } from './history.js'
+import { History, checkpoint, expand, packDividers, projectVersion } from './history.js'
 import { boards, media } from '../effects/materials.js'
 import { frameRecord, itemRecord } from './records.js'
 import { validText } from '../text/model.js'
@@ -216,6 +216,17 @@ export function restoreHistory(records, index, docId = records?.[0]?.frame?.docI
   return history
 }
 
+function validPatch(patch, prior) {
+  return (
+    prior &&
+    Array.isArray(patch) &&
+    (patch.length === 2 || patch.length === 4) &&
+    list(patch, (n) => Number.isInteger(n) && n >= 0) &&
+    patch[0] + patch[1] <= prior.items.length &&
+    (patch.length === 2 || patch[2] + patch[3] <= prior.dividers?.length)
+  )
+}
+
 function validateFrame(f, step, previous, items, active) {
   if (
     !validSize(f) ||
@@ -266,9 +277,8 @@ function validateFrame(f, step, previous, items, active) {
     if (
       checkpoint(step) ||
       prior?.id !== l.id ||
-      !list(l.patch, (n) => Number.isInteger(n) && n >= 0) ||
-      l.patch.length !== 2 ||
-      l.patch[0] + l.patch[1] > prior.items.length
+      !validPatch(l.patch, prior) ||
+      (l.patch.length === 4 && f.dividers)
     )
       throw Error('저장된 편집 기록이 올바르지 않아요.')
   }
@@ -292,7 +302,13 @@ function validateFrame(f, step, previous, items, active) {
     const base = frame.layers.find((layer) => layer.role === 'base') ?? frame.layers[0]
     base.dividers = [...(base.dividers ?? []), ...f.dividers]
   }
-  for (const [index, layer] of f.layers.entries())
-    if (layer.patch) frame.layers[index].patch = layer.patch.slice()
+  for (const [index, layer] of f.layers.entries()) {
+    const target = frame.layers[index]
+    if (layer.patch) target.patch = layer.patch.slice()
+    const prior = previous?.layers[index]
+    // Compact legacy snapshots on import, including document-level guides.
+    if (target.patch?.length !== 4 && !checkpoint(step) && prior?.id === layer.id)
+      packDividers(target, prior)
+  }
   return frame
 }

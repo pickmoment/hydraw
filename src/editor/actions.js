@@ -1,6 +1,4 @@
-import { templates } from '../artwork/index.js'
 import { findSketch } from '../artwork/sketches.js'
-import { project, resizeProject } from '../scene/index.js'
 import {
   selectable,
   editSelection,
@@ -13,44 +11,33 @@ import { placeDividers } from '../scene/model.js'
 import { layerEditable } from '../scene/hierarchy.js'
 import { openFigure } from '../ui/figure.js'
 import { showLayerTransfer } from '../ui/dialogs.js'
-import { readSize } from '../ui/size.js'
-import { hintOnce } from '../ui/dom.js'
-import { defaultSize } from '../shared/dimensions.js'
-import { pendingImages } from '../scene/raster.js'
 import { alignEndpoints } from '../geometry/divider-snap.js'
+import { createDrawingActions } from './drawing-actions.js'
 
-export function createActions({
-  palettes,
-  state,
-  session,
-  modal,
-  dialog,
-  files,
-  input,
-  open,
-  close,
-  panels,
-  tool,
-  color,
-  step,
-  displayDoc,
-  renameDrawing,
-  canvasView,
-  focusMode,
-  toggleSketch,
-  commit,
-  update,
-  notify,
-  gallery,
-  drawingList,
-  drawingName,
-  confirmDrawingDelete,
-  saveRecovery,
-  resize,
-  help,
-  shortcuts,
-}) {
-  const { drawings } = session
+export function createActions(context) {
+  const {
+    palettes,
+    state,
+    modal,
+    dialog,
+    input,
+    open,
+    close,
+    panels,
+    tool,
+    color,
+    step,
+    canvasView,
+    focusMode,
+    toggleSketch,
+    commit,
+    update,
+    notify,
+    help,
+    shortcuts,
+  } = context
+  const drawingAction = createDrawingActions(context)
+
   function insertGuides({ dividers, size, id }, ratio = 1) {
     const { doc, currentLayer: layer } = state
     if (!layerEditable(layer)) {
@@ -140,6 +127,13 @@ export function createActions({
       case 'panel':
         open(state.panel === v ? '' : v)
         break
+      case 'selectionOrder': {
+        open('tool')
+        const order = document.querySelector('#panel .order-controls')
+        order?.scrollIntoView({ block: 'center' })
+        order?.querySelector('button:enabled')?.focus({ preventScroll: true })
+        break
+      }
       case 'tool':
         tool(v, true)
         break
@@ -175,84 +169,6 @@ export function createActions({
       case 'dismiss':
         modal.close()
         break
-      case 'gallery':
-        close()
-        gallery(v)
-        break
-      case 'drawingList':
-        close()
-        drawingList()
-        break
-      case 'drawingDuplicate': {
-        const doc = drawings.duplicate(decodeURIComponent(v))
-        if (doc) displayDoc(doc)
-        drawingList()
-        break
-      }
-      case 'libraryBackup':
-        files.backup()
-        break
-      case 'libraryRestore':
-        files.load('backup')
-        break
-      case 'saveRecovery':
-        close()
-        saveRecovery(session)
-        break
-      case 'drawingOpen': {
-        const doc = drawings.open(decodeURIComponent(v))
-        modal.close()
-        if (doc) displayDoc(doc)
-        break
-      }
-      case 'rename':
-      case 'drawingRename': {
-        const id = v ? decodeURIComponent(v) : drawings.id()
-        const doc = drawings.get(id)
-        if (!doc) return
-        close()
-        drawingName(
-          doc.name,
-          (name) => {
-            renameDrawing(id, name)
-            if (v) drawingList()
-            else modal.close()
-          },
-          !!v,
-        )
-        break
-      }
-      case 'drawingDelete': {
-        const id = decodeURIComponent(v)
-        const doc = drawings.get(id)
-        if (doc) confirmDrawingDelete(id, doc.name)
-        break
-      }
-      case 'drawingRemove': {
-        const id = decodeURIComponent(v)
-        const active = id === drawings.id()
-        const doc = drawings.remove(id)
-        if (active) displayDoc(doc ?? drawings.create(project()))
-        else session.persist()
-        drawingList()
-        break
-      }
-      case 'resize':
-        close()
-        resize()
-        break
-      case 'applySize': {
-        const size = readSize(modal)
-        if (!size) return
-        resizeProject(state.doc, size, modal.querySelector('#resizeMode').value)
-        modal.close()
-        state.selected = null
-        state.mode = 'move'
-        input.fit()
-        commit()
-        update()
-        break
-      }
       case 'addFigure':
         close()
         if (!layerEditable(state.currentLayer)) {
@@ -264,76 +180,6 @@ export function createActions({
       case 'insertSketch': {
         const sketch = findSketch(v)
         if (sketch) insertGuides(sketch, Number(modal.querySelector('#sketchSize').value))
-        break
-      }
-      case 'sketch': {
-        const size = readSize(modal)
-        const sketch = findSketch(v)
-        if (!size || !sketch) return
-        const palette = modal.querySelector('#suggestedPalette').checked ? sketch.palette : undefined
-        const doc = drawings.create(project({ ...sketch, palette }, size))
-        modal.close()
-        if (!state.showDividers) toggleSketch()
-        Object.assign(state.fillStyle, {
-          type: 'solid',
-          startAlpha: 1,
-          offset: 0,
-          fade: 0,
-          medium: 'plain',
-          overpaint: false,
-        })
-        displayDoc(doc, 'fill')
-        color(doc.palette.at(-2))
-        notify('색을 고르고 선 안쪽을 눌러 보세요. 눈 버튼으로 밑그림 선을 숨길 수 있어요.')
-        break
-      }
-      case 'new': {
-        const size = readSize(modal)
-        if (!size) return
-        modal.close()
-        displayDoc(drawings.create(project(templates[Number(v) - 1], size)))
-        if (v === '0') hintOnce('blank', '선을 그리려면 펜을 선택하세요.')
-        break
-      }
-
-      case 'save':
-        files.saveProject()
-        if (['file', 'export'].includes(state.panel)) close()
-        break
-      case 'newSvg': {
-        const size = v === 'gallery' ? readSize(modal) : defaultSize
-        if (!size) return
-        modal.close()
-        files.load('svg', size)
-        break
-      }
-      case 'load':
-        if (modal.open) modal.close()
-        close()
-        files.load(v)
-        break
-      case 'svg':
-        close()
-        try {
-          await files.saveSVG()
-        } catch {
-          notify('SVG 파일을 만들지 못했어요.')
-        }
-        break
-      case 'png':
-        files.savePNG(+document.querySelector('#scale').value, document.querySelector('#alpha').checked)
-        close()
-        break
-      case 'movie': {
-        close()
-        try {
-          const { showMovie } = await import('../movie/index.js')
-          const history = drawings.history
-          await Promise.all(pendingImages(history.items.values()))
-          if (history === drawings.history) showMovie(history, modal)
-        } catch {
-          notify('과정 보기를 열지 못했어요.')
-        }
         break
       }
       case 'help':
@@ -439,6 +285,8 @@ export function createActions({
         input.overlay()
         notify('캔버스에서 색을 골라 주세요.')
         break
+      default:
+        return drawingAction(a, v)
     }
   }
 }

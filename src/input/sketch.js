@@ -42,7 +42,10 @@ export function sketchGuide(s, px) {
 
   return html
 }
-export function createSketch(s, { drawing, curve, overlay, commit, activeLayer, notify }) {
+export function createSketch(
+  s,
+  { drawing, curve, overlay, commit, activeLayer, notify, ensureSketchVisible },
+) {
   function trace(paths) {
     if (!s.showDividers || !paths.length) {
       notify(
@@ -94,6 +97,7 @@ export function createSketch(s, { drawing, curve, overlay, commit, activeLayer, 
       notify('현재 레이어를 표시하고 잠금을 해제하세요.')
       return
     }
+    ensureSketchVisible()
     const drag = { ...base, rawStart: base.p, t: 'sketch', erase: s.eraseDivider }
     if (drag.erase) {
       s.dividerTip = base.p
