@@ -9,16 +9,18 @@ function texture(tile) {
   return pixels.get(tile)
 }
 
-function block(x, y, tile) {
+function block(x, y, tile, matrix) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = side
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  ctx.drawImage(
-    tile,
-    -(((x % tile.width) + tile.width) % tile.width),
-    -(((y % tile.height) + tile.height) % tile.height),
-  )
-  return { x, y, canvas, ctx, rect: `M${x} ${y}h${side}v${side}h-${side}Z` }
+  ctx.save()
+  const pattern = ctx.createPattern(tile, 'repeat')
+  pattern.setTransform(matrix)
+  ctx.fillStyle = pattern
+  ctx.translate(-x, -y)
+  ctx.fillRect(x, y, side, side)
+  ctx.restore()
+  return { x, y, canvas, ctx, left: side, top: side, right: 0, bottom: 0 }
 }
 
 // Use the nearest segment only once per pixel, independent of event frequency.
@@ -53,7 +55,7 @@ function segmentsByBlock(touch, bounds) {
 // The diagonals correspond to the grain directions in tiles.js. Project
 // the texture onto distance along the stroke and distance from its center.
 // Interpolate premultiplied pigment, with a soft falloff at the brush edge.
-function sweep(block, segments, touch, tile, medium) {
+function sweep(block, segments, touch, tile, medium, inverse) {
   const { x, y, ctx } = block
   const r = touch.width / 2
   const weight = new Float32Array(side * side)
@@ -90,17 +92,29 @@ function sweep(block, segments, touch, tile, medium) {
     size = tile.width
   const diagonal = medium === 'marker' || medium === 'pencil' ? -1 : 1
   const stretch = medium === 'oil' || medium === 'marker' ? 0.58 : 0.34
-  const origin = touch.points[0]
+  const grain = ['watercolor', 'pastel', 'ink', 'oil'].includes(medium) ? 0.2 : 0.4
+  // The stroke stays in item space. Sample the original pigment in grain
+  // space, turning the bristles along the gesture at the chosen grain size.
+  const origin = inverse.transformPoint(touch.points[0])
+  const { a: xx, b: yx, c: xy, d: yy } = inverse
+  const step = Math.SQRT1_2 * Math.hypot(xx, yx)
   for (let i = 0; i < weight.length; i++) {
     const w = weight[i]
     if (!w || (mask && !mask[4 * i + 3])) continue
+    // Limit resampling of a rotated or scaled pattern to the brush bounds.
+    const col = i % side,
+      row = Math.floor(i / side)
+    block.left = Math.min(block.left, col)
+    block.right = Math.max(block.right, col + 1)
+    block.top = Math.min(block.top, row)
+    block.bottom = Math.max(block.bottom, row + 1)
     const { ux, uy, a, distance } = segments[direction[i]]
-    const px = x + (i % side) + 0.5 - a.x,
-      py = y + Math.floor(i / side) + 0.5 - a.y
+    const px = x + col + 0.5 - a.x,
+      py = y + row + 0.5 - a.y
     const along = (distance + px * ux + py * uy) * stretch
     const across = py * ux - px * uy
-    const u = origin.x + (along - diagonal * across) * Math.SQRT1_2
-    const v = origin.y + (diagonal * along + across) * Math.SQRT1_2
+    const u = origin.x + (along - diagonal * across) * step
+    const v = origin.y + (diagonal * along + across) * step
     const left = Math.floor(u),
       top = Math.floor(v)
     const du = u - left,
@@ -123,14 +137,15 @@ function sweep(block, segments, touch, tile, medium) {
     }
     // Retain the local wash. Sampling along the tangent preserves the
     // neighborhood's tone instead of importing a lighter or darker patch.
-    const grain = medium === 'watercolor' || medium === 'pastel' ? 0.2 : 0.4
     alpha *= grain
     red *= grain
     green *= grain
     blue *= grain
     for (let j = -6; j <= 6; j++) {
-      const sx = (x + (i % side) + Math.round(j * ux)) & (size - 1)
-      const sy = (y + Math.floor(i / side) + Math.round(j * uy)) & (size - 1)
+      const tx = px + a.x + j * ux
+      const ty = py + a.y + j * uy
+      const sx = Math.floor(tx * xx + ty * xy) & (size - 1)
+      const sy = Math.floor(tx * yx + ty * yy) & (size - 1)
       const pos = (sy * size + sx) * 4
       const coverage = (src[pos + 3] * (1 - grain)) / 13
       alpha += coverage
@@ -149,25 +164,34 @@ function sweep(block, segments, touch, tile, medium) {
   }
 }
 
-export function brushedTiles(tile, { touches, bounds, medium }) {
+export function brushedTiles(tile, { touches, bounds, medium, grainScale, grainAngle }, matrix) {
   const old = cache.get(touches)
-  if (old?.tile === tile && old.bounds === bounds) return old.blocks
+  if (
+    old?.tile === tile &&
+    old.bounds === bounds &&
+    old.grainScale === grainScale &&
+    old.grainAngle === grainAngle
+  )
+    return old.blocks
+  const inverse = matrix.inverse()
   const blocks = new Map()
   for (const touch of touches) {
     for (const [key, { x, y, segments }] of segmentsByBlock(touch, bounds)) {
       if (!blocks.has(key)) {
-        const b = block(x, y, tile)
+        const b = block(x, y, tile, matrix)
         b.image = b.ctx.getImageData(0, 0, side, side)
         blocks.set(key, b)
       }
-      sweep(blocks.get(key), segments, touch, tile, medium)
+      sweep(blocks.get(key), segments, touch, tile, medium, inverse)
     }
   }
   const result = []
-  for (const { rect, canvas, ctx, image } of blocks.values()) {
+  for (const { x, y, left, right, top, bottom, canvas, ctx, image } of blocks.values()) {
+    if (!right) continue
+    const rect = `M${x + left} ${y + top}h${right - left}v${bottom - top}h-${right - left}Z`
     ctx.putImageData(image, 0, 0)
     result.push({ rect, canvas })
   }
-  cache.set(touches, { tile, bounds, blocks: result })
+  cache.set(touches, { tile, bounds, grainScale, grainAngle, blocks: result })
   return result
 }

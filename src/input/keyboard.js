@@ -24,6 +24,7 @@ export function bindKeyboard({
   close,
   text,
   isDragging,
+  cancelFillPick,
   setSpace,
   overlay,
   action,
@@ -52,6 +53,11 @@ export function bindKeyboard({
       }
       return
     }
+    if (e.key === 'Escape' && s.fillPick) {
+      e.preventDefault()
+      cancelFillPick()
+      return
+    }
     if (e.key === 'Escape' && (s.picking === 'color' || s.picking === 'vanishing')) {
       e.preventDefault()
       action('cancelPick')
@@ -77,8 +83,10 @@ export function bindKeyboard({
       }
       if (s.panel === 'file' && navigateButtons(e, items)) return
     }
-    // Space belongs to the checkbox. Keep drawing shortcuts available after toggling tracing.
-    if (e.target.matches('.trace-option input, .layer-check input')) {
+    // Space belongs to the checkbox. Keep drawing shortcuts available after a toggle.
+    if (
+      e.target.matches('.trace-option input, .layer-check input, .fill-options input[type=checkbox]')
+    ) {
       if (e.key === ' ') return
     } else if (e.target.matches('input,select,textarea')) return
     if (

@@ -69,8 +69,10 @@ export function createControls(panel, reopen) {
   const advanced = (key, html, title = '세부 설정') =>
     `<details class="advanced-settings ${key}"${$('.' + key)?.open ? ' open' : ''}><summary>${title}</summary><div class="stack">${html}</div></details>`
 
-  function drawPreviews() {
-    for (const c of panel.querySelectorAll('[data-preview]')) previews[c.dataset.preview](c)
+  function drawPreviews(root = panel) {
+    for (const c of root.querySelectorAll('[data-preview]')) {
+      if (!c.closest('details:not([open])')) previews[c.dataset.preview](c)
+    }
   }
   function setRange(slider, value, notify = false) {
     slider.value = value
@@ -85,6 +87,11 @@ export function createControls(panel, reopen) {
   }
   function bind() {
     drawPreviews()
+    // Defer the texture generators until their swatches are actually requested.
+    for (const details of panel.querySelectorAll('details:has([data-preview])'))
+      details.addEventListener('toggle', () => {
+        if (details.open && details.isConnected) drawPreviews(details)
+      })
     function preview(slider, control) {
       slider.style.setProperty(
         '--p',

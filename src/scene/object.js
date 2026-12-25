@@ -34,6 +34,13 @@ function styled(paint, source, shape) {
   if (source.medium) {
     paint.medium = source.medium
     paint.strength = source.strength
+    if (source.character != null) paint.character = source.character
+    if (source.grainScale != null) paint.grainScale = source.grainScale
+    if (source.grainAngle != null) paint.grainAngle = source.grainAngle
+  }
+  if (source.look) {
+    paint.look = source.look
+    paint.lookStrength = source.lookStrength ?? 0.5
   }
   return paint
 }
@@ -62,11 +69,7 @@ function appearance(i, shape) {
   if (stroke) {
     const line = { d, rule, width: i.width, stroke: true }
     const base = { ...line, color: i.stroke }
-    if (!colored(i.fill) && i.fade) {
-      base.fade = i.fade
-      base.edgeAlpha = i.edgeAlpha
-    }
-    paints.push(base)
+    paints.push(!colored(i.fill) ? styled(base, i, shape) : base)
     for (const [index, p] of (i.patches ?? []).entries()) {
       if (p.stroke)
         paints.push(
@@ -95,6 +98,11 @@ export function evaluate(item) {
     old.gradient === item.gradient &&
     old.medium === item.medium &&
     old.strength === item.strength &&
+    old.character === item.character &&
+    old.grainScale === item.grainScale &&
+    old.grainAngle === item.grainAngle &&
+    old.look === item.look &&
+    old.lookStrength === item.lookStrength &&
     old.fade === item.fade &&
     old.edgeAlpha === item.edgeAlpha &&
     old.offset === item.offset &&
@@ -125,6 +133,11 @@ export function evaluate(item) {
     patches,
     medium: item.medium,
     strength: item.strength,
+    character: item.character,
+    grainScale: item.grainScale,
+    grainAngle: item.grainAngle,
+    look: item.look,
+    lookStrength: item.lookStrength,
     fade: item.fade,
     edgeAlpha: item.edgeAlpha,
     offset: item.offset,
@@ -142,6 +155,11 @@ export function recolor(item, color) {
   delete item.gradient
   delete item.medium
   delete item.strength
+  delete item.character
+  delete item.grainScale
+  delete item.grainAngle
+  delete item.look
+  delete item.lookStrength
   delete item.fade
   delete item.edgeAlpha
   delete item.offset

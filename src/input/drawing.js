@@ -29,33 +29,57 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
     }
     return true
   }
-  function flood(p, end) {
+  // A drag, including every symmetry copy, is a single undoable application.
+  function flood(drag, samples, end) {
     const destination = activeLayer()
-    const reference = resolveFillReference(s.doc, destination, s.fillReference, s.fillBoundary)
+    const reference = (drag.reference ??= resolveFillReference(
+      s.doc,
+      destination,
+      s.fillReference,
+      s.fillBoundary,
+    ))
     if (reference.warning) {
-      notify(reference.warning)
-      return
+      drag.warning = reference.warning
+      return false
     }
+    const copies = (drag.copies ??= matrices())
+    const points = samples.flatMap((p) =>
+      copies.map((m) => {
+        const point = m.transformPoint(p)
+        point.copy = m
+        if (end) point.end = m.transformPoint(end)
+        return point
+      }),
+    )
     const result = fillAt(
       s.doc,
       reference,
       destination,
-      matrices().map((m) => {
-        const point = m.transformPoint(p)
-        if (end) point.end = m.transformPoint(end)
-        return point
-      }),
+      points,
       s.color,
       reference.sources.length ? s.gap : 0,
-      s.fillStyle,
-      (face) => {
-        s.fillFace ??= face
+      drag.sweep ? { ...s.fillStyle, protectLines: true } : s.fillStyle,
+      (face, point) => {
+        face.copy = point?.copy
+        drag.faces.push(face)
       },
+      drag.visited,
     )
-    if (result) {
-      notify(result)
+    if (result !== undefined) {
+      if (result) drag.warning = result
+      return false
+    }
+    drag.applied = true
+    return true
+  }
+  function finishFill(drag) {
+    if (!drag.applied) {
+      if (drag.warning) notify(drag.warning)
       return
     }
+    const p = drag.p
+    s.fillFace = drag.faces[0] ?? null
+    s.fillFaces = drag.faces
     commit()
     sound.pop()
     const el = document.createElement('div')
@@ -162,5 +186,5 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
       drag.last = p
     }
   }
-  return { begin, move, finish, flood, removeAt, matrices }
+  return { begin, move, finish, flood, finishFill, removeAt, matrices }
 }

@@ -281,7 +281,7 @@ function color(c) {
   rememberColor(c)
   state.color = c
   if (state.tool === 'fill') {
-    if (state.fillStyle.type === 'solid') state.fillFace = null
+    if (state.fillStyle.type === 'solid' && !state.editingFill) input.fill.endEdit()
     else input.fill.updateStyle(true)
     if (state.panel !== 'color') panels()
   }

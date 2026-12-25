@@ -1,5 +1,5 @@
 import { History, checkpoint, expand, packDividers, projectVersion } from './history.js'
-import { boards, media } from '../effects/materials.js'
+import { boards, media, looks } from '../effects/materials.js'
 import { frameRecord, itemRecord } from './records.js'
 import { validText } from '../text/model.js'
 import { validPenSettings } from '../geometry/pen-style.js'
@@ -24,6 +24,9 @@ const optionalPaint = (value) => value == null || value === '' || paints(value)
 const coords = (value) => record(value) && Number.isFinite(value.x) && Number.isFinite(value.y)
 const finiteFields = (obj, fields) => fields.every((field) => optional(obj[field], Number.isFinite))
 const fraction = (v) => Number.isFinite(v) && v >= 0 && v <= 1
+const validLook = (value) =>
+  optional(value.look, (k) => string(k) && Object.hasOwn(looks, k)) &&
+  optional(value.lookStrength, fraction)
 
 function validSource(i) {
   if (!optional(i.opacity, fraction) || !optional(i.texture, fraction)) return false
@@ -58,6 +61,10 @@ function validAppearance(i) {
 function validCoat(i) {
   const g = i.gradient
   return (
+    validLook(i) &&
+    optional(i.character, fraction) &&
+    optional(i.grainScale, (v) => Number.isFinite(v) && v >= 0.25 && v <= 4) &&
+    optional(i.grainAngle, (v) => Number.isFinite(v) && v >= 0 && v <= 360) &&
     optional(i.coatOpacity, (v) => fraction(v) && v > 0) &&
     optional(i.fade, (v) => Number.isFinite(v) && v >= 0) &&
     optional(i.edgeAlpha, fraction) &&
@@ -107,6 +114,7 @@ function validItem(i) {
     key(i.id) &&
     i.erase === undefined &&
     validSource(i) &&
+    optional(i.bucket, bool) &&
     string(i.d) &&
     optionalPaint(i.fill) &&
     optionalPaint(i.stroke) &&
@@ -231,6 +239,7 @@ function validPatch(patch, prior) {
 function validateFrame(f, step, previous, items, active) {
   if (
     !validSize(f) ||
+    !validLook(f) ||
     !Array.isArray(f.layers) ||
     !f.layers.length ||
     !optional(f.sketchId, key) ||

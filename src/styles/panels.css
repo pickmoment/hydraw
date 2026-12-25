@@ -289,8 +289,24 @@ output {
   border-radius: 5px;
   overflow: hidden;
 }
-[data-fill-preview] {
-  height: 24px;
+.fill-checker canvas {
+  display: block;
+  width: 100%;
+  height: 26px;
+}
+.fill-face-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.fill-face-actions button[aria-pressed='true'] {
+  color: var(--blue);
+  background: var(--pale);
+}
+.fill-options .option {
+  align-items: center;
+  color: var(--ink);
+  font-size: 13px;
 }
 .ref-scope {
   display: grid;

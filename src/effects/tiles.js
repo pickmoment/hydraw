@@ -1,6 +1,7 @@
 // All media share a periodic noise field. Sampling in document units keeps
 // the grain fixed when zooming, replaying a drawing or exporting at 3×.
-const N = 256,
+// Power of two so both field interpolation and brush sampling wrap exactly.
+const N = 512,
   tau = 2 * Math.PI
 const noise = new Float32Array(N * N)
 let seed = 1819
@@ -9,7 +10,7 @@ function next() {
   return seed / 4294967296
 }
 for (let i = 0; i < noise.length; i++) noise[i] = next() * 2 - 1
-const index = (x, y) => (x & 255) + ((y & 255) << 8)
+const index = (x, y) => (x & (N - 1)) + (y & (N - 1)) * N
 const smooth = (t) => t * t * (3 - 2 * t)
 const mix = (a, b, t) => a + (b - a) * t
 
@@ -61,7 +62,7 @@ function relief(kind, x, y, r) {
 function fibers(ctx, kind) {
   seed = 5761
   const long = kind === 'hanji'
-  for (let i = 0; i < (long ? 620 : 390); i++) {
+  for (let i = 0; i < (long ? 2480 : 1560); i++) {
     const x = next() * N,
       y = next() * N,
       a = next() * Math.PI,
@@ -84,8 +85,8 @@ function fibers(ctx, kind) {
 
 // Signed values add light or dark pigment. The stroke coordinates wrap
 // around the tile, including the diagonal hatching and curved oil ridges.
-function pigment(kind, x, y, r) {
-  const wash = field(x, y, 32) + 0.45 * field(x, y, 16)
+function pigment(kind, x, y, r, character) {
+  const wash = field(x, y, 32) + 0.45 * field(x, y, 16) + 0.32 * field(x, y, 128)
   switch (kind) {
     case 'watercolor':
       return (
@@ -93,66 +94,190 @@ function pigment(kind, x, y, r) {
         wash * 0.32 +
         field(x, y, 8) * 0.085 +
         r * 0.07 -
-        Math.max(0, 1 - Math.abs(wash - 0.23) * 12) * 0.21
+        Math.max(0, 1 - Math.abs(wash - 0.23) * 12) * 0.42 * character
       )
     case 'pencil': {
-      const t = x + y + 1.2 * field(x, y, 16)
-      return 0.16 + field(t, y, 1, 32) * 0.45 + field(x - y, x, 2, 16) * 0.16 + r * 0.18
+      const t = x + y + 1.2 * field(x, y, 16) + 5 * field(x, y, 64)
+      return 0.16 + field(t, y, 1, 32) * 0.45 + field(x - y, x, 2, 16) * 0.48 * character + r * 0.18
     }
     case 'crayon': {
       const wax = field(x, y, 2) * 0.6 + r * 0.5 + field(x, y - x, 32, 4) * 0.3
-      return wax > 0.38 ? 0.4 + wax * 0.6 : 0.18 * wax - 0.04
+      return wax > 0.68 - 0.6 * character ? 0.4 + wax * 0.6 : 0.18 * wax - 0.04
     }
     case 'oil': {
-      const t = y - x + 10 * field(x, y, 32) + 4 * field(x, y, 16)
+      const t = y - x + 10 * field(x, y, 32) + 4 * field(x, y, 16) + 18 * field(x, y, 128)
       const ridge = field(x, t, 32, 2) - field(x, t + 1, 32, 2)
-      return ridge * 0.52 + 0.18 * field(x, t, 16, 4) + 0.12 * wash + r * 0.045
+      return ridge * character * 1.04 + 0.18 * field(x, t, 16, 4) + 0.12 * wash + r * 0.045
     }
     case 'pastel':
-      return 0.3 + 0.18 * wash + 0.16 * field(x, y, 4) + 0.22 * r + (r > 0.83 ? 0.25 : 0)
+      return (
+        0.3 +
+        0.18 * wash +
+        0.16 * field(x, y, 4) +
+        0.44 * character * r +
+        (r > 1 - 0.34 * character ? 0.25 : 0)
+      )
     case 'marker': {
-      const t = y + x + 1.6 * field(x, y, 32)
+      const t = y + x + 1.6 * field(x, y, 32) + 4 * field(x, y, 128)
       const band = Math.cos((tau * t) / 16)
       return (
-        0.13 + 0.07 * field(x, t, 64, 8) + 0.04 * field(x, t, 32, 1) - 0.34 * smooth(Math.max(0, band))
+        0.13 +
+        0.07 * field(x, t, 64, 8) +
+        0.04 * field(x, t, 32, 1) -
+        0.68 * character * smooth(Math.max(0, band))
       )
+    }
+    case 'ink': {
+      const flow = y - x + 9 * field(x, y, 64)
+      const pool = wash + 0.42 * field(x, flow, 64, 8)
+      const tide = Math.max(0, 1 - Math.abs(pool + 0.14) * 9)
+      return -0.28 + 0.34 * pool + 0.09 * field(x, flow, 32, 1) - 0.56 * character * tide + 0.05 * r
+    }
+    case 'charcoal': {
+      const drag = field(x, y - x, 32, 2) + 0.45 * field(x, y - x, 64, 8)
+      const dust = r * (0.12 + character * 0.8) + 0.5 * field(x, y, 2) + drag * 0.3
+      return dust > 0.48 ? 0.84 * dust : -0.35 + dust * 0.52 + 0.12 * wash
+    }
+    case 'airbrush': {
+      const mist = field(x, y, 64) + field(x, y, 128) * 0.68
+      const density = (0.07 + 0.4 * character) * (1 + 0.48 * mist)
+      return 0.19 * mist + (Math.abs(r) > 1 - density ? r * 0.54 : 0)
+    }
+    case 'gouache': {
+      const t = y - x + 7 * field(x, y, 64)
+      const bristles = field(x, t, 64, 1)
+      const strokes = field(x, t, 64, 16) + bristles * 0.13
+      return 0.17 + 0.07 * r + character * (Math.round(strokes * 2) * 0.31 + bristles * 0.18)
     }
   }
 }
 
 const tiles = new Map()
 function makeTile(key, sample, finish) {
-  if (tiles.has(key)) return tiles.get(key)
+  if (tiles.has(key)) {
+    const tile = tiles.get(key)
+    tiles.delete(key)
+    tiles.set(key, tile)
+    return tile
+  }
   const c = document.createElement('canvas')
   c.width = c.height = N
   const ctx = c.getContext('2d')
-  const pixels = ctx.createImageData(N, N)
-  const data = pixels.data
-  for (let y = 0; y < N; y++)
-    for (let x = 0; x < N; x++) {
-      const i = index(x, y),
-        value = sample(x, y, noise[i])
-      data[i * 4] = value > 0 ? 255 : 38
-      data[i * 4 + 1] = value > 0 ? 253 : 28
-      data[i * 4 + 2] = value > 0 ? 247 : 39
-      data[i * 4 + 3] = 255 * Math.abs(value)
-    }
-  ctx.putImageData(pixels, 0, 0)
+  if (sample) {
+    const pixels = ctx.createImageData(N, N)
+    const data = pixels.data
+    for (let y = 0; y < N; y++)
+      for (let x = 0; x < N; x++) {
+        const i = index(x, y),
+          value = sample(x, y, noise[i])
+        data[i * 4] = value > 0 ? 255 : 38
+        data[i * 4 + 1] = value > 0 ? 253 : 28
+        data[i * 4 + 2] = value > 0 ? 247 : 39
+        data[i * 4 + 3] = 255 * Math.abs(value)
+      }
+    ctx.putImageData(pixels, 0, 0)
+  }
   finish?.(ctx)
-  if (tiles.size >= 24) tiles.delete(tiles.keys().next().value)
+  if (tiles.size >= 32) tiles.delete(tiles.keys().next().value)
   tiles.set(key, c)
   return c
 }
 
-export function mediumTile(kind) {
-  return makeTile(kind, (x, y, r) => pigment(kind, x, y, r))
+export function mediumTile(kind, character = 0.5) {
+  return makeTile(kind + ':' + character, (x, y, r) => pigment(kind, x, y, r, character))
+}
+
+// Wrap the marks at both seams. A low-frequency field directs neighboring
+// brushstrokes, while the dabs pick up contrasting warm and cool pigments.
+function dabs(ctx, round) {
+  seed = 85917
+  const palette = ['#fff7bf', '#403683', '#ff916c', '#6cffe3', '#266598', '#fffcee']
+  for (let i = 0; i < (round ? 13300 : 5300); i++) {
+    const x = next() * N,
+      y = next() * N
+    const width = 1 + next() * 1.9
+    const length = round ? width : 3.5 + 9 * next()
+    const angle = 1.65 * field(x, y, 64) - 0.56 + next() * 0.6
+    ctx.fillStyle = palette[Math.floor(next() * palette.length)]
+    ctx.globalAlpha = (round ? 0.48 : 0.27) + next() * 0.37
+    ctx.beginPath()
+    for (const u of [x, x + (x < N / 2 ? N : -N)])
+      for (const v of [y, y + (y < N / 2 ? N : -N)]) {
+        if (u < -length || v < -length || u > N + length || v > N + length) continue
+        ctx.moveTo(u, v)
+        ctx.ellipse(u, v, length, width, angle, 0, tau)
+      }
+    ctx.fill()
+  }
+  ctx.globalAlpha = 1
+}
+
+function mosaic(ctx) {
+  const step = 16
+  const vertex = (x, y) => [x + 5 * noise[index(x, y)], y + 5 * noise[index(x + 1, y)]]
+  const glass = ['#d0ffff', '#21365b', '#fff9c6', '#e16952', '#53346e', '#fff']
+  ctx.strokeStyle = '#fff1da'
+  ctx.lineWidth = 1.35
+  for (let y = -step; y <= N; y += step)
+    for (let x = -step; x <= N; x += step) {
+      const value = noise[index(x + 2, y)]
+      ctx.fillStyle = glass[Math.floor(((value + 1) * glass.length) / 2) % glass.length]
+      ctx.globalAlpha = 0.2 + Math.abs(value) * 0.38
+      ctx.beginPath()
+      ctx.moveTo(...vertex(x, y))
+      ctx.lineTo(...vertex(x + step, y))
+      ctx.lineTo(...vertex(x + step, y + step))
+      ctx.lineTo(...vertex(x, y + step))
+      ctx.closePath()
+      ctx.fill()
+      ctx.globalAlpha = 0.76
+      ctx.stroke()
+    }
+  ctx.globalAlpha = 1
+}
+
+function printTone(look, x, y, r) {
+  switch (look) {
+    case 'pop': {
+      const dx = ((x + 4 * (Math.floor(y / 8) % 2)) % 8) - 3.5
+      const dy = (y % 8) - 3.5
+      return -Math.max(0, Math.min(0.95, 2.85 - Math.hypot(dx, dy)))
+    }
+    case 'pixel': {
+      const u = x & ~7,
+        v = y & ~7
+      const band = Math.round(field(u, v, 32) * 2)
+      const dither = (u ^ v) & 8 ? -1 : 1
+      return (band + dither) * 0.17
+    }
+    case 'print': {
+      const line = y + x + 5 * field(x, y, 32) + 1.2 * r
+      return Math.sin((tau * line) / 8) > 0.46 + field(x, y, 16) * 0.53 ? -0.87 : 0.22 + r * 0.17
+    }
+    case 'storybook':
+      return 0.08 + 0.29 * field(x, y, 16) + 0.2 * field(x + y, y, 2, 8) + 0.18 * r
+    case 'wash': {
+      const mist = field(x, y, 128, 64) + 0.68 * field(x, y, 32) + 0.13 * field(x, y, 4)
+      return 0.18 + 0.6 * mist - 0.24 * Math.max(0, 1 - Math.abs(mist) * 13)
+    }
+    case 'vintage':
+      return r > 0.95 ? 0.81 : 0.27 * r + 0.15 * field(x, y, 4) + 0.12 * field(x, y, 128)
+  }
+}
+
+export function lookTile(look) {
+  const key = 'look:' + look
+  if (look === 'mosaic') return makeTile(key, null, mosaic)
+  if (look === 'impression' || look === 'dots')
+    return makeTile(key, null, (ctx) => dabs(ctx, look === 'dots'))
+  return makeTile(key, (x, y, r) => printTone(look, x, y, r))
 }
 
 const heights = new Map()
 export function boardTile({ kind, angle, shadow }) {
   if (!heights.has(kind)) {
     const values = new Float32Array(N * N)
-    for (let i = 0; i < values.length; i++) values[i] = relief(kind, i % N, i >> 8, noise[i])
+    for (let i = 0; i < values.length; i++) values[i] = relief(kind, i % N, Math.floor(i / N), noise[i])
     heights.set(kind, values)
   }
   const surface = heights.get(kind)

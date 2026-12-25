@@ -169,6 +169,7 @@ export function createDrawingActions({
           offset: 0,
           fade: 0,
           medium: 'plain',
+          look: 'plain',
           overpaint: false,
         })
         displayDoc(doc, 'fill')

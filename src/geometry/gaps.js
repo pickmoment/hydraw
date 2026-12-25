@@ -35,21 +35,51 @@ export function checkGaps({ width, height }, dividers, p) {
   if (!(p.x >= 0 && p.y >= 0 && p.x < width && p.y < height)) return
   const seed = Math.floor(p.y) * width + Math.floor(p.x)
   const edges = dividerEdges(dividers, width, height, 0)
-  const queue = new Uint32Array(width * height)
-  const measure = (cuts) => flood(null, width, height, seed, queue, cuts)
+  const measure = (cuts) => flood(null, width, height, seed, cuts)
   const before = measure(edges)
-  const d = before && regionPath(before.region, width, height)
+  const d = before && regionPath(before.region, width, height, 0, before)
   const gaps = []
+  const candidates = []
+  let scratch
+  function trial(list) {
+    scratch ??= new Uint8Array(edges.length)
+    scratch.set(edges)
+    dividerEdges(
+      list.map((c) => c.bridge),
+      width,
+      height,
+      0,
+      scratch,
+    )
+    const after = measure(scratch)
+    return after && after.size !== before?.size ? after : null
+  }
   let trials = 0
   for (const candidate of bridges(dividers, p)) {
     if (++trials > maxTrials) break
-    const cuts = dividerEdges([candidate.bridge], width, height, 0, edges.slice())
-    const after = measure(cuts)
+    candidates.push(candidate)
+    const after = trial([candidate])
     // A new edge can only remove pixels from a closed component. Equal counts
     // mean identical regions. An open component must become paintable.
-    if (!after || after.size === before?.size) continue
-    const path = regionPath(after.region, width, height)
+    if (!after) continue
+    const path = regionPath(after.region, width, height, 0, after)
     if (path && path !== d) gaps.push({ ...candidate, d: path, size: after.size })
   }
-  return { d, size: before?.size, gaps, limited: trials > maxTrials }
+  const result = { d, size: before?.size, gaps, limited: trials > maxTrials }
+  // Keep independent choices separate. Only offer an explicit group when
+  // closing a single gap can't help. Remove every unnecessary bridge first.
+  if (!gaps.length && candidates.length > 1) {
+    let after = trial(candidates)
+    if (after) {
+      for (let i = candidates.length - 1; i >= 0 && candidates.length > 2; i--) {
+        const smaller = trial(candidates.toSpliced(i, 1))
+        if (!smaller) continue
+        after = smaller
+        candidates.splice(i, 1)
+      }
+      const path = regionPath(after.region, width, height, 0, after)
+      if (path && path !== d) result.group = { bridges: candidates, size: after.size, d: path }
+    }
+  }
+  return result
 }

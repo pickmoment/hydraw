@@ -1,7 +1,7 @@
 import { penStyleFields } from '../geometry/pen-style.js'
 
 // Keep the portable outline alongside editable sources. Omit runtime caches.
-const documentFields = ['docId', 'name', 'width', 'height', 'bg', 'sketchId']
+const documentFields = ['docId', 'name', 'width', 'height', 'bg', 'sketchId', 'look', 'lookStrength']
 const boardFields = ['kind', 'strength', 'scale', 'angle', 'shadow']
 const layerFields = ['id', 'name', 'role', 'opacity', 'visible', 'locked', 'blend', 'clip']
 const itemFields = [
@@ -21,6 +21,7 @@ const itemFields = [
   'rasterWidth',
   'rasterHeight',
   'workOnly',
+  'bucket',
 ]
 const gradientFields = ['type', 'angle', 'end', 'startAlpha', 'endAlpha', 'x1', 'y1', 'x2', 'y2']
 const itemLists = ['contourFills', 'cuts', 'm', 'groups']
@@ -38,7 +39,20 @@ const textFields = [
   'width',
   'height',
 ]
-const coatFields = ['fill', 'medium', 'strength', 'offset', 'fade', 'edgeAlpha', 'coatOpacity']
+const coatFields = [
+  'fill',
+  'medium',
+  'strength',
+  'character',
+  'grainScale',
+  'grainAngle',
+  'look',
+  'lookStrength',
+  'offset',
+  'fade',
+  'edgeAlpha',
+  'coatOpacity',
+]
 const patchFields = ['d', 'stroke']
 const touchFields = ['strength', 'width', 'clip']
 const touchPointFields = ['x', 'y']

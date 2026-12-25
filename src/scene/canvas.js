@@ -2,6 +2,7 @@ import { evaluate, paintPasses } from './object.js'
 import { rasterImage } from './raster.js'
 import { pencilTile } from './pencil.js'
 import { paintLayers, tilePattern } from '../effects/paint.js'
+import { applyLooks } from '../effects/looks.js'
 import { edgeBands } from '../effects/edges.js'
 export { colored } from './object.js'
 
@@ -83,7 +84,7 @@ function gradientFill(ctx, { color, gradient: { type, line, end, startAlpha = 1,
   return fill
 }
 
-function drawPaint(ctx, view, p, board) {
+function drawPaint(ctx, view, p, layers) {
   const mark = (style) => {
     if (p.stroke) {
       ctx.strokeStyle = style
@@ -106,26 +107,39 @@ function drawPaint(ctx, view, p, board) {
         ? pencil(ctx, p.color, view.texture)
         : p.color,
   )
-  if (p.medium && p.strength) {
+  if (layers.length) {
     ctx.save()
     const alpha = ctx.globalAlpha
-    for (const layer of paintLayers(p, board, view.transform)) {
+    for (const layer of layers) {
       ctx.globalAlpha = alpha * layer.strength
+      if (layer.width) {
+        ctx.save()
+        ctx.clip(paintPath(p), p.rule)
+        ctx.strokeStyle = layer.color
+        ctx.lineWidth = layer.width
+        ctx.stroke(paintPath(p))
+        ctx.restore()
+        continue
+      }
+      if (layer.stops) {
+        const bands = ctx.createLinearGradient(...layer.line)
+        for (const [offset, color, opacity] of layer.stops)
+          bands.addColorStop(
+            offset,
+            color +
+              Math.round(opacity * 255)
+                .toString(16)
+                .padStart(2, '0'),
+          )
+        mark(bands)
+        continue
+      }
       if (layer.clip) {
         ctx.save()
         ctx.clip(path(layer.clip), 'evenodd')
       }
       mark(tilePattern(ctx, layer))
       if (layer.clip) ctx.restore()
-    }
-    if (p.medium === 'watercolor' && !p.stroke) {
-      ctx.clip(path(p.d), p.rule)
-      ctx.strokeStyle = '#332044'
-      for (const width of [10, 4, 1.5]) {
-        ctx.globalAlpha = alpha * p.strength * 0.12
-        ctx.lineWidth = width
-        ctx.stroke(path(p.d))
-      }
     }
     ctx.restore()
   }
@@ -157,13 +171,18 @@ function edgeMask(ctx, p) {
 }
 
 // Composite pigment and grain together before applying the face alpha.
-function compositePaint(ctx, view, p, board) {
+function compositePaint(ctx, view, p, layers) {
   const tile = bitmap(1, ctx.canvas)
   const g = tile.getContext('2d')
   g.setTransform(ctx.getTransform())
   g.lineJoin = g.lineCap = 'round'
   const fade = p.gradient?.startAlpha < 1 || p.gradient?.endAlpha < 1
-  drawPaint(g, view, fade ? { ...p, gradient: { ...p.gradient, startAlpha: 1, endAlpha: 1 } } : p, board)
+  drawPaint(
+    g,
+    view,
+    fade ? { ...p, gradient: { ...p.gradient, startAlpha: 1, endAlpha: 1 } } : p,
+    layers,
+  )
   if (fade) {
     g.globalCompositeOperation = 'destination-in'
     const screen = new Path2D()
@@ -200,19 +219,21 @@ function drawContent(ctx, view, paints, board) {
     return
   }
   ctx.lineJoin = ctx.lineCap = 'round'
-  for (const p of paintPasses(paints)) {
+  for (const source of paintPasses(paints)) {
+    const p = applyLooks(source, board)
+    const layers = paintLayers(p, board, view.transform, view.geometry, view.texture)
     const translucent = p.coatOpacity < 1
     if (p.clip || translucent) ctx.save()
     if (p.clip) ctx.clip(path(p.clip.d), p.clip.rule)
     if (translucent) ctx.globalAlpha *= p.coatOpacity
     if (
-      (translucent && p.medium && p.strength) ||
+      (ctx.globalAlpha < 1 && layers.length) ||
       p.fade ||
       p.offset ||
-      (p.medium && (p.gradient?.startAlpha < 1 || p.gradient?.endAlpha < 1))
+      (layers.length && (p.gradient?.startAlpha < 1 || p.gradient?.endAlpha < 1))
     )
-      compositePaint(ctx, view, p, board)
-    else drawPaint(ctx, view, p, board)
+      compositePaint(ctx, view, p, layers)
+    else drawPaint(ctx, view, p, layers)
     if (p.clip || translucent) ctx.restore()
   }
   ctx.restore()

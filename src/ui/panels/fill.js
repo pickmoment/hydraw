@@ -3,9 +3,31 @@ import { resolveFillReference, exclusionReason } from '../../scene/index.js'
 import { escape as esc } from '../../shared/escape.js'
 import { icon } from '../icons.js'
 import { pickerHex } from '../../scene/gradient.js'
-import { mediumChoices } from './board.js'
+import { faceLookChoices, mediumChoices, paintSample } from './board.js'
 import { sketchReference } from '../sketches.js'
 import { gapRadius } from '../../geometry/gaps.js'
+
+export const fillCursorModes = {
+  detail: '자세히',
+  compact: '간단히',
+  minimal: '도구 모양만',
+  auto: '자동',
+}
+
+export const fillCursorPositions = { smart: '자동', above: '위쪽', below: '아래쪽' }
+
+const materialCharacter = {
+  watercolor: '물감 고임',
+  pencil: '빗금 밀도',
+  crayon: '왁스 틈',
+  oil: '붓자국 굴곡',
+  pastel: '가루감',
+  marker: '겹친 획',
+  ink: '먹물 고임',
+  charcoal: '가루감',
+  airbrush: '분사 밀도',
+  gouache: '불투명도 대비',
+}
 
 function layerChoices(layers, ids, { checkbox, reopen, $ }, updateCursor) {
   return [...layers]
@@ -53,44 +75,36 @@ export function edgeSettings({ range, note }, fade, alpha, change, end, limit = 
 }
 
 function faceSettings({ state: s, input, color }, controls) {
-  const { segment, range, note, colorWell, reopen, cmd, $ } = controls
+  const { segment, range, note, colorWell, reopen, cmd, $, preview, drawPreviews, advanced } = controls
   const style = s.fillStyle
   const refresh = () => input.fill.updateStyle(true)
-  const preview = () => {
-    const stop = (c, alpha) =>
-      c +
-      Math.round(alpha * 255)
-        .toString(16)
-        .padStart(2, '0')
-    const stops = stop(pickerHex(s.color), style.startAlpha) + ',' + stop(style.end, style.endAlpha)
-    return style.type === 'linear'
-      ? `linear-gradient(to right,${stops})`
-      : `radial-gradient(circle,${stops})`
-  }
-  const slider = (title, key, min = 0) =>
+  const slider = (title, key, min = 0, max = 100, unit = '%', factor = 100) =>
     range(
       title,
-      style[key] * 100,
+      style[key] * factor,
       (v) => {
-        style[key] = v / 100
-        if (key === 'coatOpacity') input.updateDrawingCursor()
-        if (key === 'strength') controls.drawPreviews()
-        const bar = $('[data-fill-preview]')
-        if (bar) bar.style.background = preview()
+        style[key] = v / factor
+        const guidance = $(`[data-fill-zero="${key}"]`)
+        if (guidance) guidance.hidden = v !== 0
+        drawPreviews()
         input.fill.updateStyle()
+        input.updateDrawingCursor()
       },
       min,
-      100,
-      '%',
+      max,
+      unit,
       refresh,
     )
+  const zero = (key, message) =>
+    `<p class="small" data-fill-zero="${key}"${style[key] !== 0 ? ' hidden' : ''}>${message}</p>`
   let body = segment(
     { replace: '덮어칠하기', over: '덧칠하기' },
     style.overpaint ? 'over' : 'replace',
     (k) => {
       if (style.overpaint === (k === 'over')) return
-      input.fill.clear()
+      if (!s.editingFill) input.fill.clear()
       style.overpaint = k === 'over'
+      if (s.editingFill) refresh()
       input.overlay()
     },
   )
@@ -101,7 +115,11 @@ function faceSettings({ state: s, input, color }, controls) {
   body +=
     '<h3>채색 방식</h3>' +
     segment(fillModes, style.type, (k) => {
-      if (k === 'solid' || style.type === 'solid') input.fill.clear()
+      if (k === style.type) return
+      if (k === 'solid' || style.type === 'solid') {
+        input.fill.changeMode(k)
+        return
+      }
       style.type = k
       refresh()
       input.overlay()
@@ -110,7 +128,9 @@ function faceSettings({ state: s, input, color }, controls) {
     body +=
       `<div class="fill-stops">` +
       colorWell('시작 색', pickerHex(s.color), color) +
-      `<div class="fill-checker"><div data-fill-preview style="background:${preview()}"></div></div>` +
+      '<div class="fill-checker" role="img" aria-label="그라데이션 미리보기">' +
+      preview((c) => paintSample(c, s, { d: 'M0 0H80V24H0Z' }), 160, 48) +
+      '</div>' +
       colorWell('끝 색', style.end, (v) => {
         style.end = v
         refresh()
@@ -120,15 +140,7 @@ function faceSettings({ state: s, input, color }, controls) {
       slider('시작 불투명도', 'startAlpha') +
       slider('끝 불투명도', 'endAlpha') +
       (s.fillFace
-        ? cmd(
-            '그라데이션 편집 완료',
-            () => {
-              input.fill.clear()
-              input.overlay()
-              reopen()
-            },
-            'soft',
-          )
+        ? ''
         : note(
             (style.type === 'linear'
               ? '드래그해 방향과 길이를 정하세요.'
@@ -136,7 +148,26 @@ function faceSettings({ state: s, input, color }, controls) {
           ))
   }
   body += mediumChoices(s, controls, refresh)
-  if (style.medium !== 'plain') body += slider('화풍 강도', 'strength')
+  if (style.medium !== 'plain')
+    body +=
+      slider('재료 강도', 'strength') +
+      zero('strength', '재료 강도가 0%이면 재료의 결이 표시되지 않아요.') +
+      advanced(
+        'fill-grain',
+        slider('재료 결 크기', 'grainScale', 25, 400) +
+          slider('재료 결 방향', 'grainAngle', 0, 360, '°', 1) +
+          slider(materialCharacter[style.medium] ?? '재료 표현', 'character'),
+        '재료 결 설정',
+      )
+  body += advanced(
+    'fill-look',
+    faceLookChoices(s, controls, refresh) +
+      (style.look && style.look !== 'plain'
+        ? slider('면 화풍 강도', 'lookStrength') +
+          zero('lookStrength', '면 화풍 강도가 0%이면 화풍 효과가 표시되지 않아요.')
+        : ''),
+    '면 화풍 선택',
+  )
   const edges =
     edgeSettings(
       controls,
@@ -145,6 +176,7 @@ function faceSettings({ state: s, input, color }, controls) {
       (key, v) => {
         style[key] = v
         input.fill.updateStyle()
+        input.updateDrawingCursor()
       },
       refresh,
     ) +
@@ -154,6 +186,7 @@ function faceSettings({ state: s, input, color }, controls) {
       (v) => {
         style.offset = v
         input.fill.updateStyle()
+        input.updateDrawingCursor()
       },
       -32,
       32,
@@ -162,16 +195,55 @@ function faceSettings({ state: s, input, color }, controls) {
     ) +
     note('확장이 음수면 안쪽으로, 양수면 바깥쪽으로 경계를 옮겨요.')
   body += controls.advanced('fill-edges', edges, '경계 선명도와 확장')
-  if (style.type === 'solid' && s.fillFace)
-    body += cmd(
-      '채색 편집 완료',
-      () => {
-        input.fill.clear()
-        reopen()
-      },
-      'soft',
-    )
   return body
+}
+
+function fillOptions({ state, input, preference }, { advanced, checkbox, sel, range }) {
+  const style = state.fillStyle
+  const option = (label, key) =>
+    `<label class="line option">${label}${checkbox(style[key], (on) => {
+      style[key] = on
+      if (key === 'preview' || key === 'protectLines') input.fill.hover(null)
+      if (key === 'protectLines') state.fillCheck?.refresh?.()
+      input.overlay()
+    })}</label>`
+  const cursorPreference = (key, value) => {
+    preference(key, value)
+    input.updateDrawingCursor()
+  }
+  return advanced(
+    'fill-options',
+    option('선화 보호', 'protectLines') +
+      option('드래그로 연속 채우기', 'continuous') +
+      option('채울 영역 미리보기', 'preview') +
+      `<label class="ref-scope"><h3>채우기 커서 표시</h3>${sel(
+        '채우기 커서 표시',
+        fillCursorModes,
+        state.fillCursor,
+        (mode) => cursorPreference('fillCursor', mode),
+      )}</label>` +
+      `<label class="ref-scope"><h3>커서 설명 위치</h3>${sel(
+        '커서 설명 위치',
+        fillCursorPositions,
+        state.fillCursorPlacement,
+        (mode) => cursorPreference('fillCursorPlacement', mode),
+      )}</label>` +
+      range(
+        '커서 불투명도',
+        state.fillCursorOpacity,
+        (value) => cursorPreference('fillCursorOpacity', value),
+        40,
+        100,
+      ) +
+      range(
+        '커서 글자 크기',
+        state.fillCursorFont,
+        (value) => cursorPreference('fillCursorFont', value),
+        80,
+        130,
+      ),
+    '채우기 옵션',
+  )
 }
 
 export function fillSettings(context, controls) {
@@ -231,30 +303,34 @@ export function fillSettings(context, controls) {
   if (!state.showDividers && dividers?.length && !blocked && !warning)
     body +=
       '<button class="soft" data-action="toggleSketch">숨긴 밑그림도 경계에 포함돼요 · 선 표시</button>'
+  body += cmd(
+    icon('ScanSearch', 17) + (state.fillCheck ? '영역 확인 끝내기' : '영역 확인'),
+    () => {
+      context.close()
+      if (state.fillCheck) state.fillCheck.close()
+      else input.fill.checkArea()
+    },
+    state.fillCheck ? 'active' : 'soft',
+    '',
+    !!warning,
+  )
   if (sketchOnly) {
-    body += cmd(
-      icon('ScanSearch', 17) + (state.fillCheck ? '영역 확인 끝내기' : '영역 확인'),
-      () => {
-        context.close()
-        if (state.fillCheck) state.fillCheck.close()
-        else input.fill.checkArea()
-      },
-      state.fillCheck ? 'active' : 'soft',
-      '',
-      !!warning,
-    )
     if (!warning)
       body += note(
         `캔버스를 눌러 칠해질 면과 ${gapRadius}px 이내의 틈을 찾아보세요. 연결하면 현재 레이어에 밑그림 선이 추가돼요.`,
       )
-  } else if (dividers?.length)
-    body += note('채색 경계를 밑그림으로 바꾸면 영역과 틈을 확인할 수 있어요.')
+  } else if (!warning)
+    body += note(
+      '열린 곳을 누르면 더 큰 틈새 허용치로 닫히는지 확인해요.' +
+        (dividers?.length ? ' 밑그림 틈을 연결하려면 경계를 밑그림으로 바꾸세요.' : ''),
+    )
   if (!sketchOnly)
     body += range(
       '틈새 허용치',
       state.gap,
       (v) => {
         state.gap = v
+        state.fillCheck?.refresh?.()
         input.updateDrawingCursor()
       },
       0,
@@ -263,14 +339,52 @@ export function fillSettings(context, controls) {
     )
   return (
     body +
+    cmd('선화 아래 채색 레이어 추가', () => input.fill.addLayer(), 'soft') +
+    '<div class="fill-face-actions">' +
+    [
+      ['edit', '칠한 면 편집'],
+      ['copy', '면 스타일 복사'],
+    ]
+      .map(([mode, label]) =>
+        cmd(
+          label,
+          () => {
+            if (state.panel === 'tool') context.close()
+            input.fill.pickStyle(mode)
+          },
+          'soft',
+          '',
+          false,
+          state.fillPick === mode,
+        ),
+      )
+      .join('') +
+    '</div>' +
+    (state.fillPick === 'edit'
+      ? note('편집할 면을 누르세요.')
+      : state.fillPick === 'copy'
+        ? note('스타일을 가져올 면을 누르세요.')
+        : '') +
+    (state.fillFace
+      ? cmd(
+          state.fillStyle.type === 'solid' ? '채색 편집 완료' : '그라데이션 편집 완료',
+          () => {
+            input.fill.clear()
+            input.overlay()
+            reopen()
+          },
+          'soft',
+        )
+      : '') +
     rule +
     faceSettings(context, controls) +
-    rule +
+    fillOptions(context, controls) +
     cmd(
       '현재 색을 배경에 적용',
       () => {
         state.doc.bg = state.color
         commit()
+        controls.drawPreviews()
       },
       'soft',
     )

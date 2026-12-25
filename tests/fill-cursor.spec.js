@@ -1,0 +1,52 @@
+import { expect, test } from '@playwright/test'
+import { setup } from './canvas-helpers.js'
+
+test('keyboard-operated cursor settings update the drawing cursor and survive reload', async ({
+  page,
+}) => {
+  await setup(page, '<rect x="200" y="200" width="800" height="500" fill="pink"/>')
+  await page.keyboard.press('f')
+  const art = page.locator('#art')
+  const cursor = page.locator('#pen-cursor')
+  const label = cursor.locator('.pen-cursor-label')
+  const properties = page.locator('#properties')
+  const options = properties.locator('.fill-options')
+  const display = options.getByLabel('채우기 커서 표시')
+
+  await art.hover()
+  await expect(cursor).toHaveAttribute('data-fill-display', 'detail')
+  await expect(label.locator('[data-fill-destination]')).toBeVisible()
+  await options.locator('summary').press('Enter')
+  await display.press('ArrowDown')
+  await expect(cursor).toHaveAttribute('data-fill-display', 'compact')
+  await expect(label.locator('[data-fill-medium]')).toBeVisible()
+  await expect(label.locator('[data-fill-destination]')).toBeHidden()
+  await display.press('ArrowDown')
+  await expect(label).toBeHidden()
+  await expect(cursor.locator('.pen-cursor-pointer')).toBeVisible()
+
+  await display.press('ArrowDown')
+  await expect(display).toHaveValue('auto')
+  await expect(cursor).toHaveAttribute('data-fill-display', 'detail')
+  const { x, y } = await art.boundingBox()
+  await page.mouse.move(x + 30, y + 30)
+  await expect(cursor).toHaveAttribute('data-fill-display', 'compact')
+  await expect(cursor).toHaveAttribute('data-fill-display', 'detail')
+  await art.hover()
+  await expect(cursor).toHaveAttribute('data-fill-display', 'detail')
+  const opacity = options.getByRole('slider', { name: '커서 불투명도' })
+  await opacity.press('Home')
+  await expect(label).toHaveCSS('opacity', '0.4')
+  await options.getByLabel('커서 설명 위치').press('ArrowDown')
+  await expect(cursor).toHaveClass(/above/)
+
+  await page.reload()
+  await art.waitFor()
+  await page.keyboard.press('f')
+  await art.hover()
+  await options.locator('summary').press('Enter')
+  await expect(display).toHaveValue('auto')
+  await expect(opacity).toHaveValue('40')
+  await expect(options.getByLabel('커서 설명 위치')).toHaveValue('above')
+  await expect(label).toHaveCSS('opacity', '0.4')
+})

@@ -1,4 +1,4 @@
-import { boards, media, newBoard } from '../../effects/materials.js'
+import { boards, looks, media, newBoard, styledBoard } from '../../effects/materials.js'
 import { drawBoard } from '../../effects/paint.js'
 import { drawItem } from '../../scene/canvas.js'
 import { pickerHex } from '../../scene/gradient.js'
@@ -6,19 +6,84 @@ import { pickerHex } from '../../scene/gradient.js'
 // Render the same stroke for every medium so only the paint changes.
 const swatch =
   'M6 24Q3 18 12 13Q36 3 66 5L61 8L70 9L66 11Q78 15 69 20L73 23L63 25Q40 32 15 31L20 28L7 29L10 25Z'
-function sample(c, board, bg, medium, color, strength) {
+export function paintSample(c, state, options = {}) {
+  const { d = swatch, touches, doc = state.doc } = options
+  const style = { ...state.fillStyle, ...options }
   const ctx = c.getContext('2d')
+  const w = c.width / 2
+  const h = c.height / 2
+  const board = styledBoard(doc)
+  const fill = pickerHex(state.color)
+  const radial = style.type === 'radial'
+  const gradient =
+    style.type === 'solid'
+      ? undefined
+      : {
+          type: style.type,
+          end: style.end,
+          startAlpha: style.startAlpha,
+          endAlpha: style.endAlpha,
+          x1: radial ? w / 2 : 0,
+          y1: h / 2,
+          x2: radial ? w / 2 + Math.min(w, h) / 2 : w,
+          y2: h / 2,
+        }
+  ctx.resetTransform()
+  ctx.clearRect(0, 0, c.width, c.height)
   ctx.setTransform(2, 0, 0, 2, 0, 0)
-  ctx.fillStyle = bg
-  ctx.fillRect(0, 0, c.width / 2, c.height / 2)
-  if (medium) drawItem(ctx, { d: swatch, fill: color, medium, strength }, board)
+  ctx.fillStyle = doc.bg
+  ctx.fillRect(0, 0, w, h)
+  if (style.overpaint) {
+    ctx.save()
+    ctx.clip(new Path2D(d))
+    ctx.fillStyle = fill
+    ctx.globalAlpha = 0.18
+    ctx.fillRect(w / 2, 0, w / 2, h)
+    ctx.restore()
+  }
+  drawItem(
+    ctx,
+    {
+      d,
+      fill,
+      gradient,
+      medium: style.medium === 'plain' ? undefined : style.medium,
+      strength: style.strength,
+      look: style.look,
+      lookStrength: style.lookStrength,
+      grainScale: style.grainScale,
+      grainAngle: style.grainAngle,
+      character: style.character,
+      coatOpacity: style.overpaint ? style.coatOpacity : undefined,
+      touches,
+    },
+    board,
+  )
   drawBoard(ctx, board, 2)
 }
 
-function choices(title, options, selected, select, draw, { cmd, preview, reopen }, height) {
+function boardSample(c, doc) {
+  const ctx = c.getContext('2d')
+  ctx.resetTransform()
+  ctx.clearRect(0, 0, c.width, c.height)
+  ctx.fillStyle = doc.bg
+  ctx.fillRect(0, 0, c.width, c.height)
+  drawBoard(ctx, styledBoard(doc), 2)
+}
+
+function choices(
+  title,
+  options,
+  selected,
+  select,
+  draw,
+  { cmd, preview, reopen },
+  height,
+  plainLabel = '기본',
+) {
   const button = (key) =>
     cmd(
-      (key === 'plain' ? '' : preview((c) => draw(c, key), 160, height)) + options[key].name,
+      key === 'plain' ? plainLabel : preview((c) => draw(c, key), 160, height) + options[key].name,
       () => {
         select(key)
         reopen()
@@ -37,21 +102,47 @@ function choices(title, options, selected, select, draw, { cmd, preview, reopen 
 export function mediumChoices(s, controls, refresh) {
   const style = s.fillStyle
   return choices(
-    '화풍',
+    '채색 재료',
     media,
     style.medium,
     (k) => {
+      if (k !== style.medium) {
+        style.character = 0.5
+        if (!style.strength && k !== 'plain') style.strength = 0.7
+      }
       style.medium = k
       refresh()
     },
-    (c, key) => sample(c, s.doc.board, s.doc.bg, key, s.color, style.strength),
+    (c, medium) =>
+      paintSample(c, s, {
+        medium,
+        strength: medium === style.medium ? style.strength : style.strength || 0.7,
+        character: medium === style.medium ? style.character : 0.5,
+      }),
     controls,
     72,
   )
 }
 
+export function faceLookChoices(s, controls, refresh) {
+  const style = s.fillStyle
+  return choices(
+    '면 화풍',
+    looks,
+    style.look ?? 'plain',
+    (look) => {
+      style.look = look
+      refresh()
+    },
+    (c, look) => paintSample(c, s, { look }),
+    controls,
+    72,
+    '기본 면 화풍',
+  )
+}
+
 export function boardPanel({ state, paint, commit }, controls) {
-  const { range, advanced, colorWell, note } = controls
+  const { range, advanced, colorWell, $ } = controls
   const doc = state.doc
   const board = doc.board
   const kind = board?.kind ?? 'plain'
@@ -67,7 +158,7 @@ export function boardPanel({ state, paint, commit }, controls) {
     boards,
     kind,
     setKind,
-    (c, k) => sample(c, newBoard(k), boards[k].color),
+    (c, k) => boardSample(c, { ...doc, board: newBoard(k), bg: boards[k].color }),
     controls,
     100,
   )
@@ -86,6 +177,7 @@ export function boardPanel({ state, paint, commit }, controls) {
         (v) => {
           doc.board = { ...doc.board, [key]: v / factor }
           paint()
+          controls.drawPreviews()
         },
         min,
         max,
@@ -98,10 +190,43 @@ export function boardPanel({ state, paint, commit }, controls) {
       slider('scale', '결 크기', 50, 300) +
       advanced('board-light', slider('angle', '광원 방향', 0, 360) + slider('shadow', '결 그림자'))
   }
-  return (
-    body +
-    note(
-      '그림판을 바꾸면 그림 전체에 재질과 기본 배경색이 적용됩니다. 면마다 다른 화풍은 채우기에서 고르세요.',
-    )
+  const wholeLook = choices(
+    '그림 전체 화풍',
+    looks,
+    doc.look ?? 'plain',
+    (look) => {
+      if (look === (doc.look ?? 'plain')) return
+      if (look === 'plain') {
+        delete doc.look
+        delete doc.lookStrength
+      } else {
+        doc.look = look
+        doc.lookStrength ??= 0.5
+      }
+      commit()
+    },
+    (c, look) => paintSample(c, state, { look: 'plain', doc: { ...doc, look } }),
+    controls,
+    72,
+    '기본 전체 화풍',
   )
+  const strength =
+    doc.look && doc.look !== 'plain'
+      ? range(
+          '그림 전체 화풍 강도',
+          (doc.lookStrength ?? 0.5) * 100,
+          (v) => {
+            doc.lookStrength = v / 100
+            $('[data-whole-look-zero]').hidden = v !== 0
+            paint()
+            controls.drawPreviews()
+          },
+          0,
+          100,
+          '%',
+          commit,
+        ) +
+        `<p class="small" data-whole-look-zero${doc.lookStrength !== 0 ? ' hidden' : ''}>그림 전체 화풍 강도가 0%이면 화풍 효과가 표시되지 않아요.</p>`
+      : ''
+  return body + advanced('whole-look', wholeLook + strength, '그림 전체 화풍')
 }

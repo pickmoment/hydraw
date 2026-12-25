@@ -16,6 +16,35 @@ export const media = {
   oil: { name: '유화', tooth: 0.35 },
   pastel: { name: '파스텔', tooth: 1.1 },
   marker: { name: '마카', tooth: 0.18 },
+  ink: { name: '먹물', tooth: 0.62 },
+  charcoal: { name: '목탄', tooth: 1.23 },
+  airbrush: { name: '에어브러시', tooth: 0.15 },
+  gouache: { name: '과슈', tooth: 0.44 },
+}
+
+export const looks = {
+  plain: { name: '기본' },
+  flat: { name: '플랫' },
+  cel: { name: '셀 채색' },
+  impression: { name: '인상주의' },
+  dots: { name: '점묘화' },
+  wash: { name: '수묵화' },
+  storybook: { name: '동화책' },
+  pop: { name: '팝아트' },
+  vintage: { name: '빈티지' },
+  mosaic: { name: '모자이크' },
+  print: { name: '판화' },
+  pixel: { name: '픽셀 아트' },
+}
+
+export function hasLook(source) {
+  return source?.look && source.look !== 'plain' && source.lookStrength !== 0
+}
+
+// Keep the document finish out of the persisted board and individual paints.
+export function styledBoard(doc) {
+  if (!hasLook(doc)) return doc.board
+  return { kind: 'plain', ...doc.board, look: doc.look, lookStrength: doc.lookStrength ?? 0.5 }
 }
 
 export function newBoard(kind) {

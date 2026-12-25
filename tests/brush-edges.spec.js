@@ -362,7 +362,7 @@ test('direction brush leaves unpainted space, ink and plain color alone', async 
   await drag(400, 120, 490, 350)
   await drag(75, 100, 350, 400)
   await drag(350, 400, 750, 400)
-  await expect(page.locator('#toast')).toContainText('화풍')
+  await expect(page.locator('#toast')).toContainText('채색 재료')
   expect((await save(page)).every((i) => !i.touches)).toBe(true)
 })
 

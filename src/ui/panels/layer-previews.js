@@ -1,9 +1,11 @@
 import { drawItem } from '../../scene/index.js'
 import { pendingImages } from '../../scene/raster.js'
+import { styledBoard } from '../../effects/materials.js'
 
 const previews = new WeakMap()
 export function drawLayerPreviews(panel, doc, frame) {
-  const board = JSON.stringify(frame.board)
+  const surface = styledBoard(doc)
+  const board = JSON.stringify(styledBoard(frame))
   const clear = panel.querySelector('.layer-clear')
   panel.querySelectorAll('.layerRow canvas').forEach((c, j) => {
     const index = doc.layers.length - 1 - j
@@ -41,7 +43,7 @@ export function drawLayerPreviews(panel, doc, frame) {
     ctx.clip()
     const paint = () => {
       ctx.clearRect(0, 0, doc.width, doc.height)
-      for (const item of items) drawItem(ctx, item, doc.board)
+      for (const item of items) drawItem(ctx, item, surface)
       ctx.strokeStyle = '#089bd9'
       ctx.lineWidth = 1.6 / s
       for (const d of next.dividers ?? []) ctx.stroke(new Path2D(d))

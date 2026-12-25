@@ -7,6 +7,7 @@ import { selectedItems } from '../../scene/selection.js'
 import { geometryFields, bindGeometry } from './geometry.js'
 import { pickerHex } from '../../scene/gradient.js'
 import { fingerSettings, fingerPreferences } from './finger.js'
+import { fillCursorModes, fillCursorPositions } from './fill.js'
 
 const storageKey = 'hydraw-studio-view'
 const desktop = matchMedia('(min-width: 900px) and (min-height: 600px)')
@@ -36,6 +37,10 @@ export function createStudio(context, panels) {
   s.dots = false
   s.smartGuides = true
   s.selectAllLayers = false
+  s.fillCursor = 'detail'
+  s.fillCursorPlacement = 'smart'
+  s.fillCursorOpacity = 100
+  s.fillCursorFont = 100
   let savedFinger
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey)) || {}
@@ -47,6 +52,13 @@ export function createStudio(context, panels) {
     s.selectAllLayers = saved.selectAllLayers === true
     s.showDividers = saved.showDividers !== false
     if (['sketch', 'art', 'both'].includes(saved.fillBoundary)) s.fillBoundary = saved.fillBoundary
+    if (Object.hasOwn(fillCursorModes, saved.fillCursor)) s.fillCursor = saved.fillCursor
+    if (Object.hasOwn(fillCursorPositions, saved.fillCursorPlacement))
+      s.fillCursorPlacement = saved.fillCursorPlacement
+    if (Number.isFinite(saved.fillCursorOpacity))
+      s.fillCursorOpacity = Math.max(40, Math.min(100, saved.fillCursorOpacity))
+    if (Number.isFinite(saved.fillCursorFont))
+      s.fillCursorFont = Math.max(80, Math.min(130, saved.fillCursorFont))
     if (saved.traceScope === 'current') s.traceScope = 'current'
   } catch {}
   s.finger = fingerPreferences(savedFinger)
@@ -86,6 +98,10 @@ export function createStudio(context, panels) {
           selectAllLayers: s.selectAllLayers,
           showDividers: s.showDividers,
           fillBoundary: s.fillBoundary,
+          fillCursor: s.fillCursor,
+          fillCursorPlacement: s.fillCursorPlacement,
+          fillCursorOpacity: s.fillCursorOpacity,
+          fillCursorFont: s.fillCursorFont,
           traceScope: s.traceScope,
           finger: s.finger,
         }),

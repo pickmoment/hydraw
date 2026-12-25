@@ -1,5 +1,7 @@
 import { drawModes, fillModes, fillScopes, fillBoundaries, tools } from '../ui/tool-labels.js'
-import { exclusionReason } from '../scene/fill-reference.js'
+import { resolveFillReference } from '../scene/fill-reference.js'
+import { looks, media } from '../effects/materials.js'
+import { pickerHex } from '../scene/gradient.js'
 import { penOutline } from '../geometry/pen.js'
 import { penPresets } from '../geometry/pen-style.js'
 import { grainPattern } from '../scene/pencil.js'
@@ -8,12 +10,53 @@ import { icon, toolArt } from '../ui/icons.js'
 import { dividerRadius } from './sketch.js'
 
 const pointerSize = 22
+const percent = (opacity) => Math.round(opacity * 100) + '%'
+
+function setText(element, text) {
+  if (element.textContent !== text) element.textContent = text
+}
+
+function status(element, text) {
+  element.hidden = !text
+  setText(element, text)
+}
+
+function fitTooltip(x, y, dx, dy, width, height, area, paper, placement) {
+  const clamp = (v, min, max) => Math.max(min, Math.min(v, max))
+  let best
+  for (const above of [false, true]) {
+    const top = above ? y - dy - height : y + dy
+    for (const left of [false, true]) {
+      const start = left ? x - dx - width : x + dx
+      const u = clamp(start, area.left + 4, area.right - width - 4)
+      const v = clamp(top, area.top + 4, area.bottom - height - 4)
+      const coveredWidth = Math.max(0, Math.min(u + width, paper.right) - Math.max(u, paper.left))
+      const coveredHeight = Math.max(0, Math.min(v + height, paper.bottom) - Math.max(v, paper.top))
+      const displaced = Math.abs(start - u) + Math.abs(top - v)
+      const preferred = placement === 'above' ? above : placement === 'below' ? !above : true
+      const score =
+        displaced * 2 + (coveredWidth * coveredHeight) / (width * height) + (preferred ? 0 : 2)
+      if (!best || score < best.score) best = { u, v, left, above, score }
+    }
+  }
+  return best
+}
 
 export function createDrawingCursor({ state, stage, art, coords, isDrawing, suspended }) {
   const cursor = stage.querySelector('#pen-cursor')
+  const rail = stage.querySelector('#rail')
   const [tip, pointerIcon, label] = cursor.children
   const [name, detail, fillInfo] = label.children
-  const [, boundary, , scope] = fillInfo.children
+  const field = (key) => fillInfo.querySelector(`[data-fill-${key}]`)
+  const boundary = field('boundary')
+  const scope = field('scope')
+  const colors = field('colors')
+  const destination = field('destination')
+  const material = field('medium')
+  const look = field('look')
+  const options = field('options')
+  const context = field('context')
+  const warning = field('warning')
   const [defs, stamp, marker] = tip.children
   const [outline, ink] = stamp.children
   let pointer,
@@ -25,7 +68,13 @@ export function createDrawingCursor({ state, stage, art, coords, isDrawing, susp
     lastOpacity,
     lastGrain,
     pattern,
-    bounds
+    bounds,
+    paper,
+    area,
+    fillWarning = '',
+    fillContext = '',
+    autoTimer,
+    autoDetail = true
 
   function show(visible, drawing = false) {
     if (cursor.hidden === visible) cursor.hidden = !visible
@@ -36,6 +85,8 @@ export function createDrawingCursor({ state, stage, art, coords, isDrawing, susp
 
   function clear() {
     pointer = null
+    clearTimeout(autoTimer)
+    autoDetail = true
     show(false)
   }
 
@@ -47,6 +98,10 @@ export function createDrawingCursor({ state, stage, art, coords, isDrawing, susp
       marker.setAttribute('display', pen ? 'none' : 'inline')
       cursor.classList.toggle('brush', tool === 'touch')
       fillInfo.hidden = tool !== 'fill'
+      if (tool !== 'fill') {
+        label.hidden = false
+        delete cursor.dataset.fillDisplay
+      }
       lastTool = tool
     }
     if (name.textContent !== title) name.textContent = title
@@ -54,19 +109,78 @@ export function createDrawingCursor({ state, stage, art, coords, isDrawing, susp
   }
 
   function updateFillInfo() {
-    const { fillStyle, fillBoundary, fillReference } = state
-    const coat = fillStyle.overpaint ? `덧칠 ${Math.round(fillStyle.coatOpacity * 100)}%` : '덮어칠하기'
+    const { fillStyle, fillBoundary, fillReference, currentLayer } = state
+    const coat = fillStyle.overpaint ? `덧칠 ${percent(fillStyle.coatOpacity)}` : '덮어칠하기'
     const edge = fillBoundary === 'both' ? '밑그림 + 그림' : fillBoundaries[fillBoundary]
     const edges = fillBoundary === 'sketch' ? edge : `${edge} · 틈새 ${state.gap} px`
+    const { references, warning: referenceWarning } = resolveFillReference(
+      state.doc,
+      currentLayer,
+      fillReference,
+      fillBoundary,
+    )
     let source = fillScopes[fillReference.mode]
-    if (fillReference.mode === 'custom') {
-      const count = state.doc.layers.filter(
-        (l) => fillReference.ids.has(l.id) && !exclusionReason(l),
-      ).length
-      source += ` ${count}개`
+    if (fillReference.mode === 'custom') source += ` ${references.length}개`
+    setText(boundary, edges)
+    setText(scope, source)
+    setText(destination, currentLayer.name)
+    const medium = media[fillStyle.medium]?.name ?? media.plain.name
+    setText(material, fillStyle.medium === 'plain' ? medium : `${medium} ${percent(fillStyle.strength)}`)
+    const faceLook = looks[fillStyle.look]?.name ?? looks.plain.name
+    const docLook = looks[state.doc.look]?.name
+    look.hidden = look.previousElementSibling.hidden = fillStyle.look === 'plain' && !docLook
+    const face =
+      fillStyle.look && fillStyle.look !== 'plain'
+        ? `${faceLook} ${percent(fillStyle.lookStrength)}`
+        : faceLook
+    setText(
+      look,
+      docLook && state.doc.look !== 'plain'
+        ? `${face} · 전체 ${docLook} ${percent(state.doc.lookStrength ?? 0.5)}`
+        : face,
+    )
+    const swatch = (color, alpha) => {
+      const hex = pickerHex(color)
+      return `<span><i style="background-color:${hex};opacity:${alpha}"></i>${hex.toUpperCase()} ${percent(alpha)}</span>`
     }
-    if (boundary.textContent !== edges) boundary.textContent = edges
-    if (scope.textContent !== source) scope.textContent = source
+    const solid = fillStyle.type === 'solid'
+    colors.innerHTML =
+      swatch(state.color, solid ? 1 : fillStyle.startAlpha) +
+      (solid ? '' : swatch(fillStyle.end, fillStyle.endAlpha))
+    fillContext =
+      state.fillPick === 'edit'
+        ? '편집할 면 선택'
+        : state.fillPick === 'copy'
+          ? '스타일을 복사할 면 선택'
+          : state.fillFace
+            ? '면 편집 중'
+            : !solid
+              ? '드래그해 그라데이션 지정'
+              : ''
+    status(
+      options,
+      [
+        state.sym && `대칭 ${state.rays}개`,
+        fillStyle.protectLines && '선화 보호',
+        fillStyle.offset && `확장 ${fillStyle.offset} px`,
+        fillStyle.fade && `경계 ${fillStyle.fade} px → ${percent(fillStyle.edgeAlpha)}`,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    )
+    fillWarning =
+      state.fillPick === 'copy'
+        ? ''
+        : currentLayer.locked
+          ? '채색 대상이 잠겨 있어요.'
+          : !currentLayer.visible
+            ? '채색 대상이 숨겨져 있어요.'
+            : currentLayer.opacity <= 0
+              ? '채색 대상의 불투명도가 0%예요.'
+              : (!state.fillPick && referenceWarning) ||
+                (!solid && !fillStyle.startAlpha && !fillStyle.endAlpha
+                  ? '두 색의 불투명도가 0%예요.'
+                  : '')
     updateTool('fill', tools.fill, `${fillModes[fillStyle.type]} · ${coat}`)
   }
 
@@ -154,16 +268,61 @@ export function createDrawingCursor({ state, stage, art, coords, isDrawing, susp
     // Recheck the reference layers on entry and settings changes, not every pointer move.
     const refresh = checkTarget || cursor.hidden
     show(true, drawing)
+    const fill = state.tool === 'fill'
+    if (fill && (refresh || !area)) {
+      paper = art.getBoundingClientRect()
+      area = {
+        left: rail.offsetWidth,
+        right: state.view.right,
+        top: stage.offsetTop,
+        bottom: state.view.bottom,
+      }
+      cursor.style.setProperty('--fill-cursor-opacity', (state.fillCursorOpacity ?? 100) / 100)
+      cursor.style.setProperty('--fill-cursor-font', (state.fillCursorFont ?? 100) / 100)
+      cursor.style.setProperty(
+        '--fill-cursor-width',
+        Math.max(80, (area.right - area.left) / 2 - 24) + 'px',
+      )
+    }
+    if (fill) {
+      const choice = state.fillCursor ?? 'detail'
+      const room = area.right - area.left >= 540 && area.bottom - area.top >= 400
+      const display = choice === 'auto' ? (room && autoDetail ? 'detail' : 'compact') : choice
+      if (cursor.dataset.fillDisplay !== display) cursor.dataset.fillDisplay = display
+      label.hidden = display === 'minimal'
+    }
     const box = pen ? updatePen(zoom, drawing) : null
     const dx = (pen ? (box.width * zoom) / 2 : updateMarker(refresh)) + 5
     const dy = pen ? Math.max(-box.y, box.y + box.height) * zoom + 5 : dx
+    if (fill) {
+      const under = state.fillStyle.preview && state.fillPreview?.under
+      status(context, [fillContext, under && `기존 ${under}`].filter(Boolean).join(' · '))
+      status(warning, (state.fillStyle.preview && state.fillPreview?.warning) || fillWarning)
+    }
     const labelX = Math.max(14, dx)
     const labelY = Math.max(14, dy)
     const labelWidth = label.offsetWidth
-    const labelLeft = x + labelX + labelWidth > state.view.right
-    const labelAbove = y + labelY + label.offsetHeight > state.view.bottom
-    const iconAbove = y - dy - pointerSize > stage.offsetTop
-    const roomLeft = x - dx - pointerSize > 0
+    const labelHeight = label.offsetHeight
+    const placed =
+      fill && labelWidth && labelHeight
+        ? fitTooltip(
+            x,
+            y,
+            labelX,
+            labelY,
+            labelWidth,
+            labelHeight,
+            area,
+            paper,
+            state.fillCursorPlacement,
+          )
+        : null
+    const labelLeft = placed?.left ?? x + labelX + labelWidth > state.view.right
+    const labelAbove = placed?.above ?? y + labelY + labelHeight > state.view.bottom
+    const roomAbove = y - dy - pointerSize > stage.offsetTop
+    const roomBelow = y + dy + pointerSize < state.view.bottom
+    const iconAbove = roomAbove && (!fill || !labelAbove || !roomBelow)
+    const roomLeft = x - dx - pointerSize > (fill ? area.left : 0)
     const roomRight = x + dx + pointerSize < state.view.right
     const iconLeft = roomLeft && (!roomRight || (iconAbove === labelAbove && !labelLeft))
     const sx = iconLeft ? -1 : 1
@@ -175,8 +334,17 @@ export function createDrawingCursor({ state, stage, art, coords, isDrawing, susp
       : `translate(${iconLeft ? -dx - pointerSize : dx}px, ${iconAbove ? -dy - pointerSize : dy}px)`
     const shareCorner = iconLeft === labelLeft && iconAbove === labelAbove
     const offsetX = labelLeft ? Math.min(labelX, x - labelWidth - 4) : labelX
-    cursor.style.setProperty('--pen-label-x', `${offsetX}px`)
-    cursor.style.setProperty('--pen-label-y', `${labelY + (shareCorner ? pointerSize : 0)}px`)
+    if (placed && shareCorner) {
+      const room = labelAbove ? placed.v - area.top : area.bottom - placed.v - labelHeight
+      placed.v += sy * Math.min(pointerSize, Math.max(0, room - 4))
+    }
+    const placedX = placed?.left ? x - placed.u - labelWidth : placed?.u - x
+    const placedY = placed?.above ? y - placed.v - labelHeight : placed?.v - y
+    cursor.style.setProperty('--pen-label-x', `${placed ? placedX : offsetX}px`)
+    cursor.style.setProperty(
+      '--pen-label-y',
+      `${placed ? placedY : labelY + (shareCorner ? pointerSize : 0)}px`,
+    )
     cursor.style.transform = `translate(${x}px, ${y}px)`
     cursor.classList.toggle('left', labelLeft)
     cursor.classList.toggle('above', labelAbove)
@@ -184,6 +352,14 @@ export function createDrawingCursor({ state, stage, art, coords, isDrawing, susp
 
   function track(e) {
     if (e.pointerType === 'touch') return clear()
+    if (state.tool === 'fill' && state.fillCursor === 'auto') {
+      clearTimeout(autoTimer)
+      autoDetail = false
+      autoTimer = setTimeout(() => {
+        autoDetail = true
+        update()
+      }, 450)
+    }
     pointer = { clientX: e.clientX, clientY: e.clientY }
     update(false)
   }

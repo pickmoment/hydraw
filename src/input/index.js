@@ -327,7 +327,7 @@ export function setupInput({
       return
     }
     if (s.tool === 'fill') {
-      drag = fill.down(base)
+      drag = fill.down(base, e.pointerType === 'touch' && !finger.active)
       return
     }
     if (s.tool === 'eraser' && s.eraseMode === 'object') {
@@ -360,6 +360,10 @@ export function setupInput({
       })
     } else cursor.style.display = 'none'
     if (!pointers.has(e.pointerId)) {
+      if (s.tool === 'fill' && !drag && !pinch)
+        fill.hover(
+          e.target === art && !space && !s.hand && !s.picking && e.pointerType !== 'touch' ? p : null,
+        )
       if (e.target === art && s.tool === 'transform' && !space && !s.hand && !s.picking)
         guides.hover(p, e.shiftKey)
       if ((s.tracing || (s.sketching && s.eraseDivider && s.eraseSection)) && !drag && !pinch) {
@@ -587,6 +591,7 @@ export function setupInput({
     }
   })
   art.addEventListener('pointerleave', () => {
+    if (!drag) fill.hover(null)
     cursor.style.display = 'none'
     if (!drag && (s.dividerSnapPoint || s.traceHit)) {
       s.traceHit = null
@@ -642,8 +647,10 @@ export function setupInput({
     close,
     text,
     isDragging: () => !!drag || finger.active,
+    cancelFillPick: () => fill.pickStyle(s.fillPick),
     setSpace: (value) => {
       space = value
+      if (value) fill.hover(null)
     },
     overlay,
     action,
@@ -651,6 +658,7 @@ export function setupInput({
     tool,
   })
   window.addEventListener('blur', () => {
+    fill.hover(null)
     space = false
     if (drag || finger.active) cancel()
     pointers.clear()

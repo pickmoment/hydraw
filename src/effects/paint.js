@@ -1,16 +1,18 @@
 import { boardTile, mediumTile } from './tiles.js'
-import { boardResponse } from './materials.js'
+import { boardResponse, hasLook } from './materials.js'
+import { addLook } from './looks.js'
 import { brushedTiles } from './touch.js'
 
 // The medium travels with its shape. The board is anchored to the page,
 // even for rotated artwork and patches that are stored in local space.
-export function paintLayers(p, board, transform) {
+function mediumLayers(p, board, transform) {
   const strength = p.strength
-  const tile = mediumTile(p.medium)
-  const layers = [{ tile, strength }]
+  const tile = mediumTile(p.medium, p.character)
+  const matrix = new DOMMatrix().rotate(p.grainAngle ?? 0).scale(p.grainScale ?? 1)
+  const layers = [{ tile, strength, matrix }]
   if (p.touches?.length) {
     const { x, y, w, h } = p.bounds
-    const blocks = brushedTiles(tile, p)
+    const blocks = brushedTiles(tile, p, matrix)
     if (blocks.length) {
       // Substitute the affected pieces of pigment, never paint over them.
       layers[0].clip =
@@ -25,6 +27,28 @@ export function paintLayers(p, board, transform) {
       strength: Math.min(1, strength * response),
       matrix: new DOMMatrix(transform).inverse().scale(board.scale),
     })
+  if (!p.stroke && (p.medium === 'watercolor' || p.medium === 'ink')) {
+    const ink = p.medium === 'ink'
+    for (const width of ink ? [5, 1.5] : [10, 4, 1.5])
+      layers.push({
+        color: ink ? '#111622' : '#332044',
+        width,
+        strength: strength * (p.character ?? 0.5) * (ink ? 0.44 : 0.24),
+      })
+  }
+  return layers
+}
+
+const none = Object.freeze([])
+export function paintLayers(p, board, transform, geometry, texture) {
+  const medium = p.medium && p.medium !== 'plain' && p.strength
+  if (!medium && !hasLook(p) && !hasLook(board)) return none
+  const layers = medium ? mediumLayers(p, board, transform) : []
+  // Keep the gaps in a grain pen. Its color still takes both palettes.
+  if (!texture || p.gradient || p.stroke) {
+    addLook(layers, p, p, geometry)
+    addLook(layers, board, p, geometry, transform)
+  }
   return layers
 }
 

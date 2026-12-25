@@ -100,7 +100,19 @@ export function pathPieces(item, split) {
       piece.cutEdges = geometry.softCuts.map(({ fade, remaining }) => ({ fade, remaining }))
     }
     if (item.gradient) piece.gradient = { ...item.gradient }
-    for (const key of ['medium', 'strength', 'offset', 'fade', 'edgeAlpha', 'coatOpacity'])
+    for (const key of [
+      'medium',
+      'strength',
+      'character',
+      'grainScale',
+      'grainAngle',
+      'look',
+      'lookStrength',
+      'offset',
+      'fade',
+      'edgeAlpha',
+      'coatOpacity',
+    ])
       if (item[key] != null) piece[key] = item[key]
     if (item.touches) piece.touches = structuredClone(item.touches)
     if (item.underpaint) piece.underpaint = structuredClone(item.underpaint)

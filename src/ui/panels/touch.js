@@ -1,4 +1,4 @@
-import { drawItem } from '../../scene/canvas.js'
+import { paintSample } from './board.js'
 
 export function touchSettings({ state, input }, { preview, range, note, drawPreviews }) {
   const points = Array.from({ length: 25 }, (_, i) => ({
@@ -6,14 +6,9 @@ export function touchSettings({ state, input }, { preview, range, note, drawPrev
     y: 36 + Math.cos(i / 3) * 10,
   }))
   function sample(c) {
-    const g = c.getContext('2d')
-    g.setTransform(2, 0, 0, 2, 0, 0)
-    drawItem(g, {
+    paintSample(c, state, {
       d: 'M0 0H250V72H0Z',
-      fill: '#579891',
-      medium: 'oil',
-      strength: 0.9,
-      touches: [{ points, width: state.touchSize / 2, strength: state.touchStrength }],
+      touches: [{ points, width: state.touchSize, strength: state.touchStrength }],
     })
   }
   return (
@@ -41,9 +36,11 @@ export function touchSettings({ state, input }, { preview, range, note, drawPrev
       100,
       '%',
     ) +
-    '<div class="touch-preview" role="img" aria-label="유화 붓결 미리보기">' +
+    '<div class="touch-preview" role="img" aria-label="붓결 미리보기">' +
     preview(sample, 500, 144) +
     '</div>' +
-    note('화풍을 적용한 면을 쓸어 붓결을 바꿔요. 칠한 색은 그대로 유지됩니다.')
+    (state.fillStyle.medium === 'plain' || !state.fillStyle.strength
+      ? note('채우기에서 재료를 고르고 재료 강도를 올리면 붓결 미리보기에 반영돼요.')
+      : note('채색 재료를 적용한 면을 문질러 붓결을 바꿔요.'))
   )
 }

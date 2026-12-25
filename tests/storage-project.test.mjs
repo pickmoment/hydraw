@@ -55,6 +55,50 @@ function withColors(run) {
   }
 }
 
+test('material settings and global and local looks survive edits, undo and project import', () =>
+  withColors(() => {
+    const coat = {
+      fill: blue,
+      medium: 'ink',
+      strength: 0.8,
+      character: 0.75,
+      grainAngle: 35,
+      grainScale: 1.5,
+      look: 'cel',
+      lookStrength: 0.4,
+    }
+    const obj = {
+      ...shape(),
+      ...coat,
+      bucket: true,
+      underpaint: [{ ...coat, medium: 'charcoal' }],
+      patches: [{ ...coat, d: square }],
+    }
+    const doc = { ...scene(obj), look: 'storybook', lookStrength: 0.55 }
+    const history = new History(doc)
+    doc.lookStrength = 0.7
+    assert.ok(history.add(doc))
+    obj.patches[0].grainAngle = 75
+    assert.ok(history.add(doc))
+    const data = save(history)
+    const restored = openProject(data)
+    assert.deepEqual(restored.get(), doc)
+    assert.equal(restored.step(-1).layers[0].items[0].patches[0].grainAngle, 35)
+    assert.equal(restored.step(-1).lookStrength, 0.55)
+    for (const invalid of [
+      { look: 'missing' },
+      { lookStrength: 2 },
+      { grainAngle: -10 },
+      { grainScale: 0 },
+    ]) {
+      const copy = structuredClone(data)
+      Object.assign(copy.records[0].items[0][1].underpaint[0], invalid)
+      assert.throws(() => openProject(copy), /도형/)
+    }
+    data.records[1].frame.look = 'bad'
+    assert.throws(() => openProject(data), /프로젝트/)
+  }))
+
 test('active layer changes reference valid layers on both sides of a history step', () =>
   withColors(() => {
     const doc = scene()

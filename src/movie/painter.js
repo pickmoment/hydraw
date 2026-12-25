@@ -3,6 +3,7 @@ import { drawView } from '../scene/canvas.js'
 
 import { evaluate } from '../scene/object.js'
 import { drawBoard } from '../effects/paint.js'
+import { styledBoard } from '../effects/materials.js'
 
 function evenPixels(px) {
   return Math.max(2, Math.round(px / 2) * 2)
@@ -51,6 +52,7 @@ export function painter(canvas, final, longestEdge) {
     ctx.fillStyle = doc.bg
     ctx.fillRect(left, top, frameWidth, frameHeight)
     const active = new Set()
+    const board = styledBoard(doc)
     for (const layer of doc.layers) {
       if (!layer.visible || !layer.opacity || !layer.items.length) continue
       active.add(layer.id)
@@ -66,12 +68,16 @@ export function painter(canvas, final, longestEdge) {
       }
       const views = layer.items.map(evaluate)
       const append =
-        current.board === doc.board && current.items.every((view, index) => view === views[index])
+        current.board === doc.board &&
+        current.look === doc.look &&
+        current.lookStrength === doc.lookStrength &&
+        current.items.every((view, index) => view === views[index])
       const start = append ? current.items.length : 0
       if (!append) current.ctx.clearRect(0, 0, sourceWidth, sourceHeight)
-      for (let i = start; i < views.length; i++)
-        drawView(current.ctx, views[i], views[i].paints, doc.board)
+      for (let i = start; i < views.length; i++) drawView(current.ctx, views[i], views[i].paints, board)
       current.board = doc.board
+      current.look = doc.look
+      current.lookStrength = doc.lookStrength
       current.items = views
       ctx.save()
       ctx.globalAlpha = layer.opacity

@@ -1,11 +1,17 @@
 import { length } from '../geometry/common.js'
 import { matrix } from '../scene/model.js'
 import { touchFace } from '../scene/regions.js'
+import { hit } from '../scene/hit-test.js'
 
 export function startTouch(s, p, notify) {
   const face = touchFace(s.doc, s.pin, p)
   if (!face) {
-    notify('화풍을 적용한 면에서 드래그하세요. 기본 단색에는 바꿀 결이 없어요.')
+    const paint = hit(s.doc, p, s.pin, false, 0)?.paint
+    notify(
+      paint?.medium && !paint.strength
+        ? '재료 강도가 0%예요. 채우기에서 면을 편집해 재료 강도를 높이세요.'
+        : '채색 재료를 적용한 면에서 드래그하세요. 기본 재료에는 바꿀 결이 없어요.',
+    )
     return
   }
   notify('')

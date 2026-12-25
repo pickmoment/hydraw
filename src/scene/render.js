@@ -1,4 +1,5 @@
 import { drawBoard } from '../effects/paint.js'
+import { styledBoard } from '../effects/materials.js'
 import { bitmap, drawView, drawItem, pixelSize, previewCuts } from './canvas.js'
 import { isSoftCut } from '../effects/edges.js'
 import { evaluate } from './object.js'
@@ -33,6 +34,8 @@ function paintLayer(doc, l, s, keep, preview) {
   if (
     reusable &&
     old.board === doc.board &&
+    old.look === doc.look &&
+    old.lookStrength === doc.lookStrength &&
     !preview &&
     old.views?.length === views.length &&
     views.every((v, k) => v === old.views[k])
@@ -48,16 +51,17 @@ function paintLayer(doc, l, s, keep, preview) {
   const areas =
     preview && isSoftCut(preview[0].edge) ? preview.map((stroke) => extent(evaluate(stroke))) : null
   let pendingCuts
+  const board = styledBoard(doc)
   for (const view of views) {
     if (areas) {
       const box = extent(view)
       if (areas.some((area) => overlaps(area, box))) {
         pendingCuts ??= previewCuts(ctx, preview)
-        drawView(ctx, view, view.paints, doc.board, pendingCuts)
+        drawView(ctx, view, view.paints, board, pendingCuts)
         continue
       }
     }
-    drawView(ctx, view, view.paints, doc.board)
+    drawView(ctx, view, view.paints, board)
   }
   if (preview && !areas) {
     ctx.save()
@@ -69,6 +73,8 @@ function paintLayer(doc, l, s, keep, preview) {
     tiles.set(l.id, {
       views: preview ? null : views,
       board: doc.board,
+      look: doc.look,
+      lookStrength: doc.lookStrength,
       scale: s,
       width,
       height,
