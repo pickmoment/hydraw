@@ -1,22 +1,31 @@
 import { test, expect } from '@playwright/test'
 import sharp from 'sharp'
-import { setup, savedProject, openProjectFile, currentFrame } from './canvas-helpers.js'
+import { setup, savedProject, openProjectFile, currentFrame, toolOptions } from './canvas-helpers.js'
 
-async function convert(page, ink = false) {
-  const drawing = ink
+async function convert(page, { shortcut = false, drawing } = {}) {
+  drawing ??= shortcut
     ? '<rect width="160" height="120" fill="white"/><rect x="25" y="25" width="110" height="70" stroke="#888" stroke-width="7" fill="none"/>'
     : '<path fill="red" d="M0 0H80V120H0Z"/><path fill="blue" d="M80 0H160V120H80Z"/>'
   const buffer = await sharp(Buffer.from('<svg width="160" height="120">' + drawing + '</svg>'))
     .png()
     .toBuffer()
-  await page.locator('#top .title').click()
-  const [chooser] = await Promise.all([
-    page.waitForEvent('filechooser'),
-    page.getByRole('button', { name: '이미지를 밑그림으로 변환' }).click(),
-  ])
+  let entry
+  if (shortcut) {
+    await page.keyboard.press('b')
+    await toolOptions(page)
+    entry = page.getByRole('button', { name: '이미지로 밑그림 만들기', exact: true })
+  } else {
+    await page.locator('#top .title').click()
+    entry = page.getByRole('button', { name: /^이미지.*변환/ })
+    await expect(entry).toHaveCount(1)
+  }
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), entry.click()])
   await chooser.setFiles({ name: '바다.png', mimeType: 'image/png', buffer })
-  const modal = page.getByRole('dialog')
-  await expect(modal.getByRole('status')).toContainText('점선')
+  const modal = page.getByRole('dialog', { name: '이미지 변환', exact: true })
+  await expect(modal.locator(`[data-output=${shortcut ? 'sketch' : 'shapes'}]`)).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
   return modal
 }
 
@@ -26,6 +35,7 @@ test('shared guides fill on both sides, reveal hidden guides and survive project
   const { click } = await setup(page)
   await page.keyboard.press('3')
   const modal = await convert(page)
+  await modal.getByRole('button', { name: '밑그림', exact: true }).click()
   await expect(modal.getByRole('status')).toHaveText('점선 3개')
   const image = modal.locator('canvas')
   await modal.getByLabel('원본 비춰 보기').check()
@@ -60,7 +70,7 @@ test('offline touch preview extracts a single closed centerline and honors thres
   })
   try {
     await setup(page, '', true)
-    const modal = await convert(page, true)
+    const modal = await convert(page, { shortcut: true })
     await modal.getByLabel('밑그림 방식').selectOption('ink')
     await expect(modal.getByRole('status')).toHaveText('점선 1개')
     await modal.locator('#shape-threshold').press('Home')
@@ -81,6 +91,77 @@ test('offline touch preview extracts a single closed centerline and honors thres
   } finally {
     await page.close()
   }
+})
+
+test('contour methods preview paintable regions and import just the chosen outline', async ({
+  page,
+}, info) => {
+  const { click } = await setup(page)
+  const modal = await convert(page, {
+    drawing: `<rect width="160" height="120" fill="white"/>
+      <rect x="20" y="10" width="120" height="100" fill="#1166cc"/>
+      <rect x="60" y="40" width="40" height="40" fill="#ffbb00"/>`,
+  })
+  const sketch = modal.getByRole('button', { name: '밑그림', exact: true })
+  const method = modal.getByLabel('밑그림 방식')
+  const sensitivity = modal.getByRole('slider', { name: /윤곽선 민감도/ })
+  const status = modal.getByRole('status')
+  await sketch.click()
+  await method.selectOption({ label: '주요 윤곽선' })
+  await expect(status).toHaveText('점선 2개')
+  await expect(modal.getByLabel('최대 색상 수')).toBeHidden()
+  await expect(sensitivity).toHaveValue('50')
+  await sensitivity.press('ArrowRight')
+  await expect(status).toHaveText('점선 2개')
+  await modal.locator('canvas').click()
+  await expect(modal.locator('#shape-probe')).toContainText('시험 채색 1곳')
+  await method.selectOption({ label: '외곽선만' })
+  await expect(status).toHaveText('점선 1개')
+  await expect(modal.locator('#shape-probe')).not.toContainText('1곳')
+  await modal.locator('[data-output=both]').click()
+  await expect(sensitivity).toBeHidden()
+  await expect(status).toHaveText('3색 · 도형 3개 · 점선 3개')
+  await sketch.click()
+  await expect(method).toHaveValue('outline')
+  await expect(sensitivity).toHaveValue('51')
+  await expect(status).toHaveText('점선 1개')
+  await modal.getByLabel('원본 비춰 보기').check()
+  await modal.locator('canvas').click()
+  await expect(modal.locator('#shape-probe')).toContainText('시험 채색 1곳')
+  await modal.screenshot({ path: info.outputPath('outline.png') })
+  await modal.locator('#shapes-add').click()
+  const { layers } = await savedProject(page)
+  expect(layers.at(-1).items).toEqual([])
+  expect(layers.at(-1).dividers).toHaveLength(1)
+  expect(layers.at(-1).dividers[0]).toMatch(/z$/i)
+  await page.keyboard.press('f')
+  await click(600, 450)
+  await click(300, 450)
+  expect((await savedProject(page)).layers.flatMap((l) => l.items)).toHaveLength(1)
+})
+
+test('offline outline sensitivity can recover a faint subject without reopening the image', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await setup(page, '', true)
+  const modal = await convert(page, {
+    drawing: `<rect width="160" height="120" fill="white"/>
+      <circle cx="80" cy="60" r="42" fill="#ebebeb"/>`,
+  })
+  await modal.locator('[data-output=sketch]').click()
+  await modal.getByLabel('밑그림 방식').selectOption('outline')
+  await expect(modal.getByRole('status')).toContainText('선이 없어요')
+  await expect(modal.locator('#shapes-add')).toBeDisabled()
+  await modal.getByRole('slider', { name: /윤곽선 민감도/ }).press('End')
+  await expect(modal.getByRole('status')).toHaveText('점선 1개')
+  await expect(modal.locator('#shapes-add')).toBeEnabled()
+  expect(await modal.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await modal.getByLabel('밑그림 방식').selectOption('contours')
+  await expect(modal.getByRole('status')).toHaveText('점선 1개')
+  await modal.locator('#shapes-new').click()
+  const { layers } = await savedProject(page)
+  expect(layers[0].dividers).toHaveLength(1)
 })
 
 test('importing both creates aligned layers and local look applies only to the imported layer', async ({
@@ -118,7 +199,6 @@ test('urban sketch on a converted layer preserves the original faces and the lay
   await setup(page, '<rect width="100" height="100" fill="orange"/>')
   const before = (await savedProject(page)).layers
   const modal = await convert(page)
-  await modal.locator('[data-output=shapes]').click()
   await modal.getByLabel('변환 후 화풍 편집').check()
   await modal.locator('#shapes-add').click()
   await page.locator('.art-looks [data-look=urban]').click()
@@ -140,7 +220,6 @@ test('a new drawing defaults to document look and cancel preserves only the conv
 }) => {
   await setup(page)
   const modal = await convert(page)
-  await modal.locator('[data-output=shapes]').click()
   await modal.getByLabel('변환 후 화풍 편집').check()
   await modal.locator('#shapes-new').click()
   await expect(page.locator('.art-looks [data-scope=all]')).toHaveAttribute('aria-pressed', 'true')

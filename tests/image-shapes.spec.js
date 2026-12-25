@@ -6,7 +6,7 @@ async function choose(page, file) {
   await page.locator('#top .title').click()
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
-    page.getByRole('button', { name: '이미지를 도형으로 변환' }).click(),
+    page.getByRole('button', { name: '이미지 변환 도형 · 밑그림', exact: true }).click(),
   ])
   await chooser.setFiles(file)
 }

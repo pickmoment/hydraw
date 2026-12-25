@@ -577,13 +577,13 @@ dialog:has(.image-shapes) {
   flex: 1;
   margin-top: 0;
 }
-#ink-cutoff {
+.shape-range {
   grid-column: 1 / -1;
 }
-#ink-cutoff b {
+.shape-range b {
   color: var(--blue);
 }
-#shape-threshold {
+.shape-range input {
   margin-block: 17px;
 }
 #shape-probe {

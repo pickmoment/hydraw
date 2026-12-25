@@ -1,6 +1,8 @@
 import { outline, trace } from '../geometry/contours.js'
 import { pos } from '../geometry/common.js'
 import { sharedEdges, inkLines } from './bitmap-sketch.js'
+import { foregroundMask, outlineMask } from './bitmap-outline.js'
+import { contourLabels } from './bitmap-contours.js'
 
 // Use full channel precision for palettes and gradients (including gray
 // ramps). For photos, bound the number of samples with a coarser histogram.
@@ -237,13 +239,33 @@ function regionPath(queue, count, width, height) {
     .join('')
 }
 
-export function convertBitmap({ pixels, colors = 12, minArea = 1, regions = 512, mode, threshold }) {
+export function convertBitmap({
+  pixels,
+  colors = 12,
+  minArea = 1,
+  regions = 512,
+  mode,
+  threshold,
+  sensitivity = 50,
+}) {
   if (mode === 'ink') return { dividers: inkLines(pixels, threshold, minArea) }
   const { data, width, height } = pixels
-  const { labels, palette } = quantize(data, Math.min(256, Math.max(1, colors)))
+  if (mode === 'outline') {
+    const mask = outlineMask(pixels, sensitivity, minArea)
+    return { dividers: sharedEdges(mask, width, height) }
+  }
   const queue = new Uint32Array(width * height)
-  if (palette.length)
+  function clean(labels) {
     removeSpeckles(labels, width, queue, Math.max(1, minArea), Math.min(10000, regions))
+  }
+  if (mode === 'contours') {
+    const mask = foregroundMask(pixels, sensitivity, minArea)
+    const labels = contourLabels(pixels, mask, sensitivity, minArea)
+    clean(labels)
+    return { dividers: sharedEdges(labels, width, height) }
+  }
+  const { labels, palette } = quantize(data, Math.min(256, Math.max(1, colors)))
+  if (palette.length) clean(labels)
   // Work from the same cleaned labels as the fills. Fitted contours overlap
   // for antialiasing and cannot reliably recover the original interfaces.
   const dividers = mode === 'sketch' || mode === 'both' ? sharedEdges(labels, width, height) : null

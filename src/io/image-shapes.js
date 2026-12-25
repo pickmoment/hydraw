@@ -12,10 +12,13 @@ const modes = [
   { name: '초정밀', colors: 256, regions: 10000, side: 1280 },
 ]
 const count = (n) => n.toLocaleString('ko-KR')
-const titles = {
-  shapes: '이미지를 도형으로 변환',
-  sketch: '이미지를 밑그림으로 변환',
-  both: '도형과 밑그림 함께 만들기',
+const hints = {
+  sketch: '맞닿은 색 면의 경계를 한 줄로 만듭니다. 원본 사진은 저장되지 않아요.',
+  contours:
+    '작은 무늬와 미세한 명암을 줄이고 주요 경계를 남깁니다. 더 많은 선을 남기려면 민감도를 높이세요.',
+  outline: '안쪽 선을 빼고 바깥 테두리만 남깁니다. 배경이 투명하거나 단색인 이미지에 잘 맞아요.',
+  ink: '흰 바탕의 어두운 선을 중심선으로 만듭니다. 흐린 선까지 남기려면 인식 기준을 높이세요.',
+  both: '점선과 도형을 각각 새 레이어에 넣습니다. 화풍은 도형에만 적용됩니다.',
 }
 
 export async function readBitmap(file) {
@@ -37,7 +40,7 @@ export async function readBitmap(file) {
 export function previewShapes({ source, size }, modal, dialog, doc, apply, sketch = false) {
   let output = sketch ? 'sketch' : 'shapes'
   dialog(
-    titles[output],
+    '이미지 변환',
     `
     <div class="stack image-shapes">
       <div class="segment" role="group" aria-label="변환 결과">
@@ -62,6 +65,8 @@ export function previewShapes({ source, size }, modal, dialog, doc, apply, sketc
             <label hidden id="shape-method">밑그림 방식
               <select id="shape-lines">
                 <option value="sketch">색 면 경계</option>
+                <option value="contours">주요 윤곽선</option>
+                <option value="outline">외곽선만</option>
                 <option value="ink">선화 중심선</option>
               </select>
             </label>
@@ -91,8 +96,11 @@ export function previewShapes({ source, size }, modal, dialog, doc, apply, sketc
                 <option value="100000">세밀하게</option>
               </select>
             </label>
-            <label id="ink-cutoff" hidden>검은 선 인식 기준 <b>160</b>
+            <label class="shape-range" hidden>검은 선 인식 기준 <b>160</b>
               <input id="shape-threshold" type="range" min="0" max="255" value="160">
+            </label>
+            <label class="shape-range" hidden>윤곽선 민감도 <b>50</b>
+              <input id="shape-sensitivity" type="range" min="0" max="100" value="50">
             </label>
           </div>
           <div class="shape-flags">
@@ -123,7 +131,8 @@ export function previewShapes({ source, size }, modal, dialog, doc, apply, sketc
   const style = find('#shape-style'),
     ghost = find('#shape-ghost')
   const lines = find('#shape-lines'),
-    threshold = find('#shape-threshold')
+    threshold = find('#shape-threshold'),
+    sensitivity = find('#shape-sensitivity')
   const compare = find('#shape-original'),
     probe = find('#shape-probe')
   let shapes,
@@ -140,12 +149,13 @@ export function previewShapes({ source, size }, modal, dialog, doc, apply, sketc
     worker?.terminate()
     worker = null
   }
-  function failed() {
+  function failed(kind) {
     stop()
-    status.textContent =
-      output === 'sketch' && lines.value === 'ink'
-        ? '중심선을 추출하지 못했어요. 인식 기준이나 변환 모드를 낮춰 보세요.'
-        : '변환할 수 없어요. 색상 수나 최대 도형 수를 줄여 보세요.'
+    if (kind === 'ink')
+      status.textContent = '중심선을 추출하지 못했어요. 인식 기준이나 변환 모드를 낮춰 보세요.'
+    else if (kind === 'contours' || kind === 'outline')
+      status.textContent = '윤곽선을 추출하지 못했어요. 민감도나 변환 모드를 낮춰 보세요.'
+    else status.textContent = '변환할 수 없어요. 색상 수나 최대 도형 수를 줄여 보세요.'
     canvas.width = 1
     canvas.height = 1
     canvas.style.opacity = ''
@@ -153,9 +163,8 @@ export function previewShapes({ source, size }, modal, dialog, doc, apply, sketc
   function preview() {
     stop()
     const kind = output === 'sketch' ? lines.value : output
-    const ink = kind === 'ink'
-    const guides = kind !== 'shapes'
-    find('#modal-title').textContent = titles[output]
+    const contour = kind === 'contours' || kind === 'outline'
+    const hidePalette = contour || kind === 'ink'
     edges = shapes = dividers = undefined
     original = false
     compare.disabled = true
@@ -167,23 +176,20 @@ export function previewShapes({ source, size }, modal, dialog, doc, apply, sketc
       b.setAttribute('aria-pressed', String(b.dataset.output === output))
     }
     find('#shape-method').hidden = output !== 'sketch'
-    find('#ink-cutoff').hidden = !ink
-    regions.parentElement.hidden = colors.parentElement.hidden = ink
+    threshold.parentElement.hidden = kind !== 'ink'
+    sensitivity.parentElement.hidden = !contour
+    regions.parentElement.hidden = colors.parentElement.hidden = hidePalette
     style.parentElement.hidden = output === 'sketch'
     ghost.parentElement.hidden = output !== 'sketch'
     swatches.hidden = output === 'sketch'
     const tier = modes.findIndex((m) => m.regions === +regions.value)
     const preset = modes[tier]
-    mode.value = ink || preset.colors === +colors.value ? String(tier) : 'custom'
-    find('.shape-hint').textContent = ink
-      ? '흰 바탕의 어두운 선을 중심선으로 만듭니다. 흐린 선까지 남기려면 인식 기준을 높이세요.'
-      : output === 'both'
-        ? '점선과 도형을 각각 새 레이어에 넣습니다. 화풍은 도형에만 적용됩니다.'
-        : guides
-          ? '맞닿은 색 면의 경계를 한 줄로 만듭니다. 원본 사진은 저장되지 않아요.'
-          : tier >= 2
-            ? '도형이 많으면 편집과 저장이 느려질 수 있어요. 작은 무늬는 단순해질 수 있습니다.'
-            : '이어진 색 영역마다 도형을 만듭니다. 사진의 색과 작은 무늬는 단순해질 수 있어요.'
+    mode.value = hidePalette || preset.colors === +colors.value ? String(tier) : 'custom'
+    find('.shape-hint').textContent =
+      hints[kind] ??
+      (tier >= 2
+        ? '도형이 많으면 편집과 저장이 느려질 수 있어요. 작은 무늬는 단순해질 수 있습니다.'
+        : '이어진 색 영역마다 도형을 만듭니다. 사진의 색과 작은 무늬는 단순해질 수 있어요.')
     status.textContent = '변환 중…'
     canvas.style.opacity = '0.4'
     swatches.replaceChildren()
@@ -213,7 +219,7 @@ export function previewShapes({ source, size }, modal, dialog, doc, apply, sketc
       }
       task.onerror = (event) => {
         event.preventDefault()
-        if (task === worker) failed()
+        if (task === worker) failed(kind)
       }
       task.postMessage(
         {
@@ -223,11 +229,12 @@ export function previewShapes({ source, size }, modal, dialog, doc, apply, sketc
           minArea,
           mode: kind,
           threshold: +threshold.value,
+          sensitivity: +sensitivity.value,
         },
         [pixels.data.buffer],
       )
     } catch {
-      failed()
+      failed(kind)
     }
   }
   function draw() {
@@ -383,12 +390,15 @@ export function previewShapes({ source, size }, modal, dialog, doc, apply, sketc
       output = b.dataset.output
       preview()
     }
-  threshold.oninput = () => {
-    find('#ink-cutoff b').textContent = threshold.value
-    threshold.style.setProperty('--p', (threshold.value / 255) * 100 + '%')
+  for (const slider of [threshold, sensitivity]) {
+    slider.oninput = () => {
+      slider.parentElement.querySelector('b').textContent = slider.value
+      slider.style.setProperty('--p', (slider.value / slider.max) * 100 + '%')
+    }
+    slider.oninput()
+    slider.onchange = preview
   }
-  threshold.oninput()
-  threshold.onchange = lines.onchange = regions.onchange = colors.onchange = detail.onchange = preview
+  lines.onchange = regions.onchange = colors.onchange = detail.onchange = preview
   compare.onclick = () => {
     original = !original
     compare.setAttribute('aria-pressed', String(original))

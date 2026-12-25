@@ -206,7 +206,7 @@ export function createDialogs({ state, modal, session, tools, defaultKeys, commi
         ])}
         <p class="small">그림은 이 브라우저에 자동 저장돼요. 다른 기기에서 이어 그리려면 그림 메뉴에서 ‘Hydraw 파일 저장’을 선택하세요.</p>
         <p class="small">‘SVG로 새 그림’은 별도 그림을 만듭니다. 편집 중인 그림에 레이어를 추가하려면 그림 메뉴에서 ‘현재 그림에 SVG 추가’를 선택하세요.</p>
-        <p class="small">그림 메뉴의 ‘이미지를 도형으로 변환’으로 PNG, JPG, WebP, BMP의 색 영역을 각각 편집하세요. 원본 위에 그릴 때는 ‘사진 밑그림 추가’를 사용하세요.</p>
+        <p class="small">그림 메뉴의 ‘이미지 변환’에서 PNG, JPG, WebP, BMP를 고르고 편집 가능한 도형이나 밑그림을 만드세요. 밑그림의 ‘주요 윤곽선’은 작은 무늬와 약한 색 차이를 줄이고, ‘외곽선만’은 바깥 윤곽을 남겨요. 윤곽선 민감도를 높이면 더 작은 변화도 선으로 나와요. 원본 위에 그릴 때는 ‘사진 밑그림 추가’를 사용하세요.</p>
       </div>`,
     )
   }

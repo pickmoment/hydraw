@@ -76,6 +76,40 @@ test('guides and filled shapes use the same color and speckle limits', () => {
   assert.deepEqual(convertBitmap({ pixels: grid(['000']), mode: 'both' }), { dividers: [], shapes: [] })
 })
 
+test('major contours ignore tiny paper-colored flecks but keep holes and strong internal boundaries', () => {
+  const pixels = image(80, 60, (x, y) => {
+    if (x < 10 || x >= 70 || y < 10 || y >= 50) return white
+    if (x === 20 && y === 20) return white
+    if (x === 60 && y === 20) return [255, 255, 255, 0]
+    if (x >= 30 && x < 50 && y >= 20 && y < 40) return [200, 20, 20, 255]
+    return black
+  })
+  const { dividers } = convertBitmap({ pixels, mode: 'contours', minArea: 8 })
+  const edges = dividerEdges(dividers, 80, 60, 0)
+  const outer = flood(null, 80, 60, 20 * 80 + 20, edges)
+  const inner = flood(null, 80, 60, 30 * 80 + 40, edges)
+  assert.equal(outer.size + inner.size, 60 * 40 - 1)
+  // Growing the interiors back to the seam can round the four corners.
+  assert.ok(Math.abs(inner.size - 20 * 20) <= 4)
+  assert.equal(flood(null, 80, 60, 20 * 80 + 60, edges).size, 1)
+  assert.deepEqual(convertBitmap({ pixels, mode: 'outline', minArea: 8 }).dividers, [
+    'M10 10L70 10L70 50L10 50Z',
+  ])
+})
+
+test('contour sensitivity controls both the background cutoff and the interior contrast', () => {
+  const pixels = image(80, 60, (x, y) => {
+    if (x < 10 || x >= 70 || y < 10 || y >= 50) return white
+    if (x < 20) return [235, 235, 235, 255]
+    return x < 45 ? black : [20, 20, 20, 255]
+  })
+  const lines = (mode, sensitivity) => convertBitmap({ pixels, mode, sensitivity }).dividers
+  assert.deepEqual(lines('contours', 10), ['M20 10L70 10L70 50L20 50Z'])
+  assert.equal(lines('contours', 95).length, 6)
+  assert.deepEqual(lines('outline', 10), ['M20 10L70 10L70 50L20 50Z'])
+  assert.deepEqual(lines('outline', 95), ['M10 10L70 10L70 50L10 50Z'])
+})
+
 function scan(ink) {
   const pixels = image(21, 21, (x, y) => (ink(x, y) ? black : white))
   return convertBitmap({ pixels, mode: 'ink' }).dividers
