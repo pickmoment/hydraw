@@ -306,11 +306,14 @@
 }
 #selection [data-action='group'],
 #selection [data-action='ungroup'],
+#selection [data-action='panel:tool'],
 #selection [data-action='selectionOrder'] {
   background: var(--pale);
   color: var(--blue);
 }
-#selection.single {
+#selection.single,
+#stage.moving-selection #selection.guides,
+#stage:has(#panel[data-pos='tool']:not([hidden])) #selection.guides {
   display: none;
 }
 @media (max-width: 899px) and (orientation: portrait) {

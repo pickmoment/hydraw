@@ -89,16 +89,21 @@ export function createGuides({ state: s, guide, art, selected }) {
     const items =
       s.tool === 'transform' && (s.ids.size > 1 || s.dividerSelection.length > 1) ? selectedItems(s) : []
     const multi = items.length > 1 ? items : null
-    const single = !!i && !s.selectedDivider && s.mode === 'move' && !s.picking && !s.hand
-    bar.hidden = (!multi && !single) || !!s.marquee
+    const guides = s.tool === 'transform' && s.dividerSelection.length > 0
+    const singleShape = !!i && !guides && s.mode === 'move' && !s.picking && !s.hand
+    // A tapped guide starts in node mode. Until a node is picked, actions target the whole line.
+    bar.hidden =
+      !!s.marquee ||
+      (guides ? !!(s.picking || s.hand || s.nodeEdit?.selected.size) : !multi && !singleShape)
     if (!bar.hidden) {
-      const guides = !!s.dividerSelection.length
       const grouped = !!multi && !guides && oneGroup(multi, s)
-      bar.classList.toggle('single', single)
+      bar.classList.toggle('single', singleShape)
+      bar.classList.toggle('guides', guides)
       bar.querySelector('span').textContent =
         (guides ? '밑그림 선 ' : '') + (multi?.length ?? 1) + '개 선택'
-      bar.querySelector('[data-action=selectionOrder]').hidden = !single
-      bar.querySelector('[data-action=group]').hidden = single || guides || grouped
+      bar.querySelector('[data-action="panel:tool"]').hidden = !guides
+      bar.querySelector('[data-action=selectionOrder]').hidden = !singleShape
+      bar.querySelector('[data-action=group]').hidden = singleShape || guides || grouped
       bar.querySelector('[data-action=ungroup]').hidden = !grouped
     }
     if (s.marquee) {
@@ -179,6 +184,11 @@ export function createGuides({ state: s, guide, art, selected }) {
           html += `<circle cx="${p.x}" cy="${p.y}" r="${7 * px}" stroke="white" stroke-width="${2 * px}" fill="none"/>`
           handle(p, 'node', { n, active: true }, 5, '#3847e5')
         }
+        if (guides)
+          bar.classList.toggle(
+            'lower',
+            handles.some(({ p }) => view.y + p.y * view.s < 120),
+          )
       }
     }
     if ((s.panel === 'sym' || s.picking === 'origin') && s.sym && !space && !s.hand) {

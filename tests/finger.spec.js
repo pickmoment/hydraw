@@ -47,6 +47,47 @@ test('selection moves the shape under the tip only while the button is held', as
   expect(after.m[5]).toBe(before.m[5])
 })
 
+for (const offset of [0, 56]) {
+  test(`a selected sketch line offers edit, duplicate and delete with touch offset ${offset}`, async ({
+    page,
+  }) => {
+    const { drag } = await setup(page)
+    await page.keyboard.press('b')
+    await drag(200, 450, 1000, 450)
+    await page.keyboard.press('v')
+    if (offset) {
+      const panel = await workspaceOptions(page)
+      await panel.getByLabel('손가락 모드').tap()
+      await panel.locator('.panel-close').tap()
+    }
+    const art = await page.locator('#art').boundingBox()
+    const x = art.x + art.width / 2
+    const y = art.y + art.height / 2 + offset
+    if (offset) {
+      const button = await page.locator('#finger-draw').boundingBox()
+      const cdp = await page.context().newCDPSession(page)
+      const touch = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+      const aim = { x, y, id: 1 }
+      await touch('touchStart', aim)
+      await touch('touchStart', aim, { x: button.x + 32, y: button.y + 32, id: 2 })
+      await touch('touchEnd')
+    } else await page.touchscreen.tap(x, y)
+    await expect(page.locator('[data-divider][data-selected]')).toHaveCount(1)
+    const bar = page.locator('#selection')
+    await expect(bar).toBeInViewport({ ratio: 1 })
+    await expect(bar.getByText('겹침 순서')).toBeHidden()
+    await bar.getByText('편집').tap()
+    await expect(bar).toBeHidden()
+    await expect(page.locator('#panel').getByText('선택한 선 따라 그리기')).toBeVisible()
+    await page.locator('#panel .panel-close').tap()
+    await bar.getByText('복제').tap()
+    await expect(page.locator('[data-divider]')).toHaveCount(2)
+    await bar.getByText('삭제').tap()
+    await expect(page.locator('[data-divider]')).toHaveCount(1)
+    await expect(bar).toBeHidden()
+  })
+}
+
 test('text placement uses the tip and ends aiming when editing begins', async ({ page }) => {
   const { button, tip, hold, touch, art } = await prepare(page)
   await page.keyboard.press('t')

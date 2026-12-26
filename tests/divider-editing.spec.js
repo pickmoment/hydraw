@@ -234,6 +234,7 @@ test('a frame drag moves only the selected guides over painted artwork, a tap pi
   await button(page, '밑그림 선 영역 선택').click()
   await drag(170, 150, 920, 710)
   await expect(selected(page)).toHaveCount(2)
+  await expect(page.locator('#selection').getByText('편집')).toBeVisible()
   await drag(500, 420, 570, 460)
   await expect(selected(page)).toHaveCount(2)
   for (let n = 0; n < 2; n++) {
