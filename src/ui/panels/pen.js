@@ -222,16 +222,19 @@ function traceOption(
   )
 }
 
-export function penSettings(context, controls, item) {
+export function penSettings(context, controls, item, batch) {
   const { state: s, input, commit, paint, compactPen } = context
   const { cmd, segment, range, sel, row, note, reopen, advanced } = controls
   const drawing = !item
   const settings = item ?? s.pen
   const style = settings.penStyle
+  const shared = (key) => (batch?.some((i) => i.penStyle[key] !== style[key]) ? null : style[key])
   function update(changes, styleChanges) {
-    if (styleChanges) settings.penStyle = { ...settings.penStyle, ...styleChanges }
-    Object.assign(settings, changes)
-    if (item) refresh(item)
+    for (const target of batch ?? [settings]) {
+      if (styleChanges) target.penStyle = { ...target.penStyle, ...styleChanges }
+      Object.assign(target, changes)
+      if (item) refresh(target)
+    }
     paint()
     if (item || s.curve) input.overlay()
     else input.updateDrawingCursor()
@@ -245,7 +248,16 @@ export function penSettings(context, controls, item) {
     reopen()
   }
   function slider(label, key, min = 0, max = 100, unit = '%', scale = 100) {
-    return range(label, settings[key] * scale, (v) => update({ [key]: v / scale }), min, max, unit, end)
+    return range(
+      label,
+      settings[key] * scale,
+      (v) => update({ [key]: v / scale }),
+      min,
+      max,
+      unit,
+      end,
+      batch?.some((i) => i[key] !== settings[key]),
+    )
   }
   function styleSlider(label, key, min = 0, max = 100, unit = '%', scale = 100) {
     return range(
@@ -256,6 +268,7 @@ export function penSettings(context, controls, item) {
       max,
       unit,
       end,
+      batch?.some((i) => i.penStyle[key] !== style[key]),
     )
   }
   const hasGuides = drawing && s.doc.layers.some((layer) => layer.dividers?.length)
@@ -270,7 +283,9 @@ export function penSettings(context, controls, item) {
       })
     : ''
   const curveHint = canDraw && s.pen.penMode === 'bezier' ? note(bezierHelp) : ''
+  const activeTip = batch?.some((i) => i.tip !== settings.tip) ? null : settings.tip
   const kinds =
+    (activeTip === null ? note('펜 종류 · 혼합') : '') +
     '<div class="pen-kinds" role="group" aria-label="펜 종류">' +
     Object.entries(penPresets)
       .map(([tip, { label }]) =>
@@ -278,14 +293,14 @@ export function penSettings(context, controls, item) {
           sample(tip) + label,
           () => {
             const { size, opacity, penStyle } = presetPen(tip)
-            update({ tip, opacity, ...(drawing ? { size } : {}) }, penStyle)
+            update({ tip, ...(!batch ? { opacity } : {}), ...(drawing ? { size } : {}) }, penStyle)
             end()
             reopen()
           },
-          tip === settings.tip ? 'active' : '',
+          tip === activeTip ? 'active' : '',
           label,
           false,
-          tip === settings.tip,
+          tip === activeTip,
         ),
       )
       .join('') +
@@ -297,21 +312,25 @@ export function penSettings(context, controls, item) {
     ? quick + mode + (showTrace ? trace : '')
     : trace + mode + curveHint + kinds + width + opacity
   let details = compactPen && !showTrace ? trace : ''
-  if (!s.tracing && settings.penMode === 'free') details += slider('손떨림 보정', 'smoothing')
+  if (!s.tracing && settings.penMode === 'free' && (!batch || batch.every((i) => i.penMode === 'free')))
+    details += slider('손떨림 보정', 'smoothing')
   details +=
     '<h3>선 모양</h3>' +
-    segment({ solid: '실선', dash: '파선', dot: '점선' }, style.dash, (k) => {
+    segment({ solid: '실선', dash: '파선', dot: '점선' }, shared('dash'), (k) => {
       update(null, { dash: k })
       end()
     })
   details += row(
-    (style.dash === 'dot'
+    (shared('dash') === 'dot'
       ? ''
-      : sel('선 끝', { round: '둥근 끝', butt: '평평한 끝', square: '사각 끝' }, style.cap, (v) =>
+      : sel('선 끝', { round: '둥근 끝', butt: '평평한 끝', square: '사각 끝' }, shared('cap'), (v) =>
           choose('cap', v),
         )) +
-      sel('연결 모양', { round: '둥근 연결', miter: '각진 연결', bevel: '깎은 연결' }, style.join, (v) =>
-        choose('join', v),
+      sel(
+        '연결 모양',
+        { round: '둥근 연결', miter: '각진 연결', bevel: '깎은 연결' },
+        shared('join'),
+        (v) => choose('join', v),
       ),
   )
   details +=
@@ -324,6 +343,7 @@ export function penSettings(context, controls, item) {
       95,
       '%',
       end,
+      batch?.some((i) => i.penStyle.aspect !== style.aspect),
     ) +
     styleSlider('펜촉 각도', 'nibAngle', 0, 180, '°', 1) +
     styleSlider('필압 감도', 'sensitivity') +

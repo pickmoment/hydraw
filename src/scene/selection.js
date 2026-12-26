@@ -70,6 +70,18 @@ export const selectable = (s) =>
     .objects.filter(({ root }) => root.editable)
     .map(({ item }) => item)
 
+// Selection always contains entire groups, even when expanding by pen type.
+export function selectMatchingPens(s, tips) {
+  const next = new Set()
+  for (const root of hierarchyOf(s).roots) {
+    const members = membersOf(root)
+    const pens = members.filter(({ item }) => item.spine)
+    if (root.editable && pens.length && pens.every(({ item }) => tips.has(item.tip)))
+      for (const { item } of members) next.add(item.id)
+  }
+  s.ids = next
+}
+
 export function selectHit(s, item, add) {
   const root = hierarchyOf(s).byId.get(item.id)?.root
   if (!root?.editable) return false
@@ -116,14 +128,30 @@ export function frame(items) {
   ]
 }
 
-export function selectBox(s, a, b, base, baseDividers = [], guidesOnly = false) {
+export function selectBox(s, a, b, base, baseDividers = [], guidesOnly = false, polygon = null) {
   const left = Math.min(a.x, b.x),
     top = Math.min(a.y, b.y)
   const right = Math.max(a.x, b.x),
     bottom = Math.max(a.y, b.y)
-  const contains = (item) =>
-    corners(item).every((p) => p.x >= left && p.x <= right && p.y >= top && p.y <= bottom)
-  if (s.showDividers && !base.size && s.currentLayer.dividers?.length && layerEditable(s.currentLayer)) {
+  function containsPoint(p) {
+    if (!polygon) return p.x >= left && p.x <= right && p.y >= top && p.y <= bottom
+    let within = false
+    let q = polygon.at(-1)
+    for (const r of polygon) {
+      if (r.y > p.y !== q.y > p.y && p.x < ((q.x - r.x) * (p.y - r.y)) / (q.y - r.y) + r.x)
+        within = !within
+      q = r
+    }
+    return within
+  }
+  const contains = (item) => corners(item).every(containsPoint)
+  if (
+    !polygon &&
+    s.showDividers &&
+    !base.size &&
+    s.currentLayer.dividers?.length &&
+    layerEditable(s.currentLayer)
+  ) {
     const indices = new Set(baseDividers.map((item) => item.index))
     s.currentLayer.dividers.forEach((d, index) => {
       if (contains({ d })) indices.add(index)

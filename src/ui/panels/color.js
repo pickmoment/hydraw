@@ -95,7 +95,7 @@ function gradientSettings(items, { commit, paint }, { segment, range, cmd, row, 
       '°',
       commit,
     )
-  return body + note('단색으로 돌아가면 시작 색이 남아요. 팔레트에서 색을 고르면 단색으로 바뀌어요.')
+  return body + note('팔레트에서 시작 색을 바꿀 수 있어요. 단색으로 돌아가면 시작 색이 남아요.')
 }
 
 function hsv(hex) {

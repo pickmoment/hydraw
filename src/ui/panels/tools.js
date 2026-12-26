@@ -13,6 +13,7 @@ import { penSettings, dividerSnapOption, sketchSettings } from './pen.js'
 import { penPresets } from '../../geometry/pen-style.js'
 import { orderDirections, selectionCount, selectedItems } from '../../scene/selection.js'
 import { canGradient } from './color.js'
+import { selectionOptions, selectionTool } from './selected-paint.js'
 
 export function symmetryPanel(
   { state: s, input, close, notify },
@@ -89,6 +90,7 @@ export function symmetryPanel(
 }
 
 export function toolPanel(context, controls) {
+  if (context.state.editingSelection) return selectionTool(context, controls)
   switch (context.state.tool) {
     case 'pen':
       return penSettings(context, controls)
@@ -106,6 +108,7 @@ export function toolPanel(context, controls) {
       const item = context.selected()
       const { state: s, input } = context
       if (s.dividerSelection.length) return dividerOptions(item, context, controls)
+      if (s.faceSelection) return selectionOptions(context, controls)
       if (s.mode === 'cuts' && item?.cuts?.length)
         return cutOptions(item, context, controls) + reduceOptions(item, context, controls)
       const editCut =
@@ -122,7 +125,8 @@ export function toolPanel(context, controls) {
             )
           : ''
       const commands = s.mode === 'move' ? selectionCommands(context, controls) : ''
-      const scope = s.mode === 'move' ? selectionScope(context, controls) : ''
+      const scope =
+        s.mode === 'move' ? selectionScope(context, controls) + selectionOptions(context, controls) : ''
       if (item?.text)
         return scope + orderControls(s) + editCut + textTransform(context, controls) + commands
       const settings = scope + transformSettings(context, controls) + commands

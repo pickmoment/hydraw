@@ -59,7 +59,7 @@ export function createSelection(
     return marquee
   }
   function finishMarquee(drag, e) {
-    selectBox(s, drag.p, coords(e), drag.baseIds, drag.baseDividers, drag.guidesOnly)
+    selectBox(s, drag.p, coords(e), drag.baseIds, drag.baseDividers, drag.guidesOnly, drag.polygon)
     s.marquee = null
     overlay()
     panels()

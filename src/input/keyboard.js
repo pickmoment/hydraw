@@ -75,6 +75,16 @@ export function bindKeyboard({
       document.querySelector('#art').focus({ preventScroll: true })
       return
     }
+    if (
+      e.key === 'Escape' &&
+      (s.editingSelection || s.faceSelection) &&
+      !s.picking &&
+      !e.target.matches('input,select,textarea')
+    ) {
+      e.preventDefault()
+      resetTool()
+      return
+    }
     if (e.key === 'Escape' && s.panel && !s.picking && (!s.curve || e.target.matches('#panel *'))) {
       e.preventDefault()
       close()

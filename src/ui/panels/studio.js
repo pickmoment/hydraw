@@ -191,7 +191,7 @@ export function createStudio(context, panels) {
   })
 
   function selectionOverview({ cmd, row, checkbox }) {
-    if (s.dividerSelection.length) return ''
+    if (s.dividerSelection.length || s.faceSelection) return ''
     const { width: w, height: h, bg } = s.doc
     const items = selectedItems(s)
     const guides = `<label class="line option">스마트 안내선${checkbox(s.smartGuides, (v) => preference('smartGuides', v))}</label>`

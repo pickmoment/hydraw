@@ -159,11 +159,15 @@ export function createToolbar({ state, session, tools, activeLayer }) {
         : t === 'eraser' && state.eraseMode === 'object'
           ? '도형 지우기'
           : tools[t]
-    const value = state.sketching
-      ? state.eraseDivider
-        ? '밑그림 선 지우기'
-        : '밑그림 선'
-      : `${state.tracing ? '따라 그리기' : (label ?? tools[t])}${size ? '  ' + Math.round(size) + ' px' : ''}`
+    const value = state.editingSelection
+      ? tools[t] + ' · 선택 편집'
+      : state.faceSelection
+        ? '면 선택'
+        : state.sketching
+          ? state.eraseDivider
+            ? '밑그림 선 지우기'
+            : '밑그림 선'
+          : `${state.tracing ? '따라 그리기' : (label ?? tools[t])}${size ? '  ' + Math.round(size) + ' px' : ''}`
     for (const button of document.querySelectorAll('#quick-tool, #tool-summary')) {
       if (!button.childElementCount)
         button.innerHTML = icon('SlidersHorizontal', 15) + '<span></span>' + icon('ChevronDown', 13)

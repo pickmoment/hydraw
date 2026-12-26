@@ -5,6 +5,14 @@ import { hit } from '../scene/hit-test.js'
 
 export function startTouch(s, p, notify) {
   const face = touchFace(s.doc, s.pin, p)
+  if (
+    s.editingSelection &&
+    face &&
+    !(s.faceSelection ? s.faceSelection.get(face.i.id)?.has(face.index ?? -1) : s.ids.has(face.i.id))
+  ) {
+    notify('선택한 면 안에서 붓결을 바꿔 주세요.')
+    return
+  }
   if (!face) {
     const paint = hit(s.doc, p, s.pin, false, 0)?.paint
     notify(

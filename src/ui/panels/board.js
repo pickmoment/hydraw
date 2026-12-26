@@ -94,17 +94,17 @@ function choices(
       key === selected,
     )
   return `<div class="material-picker" role="group" aria-label="${title}">
-    <div class="line"><h3>${title}</h3>${button('plain')}</div>
+    <div class="line"><h3>${title}${selected === null ? ' · 혼합' : ''}</h3>${button('plain')}</div>
     <div class="material-grid">${Object.keys(options).slice(1).map(button).join('')}</div>
   </div>`
 }
 
-export function mediumChoices(s, controls, refresh) {
+export function mediumChoices(s, controls, refresh, selected = s.fillStyle.medium) {
   const style = s.fillStyle
   return choices(
     '채색 재료',
     media,
-    style.medium,
+    selected,
     (k) => {
       if (k !== style.medium) {
         style.character = 0.5
@@ -124,12 +124,12 @@ export function mediumChoices(s, controls, refresh) {
   )
 }
 
-export function faceLookChoices(s, controls, refresh) {
+export function faceLookChoices(s, controls, refresh, selected = s.fillStyle.look ?? 'plain') {
   const style = s.fillStyle
   return choices(
     '면 화풍',
     looks,
-    style.look ?? 'plain',
+    selected,
     (look) => {
       style.look = look
       refresh()

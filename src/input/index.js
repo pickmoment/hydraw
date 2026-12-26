@@ -21,6 +21,9 @@ import { snapPoint } from '../geometry/divider-snap.js'
 import { guideAssist } from '../geometry/divider-section.js'
 import { placeVanishingPoint } from './perspective.js'
 import { isNodeMode } from '../scene/node-edit.js'
+import { hit } from '../scene/hit-test.js'
+import { toggleFace, paintFaces } from '../scene/selected-paint.js'
+import { isPen } from '../scene/source.js'
 
 export function setupInput({
   state: s,
@@ -157,7 +160,11 @@ export function setupInput({
   function fitSelection() {
     if (drag || pinch) return
     notify('')
-    const items = s.tool === 'transform' ? selectedItems(s) : []
+    const items = s.faceSelection
+      ? paintFaces(s).map(({ item, source }) => ({ d: source.d, m: item.m }))
+      : s.tool === 'transform' || s.editingSelection
+        ? selectedItems(s)
+        : []
     const item = items[0]
     s.hand = false
     s.picking = !item && s.picking !== 'area' ? 'area' : false
@@ -235,6 +242,14 @@ export function setupInput({
       overlay()
       return
     }
+    if (s.picking === 'lasso' && e.button === 0 && !space) {
+      s.picking = false
+      notify('')
+      drag = selection.startMarquee(base, e.shiftKey)
+      drag.polygon = [p]
+      drag.canOffer = false
+      return
+    }
     if (s.picking === 'dividers' && e.button === 0 && !space) {
       s.picking = false
       notify('')
@@ -304,6 +319,26 @@ export function setupInput({
   }
   function beginTool(e, base) {
     const { p } = base
+    if (s.editingProperties || (s.faceSelection && s.tool === 'eraser')) {
+      open('tool')
+      return
+    }
+    if (s.tool === 'transform' && s.faceSelection) {
+      const found = hit(s.doc, p, s.pin, false, 0)
+      if (
+        found &&
+        !found.i.raster &&
+        !isPen(found.i) &&
+        !found.paint.stroke &&
+        !(found.i.contourFills && found.paint.index == null)
+      ) {
+        toggleFace(s.faceSelection, found.i.id, found.paint.index ?? -1)
+        notify('')
+      } else notify('현재 레이어에서 색이 칠해진 면을 눌러 주세요.')
+      panels()
+      overlay()
+      return
+    }
     if (s.tool === 'text') {
       drag = { ...base, t: 'text' }
       return
@@ -469,7 +504,8 @@ export function setupInput({
     if (t === 'marquee' || t === 'area') {
       if (drag.canOffer && dist(point(e), drag.start) >= (e.pointerType === 'touch' ? 6 : 3))
         drag.canOffer = false
-      s.marquee = { a: drag.p, b: p }
+      if (drag.polygon && dist(drag.polygon.at(-1), p) * view.s >= 2) drag.polygon.push(p)
+      s.marquee = { a: drag.p, b: p, polygon: drag.polygon }
       overlay()
       return
     }
@@ -607,10 +643,14 @@ export function setupInput({
         s.eraserPreview = null
         const layer = drag.eraser.layer
         const count = layer.items.length
-        finishErase(layer, drag.items)
+        finishErase(layer, drag.items, drag.eraser.ids)
         if (count !== layer.items.length) pruneGroups(s.doc)
       }
       if (drag.t === 'delete') pruneGroups(s.doc)
+      if (s.editingSelection && (drag.t === 'delete' || drag.eraser)) {
+        s.ids = new Set(s.currentLayer.items.filter((item) => s.ids.has(item.id)).map((item) => item.id))
+        if (!s.ids.size) s.selected = null
+      }
       commit()
       panels()
       if (drag.t === 'move') guides.hover(coords(e), e.shiftKey)

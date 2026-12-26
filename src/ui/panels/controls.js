@@ -17,14 +17,14 @@ export function createControls(panel, reopen) {
     const key = focusKey ? `data-focus-key="${esc(focusKey)}"` : ''
     return `<button class="${cls}" data-cmd="${index}" ${key} ${toggle} ${title ? 'title="' + title + '" aria-label="' + title + '"' : ''} ${disabled ? 'disabled' : ''}>${label}</button>`
   }
-  function range(name, value, fn, min = 0, max = 100, unit = '%', end = () => {}) {
+  function range(name, value, fn, min = 0, max = 100, unit = '%', end = () => {}, mixed = false) {
     value = Math.max(min, Math.min(max, Math.round(value)))
-    const index = inputs.push({ fn, end, value }) - 1
+    const index = inputs.push({ fn, end, value, mixed }) - 1
     const limits = `value="${value}" min="${min}" max="${max}"`
     return `<div class="range-control">
       <h3>${name}</h3>
       <input type="range" aria-label="${name}" data-range="${index}" ${limits} style="--p:${((value - min) / (max - min)) * 100}%">
-      <label class="range-value"><input type="number" aria-label="${name} 값" data-number="${index}" ${limits}><span>${unit.trim()}</span></label>
+      <label class="range-value"><input type="number" aria-label="${name} 값" data-number="${index}" ${mixed ? `placeholder="혼합" min="${min}" max="${max}"` : limits}><span>${unit.trim()}</span></label>
     </div>`
   }
   const segment = (options, value, fn) =>
@@ -54,7 +54,9 @@ export function createControls(panel, reopen) {
     cmd(icon(ic, 17), fn, '', title, disabled, undefined, focusKey)
   const sel = (name, options, value, fn) => {
     const index = inputs.push({ fn }) - 1
-    return `<select aria-label="${name}" data-select="${index}">${Object.entries(options)
+    return `<select aria-label="${name}" data-select="${index}">${value === null ? '<option disabled selected>혼합</option>' : ''}${Object.entries(
+      options,
+    )
       .map(([k, v]) => `<option value="${k}" ${value === k ? 'selected' : ''}>${v}</option>`)
       .join('')}</select>`
   }
@@ -104,7 +106,7 @@ export function createControls(panel, reopen) {
       const prior = slider.value
       // Let the native slider apply the same bounds and step to typed values.
       slider.value = field.value || control.value
-      if (slider.value !== prior) preview(slider, control)
+      if (slider.value !== prior || (control.mixed && field.value)) preview(slider, control)
       return slider.valueAsNumber
     }
     panel.onclick = (e) => {
@@ -127,7 +129,9 @@ export function createControls(panel, reopen) {
     panel.oninput = (e) => {
       const el = e.target
       if (el.hasAttribute('data-number')) {
-        if (el.value && el.validity.valid) updateNumber(el, inputs[el.dataset.number])
+        const control = inputs[el.dataset.number]
+        // Keep each original value intact until mixed numeric input is confirmed.
+        if (!control.mixed && el.value && el.validity.valid) updateNumber(el, control)
       } else if (el.hasAttribute('data-range')) {
         el.closest('.range-control').querySelector('[data-number]').value = el.value
         preview(el, inputs[el.dataset.range])
@@ -140,8 +144,8 @@ export function createControls(panel, reopen) {
       e.stopPropagation()
       if (e.key === 'Escape') {
         const control = inputs[el.dataset.number]
-        el.value = control.value
-        updateNumber(el, control)
+        el.value = control.mixed ? '' : control.value
+        if (!control.mixed) updateNumber(el, control)
       }
       el.blur()
     }
@@ -149,8 +153,12 @@ export function createControls(panel, reopen) {
       const el = e.target
       const control = inputs[el.dataset.range ?? el.dataset.number]
       if (control) {
-        if (el.hasAttribute('data-number')) el.value = updateNumber(el, control)
-        if (control.value !== el.valueAsNumber) {
+        if (el.hasAttribute('data-number')) {
+          if (control.mixed && !el.value) return
+          el.value = updateNumber(el, control)
+        }
+        if (control.mixed || control.value !== el.valueAsNumber) {
+          control.mixed = false
           control.value = el.valueAsNumber
           control.end()
         }

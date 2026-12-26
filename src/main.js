@@ -22,7 +22,8 @@ import { managePalettes } from './ui/panels/palettes.js'
 import { $, btn, notify, hintOnce } from './ui/dom.js'
 import { initFonts } from './text/fonts.js'
 import { selectedItems } from './scene/selection.js'
-import { recolor } from './scene/object.js'
+import { paintFaces, changeFaces, tintSelection } from './scene/selected-paint.js'
+import { isPen } from './scene/source.js'
 
 const installButton = createInstallButton()
 const state = createState(project(templates[0]))
@@ -369,11 +370,19 @@ function tool(t, explicit = false) {
     open(state.panel === 'tool' ? '' : 'tool')
     return
   }
+  // A just-drawn stroke also has an id. Only carry intentional selections.
+  const carry =
+    (state.tool === 'transform' || state.editingSelection) &&
+    (state.ids.size || state.faceSelection?.size) &&
+    ['fill', 'pen', 'touch', 'eraser'].includes(t)
+  // Text placement leaves the new label selected. Fill still targets glyph contours.
+  const edit = carry && !(t === 'fill' && selected()?.text)
+  if (t !== 'transform' && !edit) state.selected = null
+  state.editingSelection = !!edit
   state.tool = t
   state.mode = 'move'
   state.picking = false
-  if (t !== 'transform') state.selected = null
-  if (t === 'text') open('tool')
+  if (t === 'text' || (state.editingProperties && !$('#inspector').offsetWidth)) open('tool')
   else close()
   if (explicit && !state.panel && !$('#inspector').offsetWidth)
     hintOnce('settings', '선택한 도구를 한 번 더 누르면 설정이 열려요.')
@@ -383,7 +392,13 @@ function color(c) {
   rememberColor(state.color)
   rememberColor(c)
   state.color = c
-  if (state.tool === 'fill') {
+  if (state.editingProperties || (state.tool === 'transform' && state.faceSelection)) {
+    if (state.tool === 'pen') {
+      for (const item of selectedItems(state).filter(isPen)) item.fill = c
+    } else changeFaces(paintFaces(state), 'fill', c)
+    commit()
+    if (state.panel !== 'color') panels()
+  } else if (state.tool === 'fill') {
     if (state.fillStyle.type === 'solid' && !state.editingFill) input.fill.endEdit()
     else input.fill.updateStyle(true)
     if (state.panel !== 'color') panels()
@@ -392,8 +407,9 @@ function color(c) {
   else if (state.tool === 'pen' || state.tool === 'fill') input.updateDrawingCursor()
   if (input.text.active) input.text.refresh()
   if (state.ids.size && state.tool === 'transform') {
-    for (const obj of selectedItems(state)) recolor(obj, c)
+    tintSelection(selectedItems(state), c)
     commit()
+    if (!state.panel || state.panel === 'tool') panels()
   }
   colors()
   dock()
@@ -441,12 +457,31 @@ function applyStep(dir) {
   const doc = drawings.step(dir)
   if (!doc) return
   const refit = !sameSize(doc, state.doc)
+  const previousFaces = state.faceSelection && paintFaces(state)
   state.doc = doc
   if (change && history === drawings.history && active === change[dir < 0 ? 1 : 0])
     state.pin = change[dir < 0 ? 0 : 1]
   input.fill.clear()
   input.sketch.clear()
-  state.selected = null
+  // Style undo leaves the same targets editable. Never reuse a patch
+  // index after a history step changes its path or its parent.
+  const nextFaces = previousFaces && paintFaces(state)
+  const retain =
+    active === state.pin &&
+    (previousFaces
+      ? previousFaces.length > 0 &&
+        nextFaces.length === previousFaces.length &&
+        previousFaces.every(({ item, index, source }, n) => {
+          const next = nextFaces[n]
+          return (
+            next.item.id === item.id &&
+            next.item.d === item.d &&
+            next.index === index &&
+            next.source.d === source.d
+          )
+        })
+      : state.editingSelection && selectedItems(state).length === state.ids.size)
+  if (!retain) state.selected = null
   state.mode = 'move'
   if (refit) input.fit()
   update()

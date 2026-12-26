@@ -95,6 +95,12 @@
 .range-value:hover {
   background: var(--hover);
 }
+.range-value input:placeholder-shown + span {
+  display: none;
+}
+.range-value input[type='number']:placeholder-shown {
+  text-align: center;
+}
 .range-value:focus-within {
   background: var(--surface);
   border-color: var(--blue);

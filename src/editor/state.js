@@ -50,6 +50,11 @@ export function createState(doc) {
       } catch {}
     },
     ids: new Set(),
+    faceSelection: null,
+    editingSelection: false,
+    get editingProperties() {
+      return this.editingSelection && (this.tool === 'fill' || this.tool === 'pen')
+    },
     dividerSelection: [],
     get selectedDivider() {
       return this.dividerSelection.length === 1 ? this.dividerSelection[0] : null
@@ -58,6 +63,8 @@ export function createState(doc) {
       return this.ids.size === 1 ? this.ids.values().next().value : null
     },
     set selected(value) {
+      this.faceSelection = null
+      this.editingSelection = false
       this.dividerSelection = []
       this.nodeEdit = null
       this.ids = new Set(value ? [value] : [])
@@ -109,7 +116,7 @@ export function createState(doc) {
       return this.tool === 'sketch'
     },
     get tracing() {
-      return this.tool === 'pen' && this.traceMode && this.showDividers
+      return this.tool === 'pen' && !this.editingSelection && this.traceMode && this.showDividers
     },
     eraseDivider: false,
     dividerMode: 'free',

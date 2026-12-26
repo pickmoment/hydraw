@@ -61,10 +61,11 @@ function cutItem(item, outline, edge = hardEdge) {
   return geometry(next).empty ? null : next
 }
 
-export function finishErase(layer, strokes) {
+export function finishErase(layer, strokes, ids) {
   const cuts = strokes.map(eraserOutline)
   layer.items = layer.items
     .map((item) => {
+      if (ids && !ids.has(item.id)) return item
       for (const [index, cut] of cuts.entries()) {
         item = cutItem(item, cut, strokes[index].edge)
         if (!item) break

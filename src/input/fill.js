@@ -81,7 +81,7 @@ export function createFill(s, { drawing, overlay, panels, paint, commit, notify,
     const visible = !!s.fillPreview
     cancelPreview()
     if (visible) overlay()
-    if (!p || !s.fillStyle.preview || s.fillCheck || s.fillPick || s.gradientDraft) return
+    if (!p || s.editingSelection || !s.fillStyle.preview || s.fillCheck || s.fillPick || s.gradientDraft) return
     const doc = s.doc
     const view = { ...s.view }
     timer = setTimeout(

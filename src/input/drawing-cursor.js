@@ -278,6 +278,7 @@ export function createDrawingCursor({ state, stage, art, coords, isDrawing, susp
     const pen = state.tool === 'pen'
     if (
       !pointer ||
+      state.editingProperties ||
       (!pen && !state.sketching && state.tool !== 'fill' && state.tool !== 'touch') ||
       suspended()
     ) {

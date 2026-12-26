@@ -19,7 +19,8 @@ function overlaps(a, b) {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 }
 
-function paintLayer(doc, l, s, keep, preview, drawing) {
+function paintLayer(doc, l, s, keep, eraser, drawing) {
+  const preview = eraser?.items
   const views = l.items.map(evaluate)
   const { width, height } = doc
   const old = keep && tiles.get(l.id)
@@ -49,12 +50,14 @@ function paintLayer(doc, l, s, keep, preview, drawing) {
   // a fraction of a pixel. Fit each axis exactly, including small previews.
   ctx.setTransform(c.width / width, 0, 0, c.height / height, 0, 0)
   const areas =
-    preview && isSoftCut(preview[0].edge) ? preview.map((stroke) => extent(evaluate(stroke))) : null
+    preview && (eraser.ids || isSoftCut(preview[0].edge))
+      ? preview.map((stroke) => extent(evaluate(stroke)))
+      : null
   let pendingCuts
   const board = styledBoard(doc)
   for (let i = samePrefix ? old.views.length : 0; i < views.length; i++) {
     const view = views[i]
-    if (areas) {
+    if (areas && (!eraser.ids || eraser.ids.has(l.items[i].id))) {
       const box = extent(view)
       if (areas.some((area) => overlaps(area, box))) {
         pendingCuts ??= previewCuts(ctx, preview)
@@ -118,7 +121,7 @@ export function render(doc, target, options = {}) {
   }
   let base, clipped
   for (const l of layers) {
-    let canvas = paintLayer(doc, l, s, keep, eraser?.layer === l ? eraser.items : null, penLayer === l)
+    let canvas = paintLayer(doc, l, s, keep, eraser?.layer === l ? eraser : null, penLayer === l)
     if (l.clip) {
       clipped ??= bitmap(s, doc)
       const g = clipped.getContext('2d')

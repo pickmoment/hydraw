@@ -1,4 +1,6 @@
 import { matrix, values } from '../scene/index.js'
+import { paintFaces } from '../scene/selected-paint.js'
+import { isPen } from '../scene/source.js'
 import { cutMask } from '../scene/cut-mask.js'
 import { geometry } from '../scene/geometry.js'
 import { deletionLimit, isNodeMode, nodeEdit } from '../scene/node-edit.js'
@@ -47,7 +49,9 @@ export function createGuides({ state: s, guide, art, selected }) {
   function overlay(space) {
     areaButton.setAttribute('aria-pressed', String(s.picking === 'area'))
     areaButton.title =
-      s.tool === 'transform' && (s.ids.size || s.dividerSelection.length)
+      s.editingSelection ||
+      s.faceSelection?.size ||
+      (s.tool === 'transform' && (s.ids.size || s.dividerSelection.length))
         ? '선택 영역 맞춤 (2)'
         : '선택 영역 맞춤 · 드래그로 지정 (2)'
     const px = 1 / view.s
@@ -106,7 +110,42 @@ export function createGuides({ state: s, guide, art, selected }) {
       bar.querySelector('[data-action=group]').hidden = singleShape || guides || grouped
       bar.querySelector('[data-action=ungroup]').hidden = !grouped
     }
-    if (s.marquee) {
+    if (s.faceSelection || s.editingSelection) {
+      const outlines =
+        s.faceSelection || ['fill', 'touch'].includes(s.tool)
+          ? paintFaces(s)
+          : selectedItems(s)
+              .filter((item) => s.tool !== 'pen' || isPen(item))
+              .map((item) => ({ item, source: item }))
+      const pathData = (d) => d.replace(/[^a-zA-Z0-9+,. eE\s-]/g, '')
+      for (const [n, { item, source }] of outlines.entries()) {
+        const clip = 'selected-clip-' + n
+        html += '<g data-selected-paint transform="matrix(' + values(matrix(item)) + ')">'
+        if (item !== source)
+          html +=
+            '<clipPath id="' +
+            clip +
+            '"><path d="' +
+            pathData(item.d) +
+            '" clip-rule="' +
+            (item.rule === 'evenodd' ? 'evenodd' : 'nonzero') +
+            '"/></clipPath>'
+        html +=
+          '<path d="' +
+          pathData(source.d) +
+          '" ' +
+          (item === source ? '' : 'clip-path="url(#' + clip + ')"') +
+          ' stroke="#5362ee" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-dasharray="5 3" fill="none"/></g>'
+      }
+    }
+    if (s.marquee?.polygon) {
+      html +=
+        '<polygon points="' +
+        s.marquee.polygon.map((p) => p.x + ',' + p.y).join(' ') +
+        '" stroke="#5362ee" stroke-width="' +
+        px +
+        '" fill="#5362ee1c"/>'
+    } else if (s.marquee) {
       const { a, b } = s.marquee
       html += `<rect x="${Math.min(a.x, b.x)}" y="${Math.min(a.y, b.y)}" width="${Math.abs(a.x - b.x)}" height="${Math.abs(a.y - b.y)}" stroke="#5362ee" stroke-width="${px}" fill="#5362ee1c"/>`
     }
@@ -212,13 +251,14 @@ export function createGuides({ state: s, guide, art, selected }) {
         : s.picking === 'origin' ||
             s.picking === 'node' ||
             s.picking === 'dividers' ||
+            s.picking === 'lasso' ||
             s.picking === 'vanishing'
           ? 'crosshair'
           : s.picking
             ? 'copy'
             : space || s.hand
               ? 'grab'
-              : s.tool === 'transform'
+              : s.tool === 'transform' || s.editingProperties
                 ? 'default'
                 : s.tool === 'eraser' && s.eraseMode === 'stroke'
                   ? 'none'

@@ -4,18 +4,7 @@ import { layerEditable, visiblePaintLayers } from './hierarchy.js'
 import { eraserPath } from '../geometry/stroke.js'
 import { reducePoints } from '../geometry/common.js'
 
-// SVG import preserves CSS color names. Canvas serializes opaque sRGB
-// colors as six-digit hex, leaving translucent paint distinguishable.
-let probe
-function pigment(color) {
-  if (/^#[\da-f]{6}$/i.test(color)) return color.toLowerCase()
-  if (/^#[\da-f]{3}$/i.test(color)) return color.toLowerCase().replace(/[\da-f]/g, '$&$&')
-  if (typeof document === 'undefined') return color
-  probe ??= document.createElement('canvas').getContext('2d')
-  probe.fillStyle = 'transparent'
-  probe.fillStyle = color
-  return probe.fillStyle
-}
+import { pigment, faceColorKey } from './gradient.js'
 
 // A patch and the base below it are independently editable. Use the same
 // source object for picking, selection, preview and the final change.
@@ -24,13 +13,7 @@ export function lookFaces(doc, layerId) {
   const colors = new Map()
   function add(item, source, color) {
     if (!colored(color)) return
-    const g = source.gradient
-    const key = JSON.stringify([
-      pigment(color),
-      item.opacity ?? 1,
-      source.coatOpacity ?? 1,
-      g && [g.type, g.end.toLowerCase(), g.startAlpha ?? 1, g.endAlpha ?? 1],
-    ])
+    const key = faceColorKey(item, source)
     if (!colors.has(key)) colors.set(key, [])
     const group = colors.get(key)
     group.push(source)

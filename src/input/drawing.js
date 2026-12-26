@@ -106,7 +106,8 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
   }
   function removeAt(p) {
     const target = hit(s.doc, p, s.pin)
-    if (target) target.l.items.splice(target.l.items.indexOf(target.i), 1)
+    if (target && (!s.editingSelection || s.ids.has(target.i.id)))
+      target.l.items.splice(target.l.items.indexOf(target.i), 1)
   }
 
   function updateStroke({ items, eraser, assist }, preview) {
@@ -149,7 +150,7 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
     })
     drag.items = items
     if (erase) {
-      s.eraserPreview = { layer: l, items }
+      s.eraserPreview = { layer: l, items, ids: s.editingSelection ? s.ids : null }
       drag.eraser = s.eraserPreview
     } else {
       l.items.push(...items)
@@ -158,7 +159,7 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
       drag.preview = () => updateStroke(drag, preview?.())
     }
     updateStroke(drag)
-    s.selected = erase ? null : items[0].id
+    if (!s.editingSelection) s.selected = erase ? null : items[0].id
     if (!erase) sound.start()
     return drag
   }

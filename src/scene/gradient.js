@@ -1,3 +1,26 @@
+// SVG import preserves CSS color names. Canvas serializes opaque sRGB
+// colors as six-digit hex, leaving translucent paint distinguishable.
+let probe
+export function pigment(color) {
+  if (/^#[\da-f]{6}$/i.test(color)) return color.toLowerCase()
+  if (/^#[\da-f]{3}$/i.test(color)) return color.toLowerCase().replace(/[\da-f]/g, '$&$&')
+  if (typeof document === 'undefined') return color
+  probe ??= document.createElement('canvas').getContext('2d')
+  probe.fillStyle = 'transparent'
+  probe.fillStyle = color
+  return probe.fillStyle
+}
+
+export function faceColorKey(item, source) {
+  const g = source.gradient
+  return JSON.stringify([
+    pigment(source.fill),
+    item.opacity ?? 1,
+    source.coatOpacity ?? 1,
+    g && [g.type, g.end.toLowerCase(), g.startAlpha ?? 1, g.endAlpha ?? 1],
+  ])
+}
+
 // A project can store CSS colors. The picker edits their RGB components.
 export function pickerHex(color) {
   if (/^#[0-9a-f]{6}$/i.test(color)) return color
