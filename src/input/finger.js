@@ -1,3 +1,5 @@
+import { point } from './coordinates.js'
+
 // The button captures its own pointer. Only contacts on the workspace
 // participate in viewport gestures, regardless of which finger lands first.
 export function createFingerInput({
@@ -17,12 +19,15 @@ export function createFingerInput({
     started = false
   let dx, dy, top
 
-  const enabled = () => state.fingerTool && state.finger.enabled && available()
+  const enabled = () => state.hasTouch && state.finger.enabled && available()
 
   function update() {
     const visible = enabled()
     if (button.hidden === visible) button.hidden = !visible
-    if (visible && button.dataset.side !== state.finger.side) button.dataset.side = state.finger.side
+    if (!visible) return
+    if (button.dataset.side !== state.finger.side) button.dataset.side = state.finger.side
+    const label = state.tool === 'transform' ? '선택' : state.tool === 'text' ? '배치' : '그리기'
+    if (button.textContent !== label) button.textContent = label
   }
   function prepareTip() {
     const { angle, distance } = state.finger
@@ -69,7 +74,7 @@ export function createFingerInput({
       tip.classList.add('drawing')
       // The later contact sets the stroke clock. The aim always supplies its position.
       const start = e.timeStamp > hold.timeStamp ? e : hold
-      begin(start, { p, time: start.timeStamp })
+      begin(start, { p, start: point(e), time: start.timeStamp })
     }
     onAim(e, screen, p, inside, started)
     return p

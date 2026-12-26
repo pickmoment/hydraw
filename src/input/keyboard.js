@@ -92,7 +92,12 @@ export function bindKeyboard({
         close()
         return
       }
-      if (s.panel === 'file' && navigateButtons(e, items)) return
+      if (
+        s.panel === 'file' &&
+        e.target.matches('button, input[type=checkbox]') &&
+        navigateButtons(e, items)
+      )
+        return
     }
     // Space belongs to the checkbox. Keep drawing shortcuts available after a toggle.
     if (

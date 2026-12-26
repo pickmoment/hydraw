@@ -6,7 +6,7 @@ import { toolPanel, dividerSelectionControls } from './tools.js'
 import { selectedItems } from '../../scene/selection.js'
 import { geometryFields, bindGeometry } from './geometry.js'
 import { pickerHex } from '../../scene/gradient.js'
-import { fingerSettings, fingerPreferences } from './finger.js'
+import { fingerPreferences } from './finger.js'
 import { fillCursorModes, fillCursorPositions } from './fill.js'
 
 const storageKey = 'hydraw-studio-view'
@@ -221,14 +221,12 @@ export function createStudio(context, panels) {
     const transform = s.tool === 'transform'
     const overview = transform ? selectionOverview(controls) : ''
     const settings = toolPanel(context, controls)
-    const finger = fingerSettings(context, controls)
     const headingButton = inline
       ? controls.cmd(icon('X', 17), close, 'panel-close', '닫기')
       : btn('panel:tool', 'Settings2', '세부 설정으로 이동', 'detail-button', 17)
     properties.innerHTML =
       `<div class="line properties-heading"><h2${inline ? ' id="panel-title"' : ''}>${tools[s.tool]}</h2>
-      ${finger.toggle}<div class="row"><kbd>${s.keys[s.tool]}</kbd>${headingButton}</div></div>` +
-      finger.body +
+      <div class="row"><kbd>${s.keys[s.tool]}</kbd>${headingButton}</div></div>` +
       overview +
       settings +
       (transform ? dividerSelectionControls(s) : '')

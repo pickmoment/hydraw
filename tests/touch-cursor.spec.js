@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { setup, save, toolOptions, savedProject, openProjectFile } from './canvas-helpers.js'
+import { setup, save, workspaceOptions, savedProject, openProjectFile } from './canvas-helpers.js'
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 const shape = '<rect x="360" y="300" width="480" height="300" fill="#ffaa00"/>'
@@ -44,7 +44,7 @@ test('offset fill preview is read-only, uses the aim position and clears on butt
   const { hud, point, art, touch } = await prepare(page, shape)
   await page.keyboard.press('f')
   const before = await save(page)
-  await toolOptions(page)
+  await workspaceOptions(page)
   await page.getByLabel('손가락 모드').tap()
   await page.locator('#panel .panel-close').tap()
   const box = await page.locator('#finger-draw').boundingBox()
@@ -93,7 +93,7 @@ test('locked layers and empty targets warn before drawing and a cancelled aim do
 }) => {
   const { hud, point, touch } = await prepare(page)
   await page.keyboard.press('r')
-  await toolOptions(page)
+  await workspaceOptions(page)
   await page.getByLabel('손가락 모드').tap()
   await page.locator('#panel .panel-close').tap()
   await touch('touchStart', point)
@@ -114,7 +114,7 @@ test('fixed placement persists in direct mode and brush, eraser and sketch use t
 }, info) => {
   const { hud, point, touch } = await prepare(page)
   await page.keyboard.press('r')
-  await toolOptions(page)
+  await workspaceOptions(page)
   await page.getByLabel('상태 설명 위치').selectOption('fixed')
   await page.locator('#panel .panel-close').tap()
   await page.reload()
@@ -166,7 +166,7 @@ test('idle sketch aim previews snapping at the offset point without adding a div
   data.records[data.index].frame.layers[0].dividers = dividers
   await openProjectFile(page, data)
   await page.keyboard.press('b')
-  await toolOptions(page)
+  await workspaceOptions(page)
   await page.getByLabel('손가락 모드').tap()
   await page.locator('#panel .panel-close').tap()
   await touch('touchStart', { ...point, y: point.y + 56 })

@@ -1,21 +1,11 @@
-.finger-toggle {
-  min-height: 34px;
-  padding: 0 8px;
-  gap: 6px;
-  border-radius: 8px;
-  background: var(--soft);
-  font-size: 12px;
-  white-space: nowrap;
-}
-.finger-toggle:has(:checked) {
-  background: var(--pale);
-  color: var(--blue);
-}
 .finger-settings {
   display: grid;
-  gap: 6px;
-  padding-bottom: 8px;
+  gap: 8px;
+  padding: 4px 8px 12px;
   border-bottom: 1px solid var(--line);
+}
+.finger-toggle + .finger-position {
+  margin: 4px 8px 8px;
 }
 .finger-settings .small {
   word-break: keep-all;

@@ -137,6 +137,7 @@ export function createTouchCursor({ state: s, stage, navigating, fillSettings })
   ring.hidden = true
   stage.append(hud, ring)
   let info, area, point, timer, width, height, previous
+  const supported = () => s.hasTouch && s.tool !== 'transform' && s.tool !== 'text'
 
   function refresh() {
     info = describe(s, fillSettings)
@@ -157,7 +158,7 @@ export function createTouchCursor({ state: s, stage, navigating, fillSettings })
 
   function update() {
     if (
-      !s.fingerTool ||
+      !supported() ||
       navigating() ||
       document.hidden ||
       (!point && !matchMedia('(pointer: coarse)').matches)
@@ -223,7 +224,7 @@ export function createTouchCursor({ state: s, stage, navigating, fillSettings })
   }
 
   function track(e, p, drag, finger) {
-    if (navigating()) return
+    if (!supported() || navigating()) return
     const aim = !!finger
     const screen = finger?.screen ?? e
     const pressed = finger?.started ?? true

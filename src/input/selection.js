@@ -13,11 +13,11 @@ export function createSelection(
 ) {
   const view = s.view
   const layerSelection = createLayerSelection(s, { art, paper, notify, rails, overlay, panels })
-  function nearSegment(e) {
+  function nearSegment(e, p = coords(e)) {
     if (!s.nodeEdit?.d) return null
     return nearestSegment(
       { d: s.nodeEdit.d, m: s.nodeEdit.item.m },
-      coords(e),
+      p,
       (e.pointerType === 'touch' ? 18 : 9) / view.s,
     )
   }
@@ -133,7 +133,7 @@ export function createSelection(
         !e.shiftKey &&
         isNodeMode(s.mode) &&
         s.nodeEdit &&
-        (found?.i === selected() || nearSegment(e))
+        (found?.i === selected() || nearSegment(e, p))
       ) {
         s.nodeEdit.selected.clear()
         overlay()

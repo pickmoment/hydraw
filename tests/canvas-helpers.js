@@ -8,6 +8,12 @@ export async function toolOptions(page) {
   if ((await active.getAttribute('aria-expanded')) !== 'true') await active.click()
 }
 
+export async function workspaceOptions(page) {
+  await page.locator('#top .title').tap()
+  await page.getByRole('button', { name: '화면 설정' }).tap()
+  return page.locator('#panel')
+}
+
 export async function setup(page, svg = '', offline = false) {
   if (offline) await page.context().setOffline(true)
   await page.goto(offline ? pathToFileURL('dist/Hydraw.html').href : '/')

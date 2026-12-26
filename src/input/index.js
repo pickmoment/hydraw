@@ -96,7 +96,7 @@ export function setupInput({
     begin: beginTool,
     finish,
     cancel,
-    available: () => !space && !s.hand && !s.picking,
+    available: () => !space && !s.hand && !s.picking && !text.active && !controller.parts?.armed,
     onAim(e, screen, p, inside, started) {
       if (!started) {
         if (s.tool === 'fill') fill.hover(inside ? p : null)
@@ -300,7 +300,7 @@ export function setupInput({
       return
     }
     beginTool(e, base)
-    if (e.pointerType === 'touch' && s.fingerTool) touchCursor.track(e, p, drag)
+    if (e.pointerType === 'touch') touchCursor.track(e, p, drag)
   }
   function beginTool(e, base) {
     const { p } = base
@@ -522,7 +522,6 @@ export function setupInput({
   }
   function up(e) {
     if (!pointers.delete(e.pointerId)) return
-    stage.classList.remove('moving-selection')
     if (!pointers.size) pinch = null
     if (e.type === 'pointercancel') return cancel()
     finish(e)
@@ -534,6 +533,7 @@ export function setupInput({
     touchCursor.clear()
   }
   function finish(e) {
+    stage.classList.remove('moving-selection')
     if (drag?.t === 'dismiss') {
       drag = null
       return
@@ -584,8 +584,10 @@ export function setupInput({
       if (drag.canClick && dist(point(e), drag.start) <= 4) resetTool()
     } else if (drag.t === 'marquee') {
       selection.finishMarquee(drag, e)
-    } else if (drag.t === 'text') text.place(drag.p, coords(e))
-    else if (drag.t === 'sketch') sketch.up(drag, coords(e), e.shiftKey)
+    } else if (drag.t === 'text') {
+      text.place(drag.p, coords(e))
+      if (text.active && finger.active) finger.reset()
+    } else if (drag.t === 'sketch') sketch.up(drag, coords(e), e.shiftKey)
     else if (drag.t === 'fill') fill.up(drag, coords(e))
     else if (drag.t === 'touch') {
       cursor.style.display = 'none'

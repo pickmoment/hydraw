@@ -16,8 +16,8 @@ export function setupParts(context) {
   const { state: s, input, tool, notify, panels, commit, toggleSketch, modal, close } = context
   const art = document.querySelector('#art')
   let active, cache
-  function cancel() {
-    active = null
+  function setActive(next) {
+    active = next
     cache = null
     s.partPreview = ''
     input.overlay()
@@ -30,8 +30,7 @@ export function setupParts(context) {
   function arm(part, options) {
     if (s.tool !== 'transform' || s.hand || s.picking) tool('transform')
     const changed = active?.part !== part
-    cancel()
-    active = { part, options }
+    setActive({ part, options })
     if (changed) art.focus({ preventScroll: true })
   }
   function layout(part, options, p, target) {
@@ -117,7 +116,7 @@ export function setupParts(context) {
   }
   const library = createPartLibrary(context, {
     arm,
-    cancel,
+    cancel: () => setActive(null),
     dragPreview(part, options, clientX, clientY) {
       if (
         !part ||

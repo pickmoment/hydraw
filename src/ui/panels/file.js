@@ -1,8 +1,11 @@
 import { icon } from '../icons.js'
 import { sound } from '../../audio/sound.js'
 import { defaultSize, validSize, sameSize } from '../../shared/dimensions.js'
+import { fingerSettings } from './finger.js'
 
-export function filePanel({ state, preference }, { action, segment, checkbox }) {
+export function filePanel(context, controls) {
+  const { state, preference } = context
+  const { action, segment, checkbox } = controls
   const { doc } = state
   return (
     (state.comicDraft
@@ -42,6 +45,7 @@ export function filePanel({ state, preference }, { action, segment, checkbox }) 
     '<label class="line option">스마트 안내선' +
     checkbox(state.smartGuides, (v) => preference('smartGuides', v)) +
     '</label>' +
+    (state.hasTouch ? fingerSettings(context, controls) : '') +
     action('focusMode', 'Focus', '집중 모드', '1') +
     action('panel:sound', sound.volume ? 'Volume2' : 'VolumeX', '소리 설정') +
     action('help', 'CircleHelp', '도움말 및 단축키', '?') +

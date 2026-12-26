@@ -6,7 +6,6 @@ import { layersPanel, bindLayerSheet } from './layers.js'
 import { boardPanel } from './board.js'
 import { colorPanel, bindColorInputs } from './color.js'
 import { bindTextPanel } from './text.js'
-import { fingerSettings } from './finger.js'
 
 const panels = {
   file: {
@@ -52,7 +51,6 @@ export function showPanels(context) {
   const isText =
     key === 'tool' && (state.tool === 'text' || (state.tool === 'transform' && context.selected()?.text))
   const heading = isText ? '텍스트' : key === 'tool' ? tools[state.tool] : title
-  const finger = key === 'tool' ? fingerSettings(context, controls) : { toggle: '', body: '' }
   const closeButton = controls.cmd(icon('X', 18), close, 'panel-close', '닫기')
   const settingsJump =
     key === 'file'
@@ -60,7 +58,7 @@ export function showPanels(context) {
           icon('Settings2', 15) + '화면 설정',
           () => {
             const theme = panel.querySelector('.segment .active')
-            theme.scrollIntoView({ block: 'center' })
+            theme.closest('.menu-group').scrollIntoView({ block: 'start' })
             theme.focus({ preventScroll: true })
           },
           'settings-jump',
@@ -85,7 +83,7 @@ export function showPanels(context) {
   panel.classList.toggle('compact-pen', compactPen)
   panel.classList.toggle('text-ready', isText && state.tool === 'text' && !context.input.text.active)
   panel.classList.toggle('popover', ['file', 'export', 'sound'].includes(key))
-  panel.innerHTML = `<div class="heading"><h2 id="panel-title">${heading}</h2>${finger.toggle}<div class="row panel-heading-actions">${toggle}${settingsJump}${closeButton}</div></div><div class="stack" id="panel-body">${finger.body}${body}</div>`
+  panel.innerHTML = `<div class="heading"><h2 id="panel-title">${heading}</h2><div class="row panel-heading-actions">${toggle}${settingsJump}${closeButton}</div></div><div class="stack" id="panel-body">${body}</div>`
   function collapse(value) {
     panel.classList.toggle('settings-collapsed', value)
     const button = panel.querySelector('.settings-toggle')
