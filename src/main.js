@@ -16,6 +16,7 @@ import { positionToolPanel, showPanels } from './ui/panels/index.js'
 import { drawLayerPreviews } from './ui/panels/layer-previews.js'
 import { createStudio } from './ui/panels/studio.js'
 import { createToolbar } from './ui/toolbar.js'
+import { createInstallButton } from './ui/install.js'
 import { createDialogs } from './ui/dialogs.js'
 import { managePalettes } from './ui/panels/palettes.js'
 import { $, btn, notify, hintOnce } from './ui/dom.js'
@@ -23,6 +24,7 @@ import { initFonts } from './text/fonts.js'
 import { selectedItems } from './scene/selection.js'
 import { recolor } from './scene/object.js'
 
+const installButton = createInstallButton()
 const state = createState(project(templates[0]))
 const starterId = state.doc.docId
 const session = await startSession(state, notify, () => status())
@@ -122,6 +124,7 @@ const input = setupInput({
 })
 const context = {
   state,
+  installButton,
   getFrame: () => drawings.history.frame,
   panel,
   btn,

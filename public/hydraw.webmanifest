@@ -1,0 +1,15 @@
+{
+  "name": "Hydraw",
+  "short_name": "Hydraw",
+  "description": "그림과 만화를 그리는 벡터 드로잉 스튜디오",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "./hydraw-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./hydraw-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

@@ -25,6 +25,7 @@ export {
   Scissors,
   Upload,
   Monitor,
+  MonitorDown,
   ChevronRight,
   HardDrive,
   TriangleAlert,

@@ -463,6 +463,7 @@ test('standalone bundle works offline', async ({ page }) => {
   const url = new URL('../dist/Hydraw.html', import.meta.url)
   await page.context().setOffline(true)
   await page.goto(url.href)
+  await expect(page.locator('link[rel="manifest"]')).toHaveCount(0)
   await expect(page.locator('#dock .active')).toHaveText('선택')
   await blank(page)
   await page.keyboard.press('p')

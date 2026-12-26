@@ -4,6 +4,8 @@
 
 [웹에서 Hydraw 열기](https://pickmoment.github.io/hydraw/) · [모바일 화면 보기](./public/preview-mobile.png)
 
+**Chrome에서 앱 설치** · 웹 버전을 열고 왼쪽 위 그림 제목을 눌러 **그림 메뉴 → Hydraw 앱 설치**를 선택하세요. Chrome에서 설치가 가능할 때만 버튼이 표시됩니다. 주소창의 설치 아이콘으로도 설치할 수 있습니다. 설치하면 별도 창에서 열립니다. 인터넷 연결 없이 사용하려면 위의 단일 파일을 저장하세요.
+
 ![펜 설정, 대칭 도구와 레이어 버튼이 표시된 Hydraw 작업 화면](./public/preview.png)
 
 ## 첫 그림
@@ -648,7 +650,7 @@ IndexedDB의 그림 목록에는 이름과 캔버스 크기도 저장합니다. 
 두 배포본은 같은 소스와 [Vite 설정](./vite.config.js)을 사용합니다.
 
 - `main`에 변경을 푸시하면 GitHub Actions가 단위 테스트와 웹·오프라인 빌드, Chrome 테스트를 모두 통과한 뒤 GitHub Pages에 배포합니다.
-- **웹 호스팅**에는 `dist/index.html`, `dist/assets/`, `dist/THIRD-PARTY-NOTICES.txt`를 함께 배포합니다. 상대 경로를 사용하므로 하위 경로에도 배포할 수 있습니다. 정적 서버에서 열어야 합니다.
+- **웹 호스팅**에는 `dist/`의 `index.html`, `assets/`, `hydraw.webmanifest`, `hydraw-192.png`, `hydraw-512.png`, `THIRD-PARTY-NOTICES.txt`를 함께 배포합니다. 하위 경로에도 배포할 수 있습니다. Chrome 앱 설치에는 HTTPS 또는 로컬 개발 주소(`localhost`, `127.0.0.1`)가 필요합니다.
 - **오프라인**에서는 빌드한 `dist/Hydraw.html` 또는 [배포된 HTML](https://pickmoment.github.io/hydraw/Hydraw.html) 하나를 저장해 엽니다. 이 파일에는 JS, CSS, 글꼴, 아이콘, 라이선스가 포함됩니다.
 - 웹 배포본의 `assets/js/`는 기능별 ES 모듈과 `vendor/`의 외부 라이브러리로 구성됩니다. SVG와 타임랩스는 처음 사용할 때 요청합니다. `assets/css/`에는 글꼴 선언과 화면 스타일이 분리되어 있고 실제 파일은 `assets/fonts/`, `assets/media/`에 있습니다.
 - [빌드 규칙](./build/chunks.mjs)이 파일명에 콘텐츠 해시를 붙입니다. 빌드한 `dist/manifest.json`에서 파일명과 의존 관계를 확인할 수 있습니다. [빌드 검사](./build/verify.mjs)는 누락 파일, 정적 순환 참조, 지연 로딩이 깨진 경우 빌드를 중단합니다.

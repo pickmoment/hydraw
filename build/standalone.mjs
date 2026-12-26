@@ -13,6 +13,7 @@ if (!entry || !style || !page || !favicon || output.length !== 4)
 // Inline the generated assets, not the source entry. Vite has resolved the
 // complete import graph, module references, icons and font URLs by this point.
 const html = page.source
+  .replace(/<link\b[^>]*rel="manifest"[^>]*>/, '')
   .replace(
     './' + favicon.fileName,
     'data:image/svg+xml;base64,' + Buffer.from(favicon.source).toString('base64'),

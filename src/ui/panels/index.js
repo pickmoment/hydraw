@@ -9,7 +9,13 @@ import { bindTextPanel } from './text.js'
 import { fingerSettings } from './finger.js'
 
 const panels = {
-  file: { title: '그림 메뉴', render: filePanel },
+  file: {
+    title: '그림 메뉴',
+    render: filePanel,
+    mount({ panel, installButton }) {
+      if (installButton) panel.querySelector('.menu-group').append(installButton)
+    },
+  },
   export: { title: '내보내기', render: exportPanel },
   sound: { title: '소리', render: soundPanel },
   tool: { title: '도구 설정', render: toolPanel, mount: bindTextPanel },
