@@ -381,6 +381,7 @@ export function editBook(book, images, db, session, state, onHome, editDrawing) 
     else act('exit')
   }
   el.onkeydown = (e) => {
+    if (!el.open) return
     e.stopPropagation()
     if (e.isComposing || e.target.matches('input,select,textarea')) return
     const key =
@@ -392,7 +393,9 @@ export function editBook(book, images, db, session, state, onHome, editDrawing) 
       act(key)
     }
   }
-  el.onkeyup = (e) => e.stopPropagation()
+  el.onkeyup = (e) => {
+    if (el.open) e.stopPropagation()
+  }
   const resize = new ResizeObserver(paint)
   resize.observe(stage)
   window.addEventListener('pagehide', save)

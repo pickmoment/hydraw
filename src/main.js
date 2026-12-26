@@ -244,6 +244,9 @@ function editComicDrawing(doc, start) {
       },
     }
     displayDoc(draft.history.get(), start === 'draw' ? 'pen' : defaultTool, false)
+    // A closed comic dialog can retain focus until the next render.
+    // Route shortcuts to the draft as soon as its canvas is available.
+    art.focus({ preventScroll: true })
     if (['parts', 'addFigure', 'addSolid'].includes(start)) action(start)
   })
 }

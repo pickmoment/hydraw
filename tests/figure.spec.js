@@ -2,7 +2,11 @@ import { test, expect } from '@playwright/test'
 import { setup, toolOptions, savedProject, openProjectFile, save } from './canvas-helpers.js'
 
 async function addFigure(page) {
-  await page.keyboard.press('b')
+  // Session restoration can finish after the document load event.
+  const sketch = page.locator('#dock [data-action="tool:sketch"]')
+  await expect(sketch).toBeVisible()
+  await page.locator('#art').press('b')
+  await expect(sketch).toHaveAttribute('aria-pressed', 'true')
   await toolOptions(page)
   await page.getByRole('button', { name: '인체 모형 추가' }).click()
   await expect(page.locator('.figure-mannequin path').first()).toBeVisible()

@@ -12,8 +12,10 @@ const open = async (page) => {
   await page.locator('.gallery-comic').click()
 }
 async function stroke(page) {
-  const box = await page.locator('#art').boundingBox()
+  const canvas = page.locator('#art')
   await page.keyboard.press('p')
+  await expect(page.locator('#dock [data-action="tool:pen"]')).toHaveAttribute('aria-pressed', 'true')
+  const box = await canvas.boundingBox()
   await page.mouse.move(box.x + box.width * 0.35, box.y + box.height * 0.4)
   await page.mouse.down()
   await page.mouse.move(box.x + box.width * 0.65, box.y + box.height * 0.6, { steps: 12 })
@@ -37,6 +39,7 @@ test('native drawing stays layered across editing, shelf, templates and file reo
   await cmd(page, 'art:0')
   await cmd(page, 'editDrawing')
   await expect(page.locator('.comic-return')).toBeVisible()
+  await expect(page.locator('#art')).toBeFocused()
   await expect(page.locator('#top [data-action=undo]')).toBeDisabled()
   await stroke(page)
   await expect(page.locator('#top [data-action=undo]')).toBeEnabled()
@@ -79,6 +82,7 @@ test('native drawing stays layered across editing, shelf, templates and file reo
   await cmd(page, 'layer:0')
   await cmd(page, 'editDrawing')
   await expect(page.locator('.comic-return')).toBeVisible()
+  await expect(page.locator('#art')).toBeFocused()
   const saved = await savedProject(page)
   expect(saved.layers).toEqual(frame.layers)
   await stroke(page)

@@ -257,7 +257,7 @@ test('insert on painted artwork, move, select only guides over paint and undo', 
   const colors = await page.locator('#colors .swatch').evaluateAll((els) => els.map((el) => el.title))
   const title = await page.locator('#top .title').innerText()
   await page.locator('#top .title').click()
-  await page.getByRole('button', { name: '내 부품' }).click()
+  await page.locator('#panel').getByRole('button', { name: '내 부품', exact: true }).click()
   await place(page, 'ch-love', click)
   await expect(selected(page)).toHaveCount(2)
   await expect(page.locator('#top .title')).toHaveText(title)
