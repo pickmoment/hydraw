@@ -23,7 +23,10 @@ test('all tracing modes keep the pen cursor while hovering, pressing and releasi
   const pen = await icon.innerHTML()
   const tip = await ink.getAttribute('d')
   await page.getByRole('checkbox', { name: '따라 그리기' }).check()
-  for (const mode of ['한 획', '교차점까지', '손 보정']) {
+  const modes = ['연결선', '한 획', '교차점까지', '손 보정']
+  await expect(page.locator('.trace-option + .segment button:visible')).toHaveText(modes)
+  await expect(button(page, '한 획')).toHaveAttribute('aria-pressed', 'true')
+  for (const mode of modes) {
     await button(page, mode).click()
     await art.hover()
     await expect(art).toHaveCSS('cursor', 'none')
@@ -34,7 +37,7 @@ test('all tracing modes keep the pen cursor while hovering, pressing and releasi
     await expect(label.locator('small')).toHaveText('12 px')
     await expect(
       page.locator(mode === '교차점까지' ? '[data-divider-section]' : '[data-divider][data-selected]'),
-    ).toHaveCount(1)
+    ).toHaveCount(mode === '연결선' ? 2 : 1)
     await page.mouse.down()
     await expect(icon).toBeVisible()
     await expect(label).toBeHidden()
@@ -44,6 +47,35 @@ test('all tracing modes keep the pen cursor while hovering, pressing and releasi
     await expect(ink).toBeVisible()
     await expect(label).toBeVisible()
   }
+})
+
+test('connected tracing previews and draws just the linked guides in one undo step', async ({
+  page,
+}) => {
+  const { click, drag } = await setup(page)
+  await page.keyboard.press('b')
+  await button(page, '직선').click()
+  await drag(200, 450, 800, 450)
+  await drag(800, 250, 800, 450)
+  await drag(800, 250, 1000, 250)
+  await drag(400, 250, 400, 650)
+  await drag(400, 600, 700, 600)
+  await drag(500, 700, 700, 700)
+  const paths = await guides(page).evaluateAll((lines) => lines.map((line) => line.getAttribute('d')))
+  await page.keyboard.press('p')
+  await page.getByRole('checkbox', { name: '따라 그리기' }).check()
+  await button(page, '연결선').click()
+  await page.locator('#art').hover()
+  await expect(page.locator('[data-divider][data-selected]')).toHaveCount(5)
+  await click(600, 450)
+  const { layers } = await savedProject(page)
+  expect(layers[0].items.map((item) => item.spine)).toEqual(paths.slice(0, 5))
+  expect(layers[0].dividers).toEqual(paths)
+  await page.keyboard.press('Control+z')
+  expect(await save(page)).toHaveLength(0)
+  await button(page, '한 획').click()
+  await click(600, 450)
+  expect((await save(page)).map((item) => item.spine)).toEqual([paths[0]])
 })
 
 test('section mode highlights and traces an isolated line but never erases it', async ({ page }) => {

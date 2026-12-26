@@ -365,6 +365,7 @@ export function setupInput({
       if (
         s.traceHit?.layer !== found?.layer ||
         s.traceHit?.index !== found?.index ||
+        s.traceHit?.connected !== found?.connected ||
         s.traceHit?.section !== found?.section
       ) {
         s.traceHit = found
@@ -560,6 +561,8 @@ export function setupInput({
       const source = drag.source
       if (s.traceStyle === 'section' && !sketch.onSection(drag, coords(e)))
         notify('교차점을 피해 점선을 누르고 강조된 선 위에서 손을 떼세요.')
+      else if (source?.connected)
+        sketch.trace(source.layer.dividers.filter((_, i) => source.connected.has(i)))
       else sketch.trace(source ? [source.section?.d ?? source.layer.dividers[source.index]] : [])
       overlay()
     } else if (drag.t === 'vanishing') {

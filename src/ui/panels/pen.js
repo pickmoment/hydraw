@@ -187,11 +187,15 @@ function traceOption(
   )
   return (
     line +
-    segment({ whole: '한 획', section: '교차점까지', assist: '손 보정' }, s.traceStyle, (k) => {
-      s.traceStyle = k
-      input.sketch.clear()
-      input.overlay()
-    }) +
+    segment(
+      { connected: '연결선', whole: '한 획', section: '교차점까지', assist: '손 보정' },
+      s.traceStyle,
+      (k) => {
+        s.traceStyle = k
+        input.sketch.clear()
+        input.overlay()
+      },
+    ) +
     (s.traceStyle === 'assist'
       ? range(
           '따라 그리기 강도',
@@ -207,6 +211,7 @@ function traceOption(
     note(
       s.traceLayers.length
         ? {
+            connected: '점선을 누르면 같은 레이어에서 교차하거나 맞닿아 이어진 선을 모두 그려요.',
             whole: '파란 점선을 누르면 현재 레이어에 같은 모양의 획을 그려요.',
             section: '같은 레이어의 교차점까지 그려요. 나뉘지 않은 선은 한 획 전체를 그려요.',
             assist:

@@ -14,6 +14,45 @@ export function targets(paths) {
   return cache.get(paths)
 }
 
+// A snapped endpoint can land just off a curve when nodesPath rounds to 0.001.
+const precision = 0.001
+function endTouches(path, other) {
+  if (path.closed || path.segments.length < 2) return false
+  return [path.firstSegment, path.lastSegment].some(
+    ({ point }) =>
+      inRange(other, point, precision) && other.getNearestLocation(point)?.distance < precision,
+  )
+}
+
+// Sweep along x to skip disjoint bounds. Cache the components for repeated
+// hover and press events until the layer's immutable divider array changes.
+const connections = new WeakMap()
+export function connectedDividers(paths, index) {
+  if (connections.has(paths)) return connections.get(paths)[index]
+  const lines = targets(paths)
+  const groups = lines.map((_, i) => new Set([i]))
+  const bounds = lines.map((path) => path.bounds)
+  const order = [...lines.keys()].sort((a, b) => bounds[a].left - bounds[b].left)
+  for (const [start, i] of order.entries()) {
+    for (let k = start + 1; k < order.length; k++) {
+      const j = order[k]
+      if (bounds[j].left > bounds[i].right + precision) break
+      if (groups[i] === groups[j] || !bounds[i].intersects(bounds[j], precision)) continue
+      const a = lines[i]
+      const b = lines[j]
+      if (!a.getIntersections(b).length && !endTouches(a, b) && !endTouches(b, a)) continue
+      const [large, small] =
+        groups[i].size >= groups[j].size ? [groups[i], groups[j]] : [groups[j], groups[i]]
+      for (const member of small) {
+        large.add(member)
+        groups[member] = large
+      }
+    }
+  }
+  connections.set(paths, groups)
+  return groups[index]
+}
+
 export function endpoint(contour, node) {
   if (!contour || contour.closed) return false
   return node === contour.nodes[0] || node === contour.nodes.at(-1)

@@ -2,11 +2,39 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import paper from 'paper'
 import { dividerSection, guideAssist } from '../src/geometry/divider-section.js'
+import { connectedDividers } from '../src/geometry/divider-snap.js'
 import { defaultPerspective, placeVanishingPoint, ruledLine } from '../src/input/perspective.js'
 import { snapLine } from '../src/input/coordinates.js'
 
 paper.setup([1200, 900])
 const pathOf = (d) => new paper.Path({ pathData: d, insert: false })
+
+test('connected tracing follows crossings, branches, overlaps and loops only once', () => {
+  const paths = [
+    'M0 0H100',
+    'M100 100V0',
+    'M100 100Q0 100 0 0',
+    'M100 0L150 -50',
+    'M50 -10V10', // crossing
+    'M25 0V50', // endpoint on an interior point
+    'M0 0H-100V100Z', // closed path touching at a corner
+    'M40 -5H60', // reached via the crossing
+    'M60 -5H80', // collinear endpoint
+    'M70 -5H90', // overlap
+    'M150.1 -50H200', // small gap
+    'M-70 10H-40', // inside the closed path without touching
+  ]
+  const group = connectedDividers(paths, 1)
+  assert.deepEqual(group, new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]))
+  assert.equal(connectedDividers(paths, 9), group)
+  for (const i of [10, 11]) assert.deepEqual(connectedDividers(paths, i), new Set([i]))
+  assert.deepEqual(connectedDividers(paths.with(4, 'M50 1V10'), 7), new Set([7, 8, 9]))
+})
+
+test('connected tracing includes tangencies and rounded snaps to a curve, but skips gaps', () => {
+  const paths = ['M0 0H100', 'M0 50Q50 -50 100 50', 'M33.333 5.556V20', 'M90 32.01V50']
+  assert.deepEqual(connectedDividers(paths, 0), new Set([0, 1, 2]))
+})
 
 test('trim a section, retaining both curved ends, handling T junctions and refusing ambiguities', () => {
   const d = 'M0 0C40 100 60 -100 100 0'

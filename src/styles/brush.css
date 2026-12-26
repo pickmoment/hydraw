@@ -19,6 +19,9 @@
   flex: 1;
   font-weight: 600;
 }
+.trace-option + .segment button {
+  flex: 1 0 auto;
+}
 .pen-kinds[role='group'] {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));

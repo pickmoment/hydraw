@@ -8,7 +8,7 @@ import { escape as esc } from '../shared/escape.js'
 import { dist } from './coordinates.js'
 import { ruledLine, rulerActive } from './perspective.js'
 import { dividerSection } from '../geometry/divider-section.js'
-import { endpoint, snapPoint, nearestDivider } from '../geometry/divider-snap.js'
+import { connectedDividers, endpoint, snapPoint, nearestDivider } from '../geometry/divider-snap.js'
 
 export const dividerRadius = 9
 
@@ -23,6 +23,7 @@ export function sketchGuide(s, px) {
   for (const layer of s.doc.layers) {
     if (!s.showDividers || !layerVisible(layer) || !layer.dividers?.length) continue
     const current = layer === s.currentLayer
+    const hit = s.traceHit?.layer === layer ? s.traceHit : null
     html += `<g opacity="${layer.opacity}">`
     for (const [j, d] of layer.dividers.entries()) {
       if (current && s.dividerDraft && s.dividerEdit?.index === j) continue
@@ -32,7 +33,7 @@ export function sketchGuide(s, px) {
         html += divider(
           d,
           (current && selected.has(j)) ||
-            (!s.traceHit?.section && s.traceHit?.layer === layer && s.traceHit.index === j),
+            (!hit?.section && (hit?.connected?.has(j) ?? hit?.index === j)),
         )
     }
     html += '</g>'
@@ -100,6 +101,8 @@ export function createSketch(
         allowWhole: !erase,
       })
       if (!found.section) return null
+    } else if (found && s.traceStyle === 'connected') {
+      found.connected = connectedDividers(found.layer.dividers, found.index)
     }
     return found
   }
