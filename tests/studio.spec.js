@@ -472,6 +472,8 @@ test('standalone bundle works offline', async ({ page }) => {
     [400, 230],
   ])
   expect((await pixel(page, 320, 230))[0]).toBeLessThan(85)
+  // A painted stroke can be visible before its IndexedDB transaction commits.
+  await expect(page.locator('#status')).toHaveAttribute('title', /자동 저장됨/)
   await page.reload()
   await expect(page.locator('#dock .active')).toHaveText('선택')
   expect((await pixel(page, 320, 230))[0]).toBeLessThan(85)
