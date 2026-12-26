@@ -62,6 +62,22 @@ test('foreshortening and turning the face away yield valid preview and guide lin
   )
 })
 
+test('changing face guides reuses the unchanged volume strokes', (t) => {
+  const points = projectRig(createRig())
+  const front = figurePaths(points)
+  const subtract = t.mock.method(paper.PathItem.prototype, 'subtract')
+
+  // Only the guides change. The skull and all occluders keep the same paths.
+  points.nose.z = points.head.z - 1
+  const back = figurePaths(points)
+  assert.equal(back.length, front.length - 2)
+  assert.deepEqual(
+    back,
+    front.filter((d) => back.includes(d)),
+  )
+  assert.equal(subtract.mock.callCount(), 0)
+})
+
 test('outline fitting keeps small openings and prevents self intersections in oblique views', () => {
   for (const [id, yaw, pitch, count] of [
     ['standing', 75, 45, 1],

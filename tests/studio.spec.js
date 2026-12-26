@@ -30,7 +30,7 @@ test('desktop and mobile studio', async ({ page }, info) => {
     [1024, 720],
   ]) {
     await page.setViewportSize({ width: w, height: h })
-    await page.waitForTimeout(550)
+    await page.evaluate(() => new Promise(requestAnimationFrame))
     await page.screenshot({ path: info.outputPath(w + '.png') })
     const box = await page.locator('#paper').boundingBox()
     expect(box.x).toBeGreaterThan(0)
@@ -70,16 +70,16 @@ async function draw(page, points) {
   await page.mouse.up()
 }
 async function pixel(page, x, y) {
-  await page.waitForTimeout(250)
-  return page
-    .locator('#art')
-    .evaluate(
-      (c, [x, y]) =>
-        Array.from(
-          c.getContext('2d').getImageData((x * c.width) / 1200, (y * c.height) / 900, 1, 1).data,
-        ),
-      [x, y],
-    )
+  return page.locator('#art').evaluate(
+    async (c, [x, y]) => {
+      // The editor queues its repaint on the next animation frame.
+      await new Promise(requestAnimationFrame)
+      return Array.from(
+        c.getContext('2d').getImageData((x * c.width) / 1200, (y * c.height) / 900, 1, 1).data,
+      )
+    },
+    [x, y],
+  )
 }
 async function snapshot(page) {
   await page.waitForSelector('#status[title*=저장됨]')
@@ -531,7 +531,7 @@ test('gesture cancels tentative pen, zooms and pans', async ({ page }) => {
 
 test('continuous pen input on the example drawing', async ({ page }) => {
   await page.keyboard.press('p')
-  await page.waitForTimeout(450)
+  await expect(page.locator('#dock .active')).toHaveText('펜')
   await page.mouse.move(...(await xy(page, 80, 70)))
   await page.mouse.down()
   const fps = await page.evaluate(async () => {

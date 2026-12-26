@@ -19,25 +19,32 @@ function overlaps(a, b) {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 }
 
-function paintLayer(doc, l, s, keep, preview) {
+function paintLayer(doc, l, s, keep, preview, drawing) {
   const views = l.items.map(evaluate)
   const { width, height } = doc
   const old = keep && tiles.get(l.id)
-  const reusable = old && old.width === width && old.height === height && old.scale === s
-  if (
-    reusable &&
+  const sameSize = old && old.width === width && old.height === height && old.scale === s
+  const samePrefix =
+    sameSize &&
     old.board === doc.board &&
     old.look === doc.look &&
     old.lookStrength === doc.lookStrength &&
     !preview &&
-    old.views?.length === views.length &&
-    views.every((v, k) => v === old.views[k])
-  )
-    return old.canvas
-  const c = reusable ? old.canvas : bitmap(s, doc),
-    ctx = c.getContext('2d')
+    old.views &&
+    (old.views.length === views.length || (drawing && old.views.length < views.length)) &&
+    old.views.every((v, k) => v === views[k])
+  if (samePrefix && old.views.length === views.length) return old.canvas
+  // Keep the settled strokes intact while the pen tail changes each frame.
+  // On release repaint from scratch for the same rounding as a fresh export.
+  let c = sameSize ? old.canvas : bitmap(s, doc)
+  if (samePrefix) c = old.preview ??= bitmap(s, doc)
+  const ctx = c.getContext('2d')
   ctx.resetTransform()
-  ctx.clearRect(0, 0, c.width, c.height)
+  if (samePrefix) {
+    ctx.globalCompositeOperation = 'copy'
+    ctx.drawImage(old.canvas, 0, 0)
+    ctx.globalCompositeOperation = 'source-over'
+  } else ctx.clearRect(0, 0, c.width, c.height)
   // The rounded backing dimensions can differ from the requested scale by
   // a fraction of a pixel. Fit each axis exactly, including small previews.
   ctx.setTransform(c.width / width, 0, 0, c.height / height, 0, 0)
@@ -45,7 +52,8 @@ function paintLayer(doc, l, s, keep, preview) {
     preview && isSoftCut(preview[0].edge) ? preview.map((stroke) => extent(evaluate(stroke))) : null
   let pendingCuts
   const board = styledBoard(doc)
-  for (const view of views) {
+  for (let i = samePrefix ? old.views.length : 0; i < views.length; i++) {
+    const view = views[i]
     if (areas) {
       const box = extent(view)
       if (areas.some((area) => overlaps(area, box))) {
@@ -62,7 +70,7 @@ function paintLayer(doc, l, s, keep, preview) {
     for (const stroke of preview) drawItem(ctx, stroke)
     ctx.restore()
   }
-  if (keep)
+  if (keep && !samePrefix)
     tiles.set(l.id, {
       views: preview ? null : views,
       board: doc.board,
@@ -75,7 +83,8 @@ function paintLayer(doc, l, s, keep, preview) {
     })
   return c
 }
-export function render(doc, target, { s = 1, keep = false, transparent = false, eraser } = {}) {
+export function render(doc, target, options = {}) {
+  const { s = 1, keep = false, transparent = false, eraser, penLayer } = options
   const { width: w, height: h } = pixelSize(s, doc)
   if (target.width !== w || target.height !== h) {
     target.width = w
@@ -91,7 +100,7 @@ export function render(doc, target, { s = 1, keep = false, transparent = false, 
   if (waiting.length) {
     pending.set(target, waiting)
     Promise.all(waiting).then(() => {
-      if (pending.get(target) === waiting) render(doc, target, { s, keep, transparent, eraser })
+      if (pending.get(target) === waiting) render(doc, target, options)
     })
     return target
   }
@@ -109,7 +118,7 @@ export function render(doc, target, { s = 1, keep = false, transparent = false, 
   }
   let base, clipped
   for (const l of layers) {
-    let canvas = paintLayer(doc, l, s, keep, eraser?.layer === l ? eraser.items : null)
+    let canvas = paintLayer(doc, l, s, keep, eraser?.layer === l ? eraser.items : null, penLayer === l)
     if (l.clip) {
       clipped ??= bitmap(s, doc)
       const g = clipped.getContext('2d')

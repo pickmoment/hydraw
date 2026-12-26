@@ -78,18 +78,25 @@ function extract(values, dims, origin, step, passes) {
   const cells = new Uint32Array(values.length)
   const vertices = [],
     faces = []
+  // Adjacent cells share a YZ face. Read its four corner signs only once.
+  const plane = nx * ny
+  function faceMask(i) {
+    return (
+      (values[i] < 0) |
+      ((values[i + nx] < 0) << 1) |
+      ((values[i + plane] < 0) << 2) |
+      ((values[i + plane + nx] < 0) << 3)
+    )
+  }
   for (let z = 0; z < nz - 1; z++)
-    for (let y = 0; y < ny - 1; y++)
-      for (let x = 0; x < nx - 1; x++) {
-        const index = x + nx * (y + ny * z)
+    for (let y = 0; y < ny - 1; y++) {
+      let index = nx * (y + ny * z)
+      let right = faceMask(index)
+      for (let x = 0; x < nx - 1; x++, index++) {
+        const left = right
+        right = faceMask(index + 1)
+        if (left === right && (left === 0 || left === 0b1111)) continue
         const inside = values[index] < 0
-        let varied = false
-        for (let i = 1; i < 8; i++)
-          if (values[index + offsets[i]] < 0 !== inside) {
-            varied = true
-            break
-          }
-        if (!varied) continue
         if (vertices.length >= maxClayVertices)
           throw new ClayError('표면이 너무 복잡해요. 도형 수를 줄여 보세요.')
         const point = [0, 0, 0]
@@ -103,7 +110,10 @@ function extract(values, dims, origin, step, passes) {
           point[axis] += a / (a - b)
         }
         const a = (cells[index] = vertices.length)
-        vertices.push([x, y, z].map((v, i) => origin[i] + (v + point[i] / count) * step))
+        point[0] = origin[0] + (x + point[0] / count) * step
+        point[1] = origin[1] + (y + point[1] / count) * step
+        point[2] = origin[2] + (z + point[2] / count) * step
+        vertices.push(point)
         for (const axis of axes) {
           if (values[index + strides[axis]] < 0 === inside) continue
           const u = strides[(axis + 1) % 3],
@@ -115,26 +125,36 @@ function extract(values, dims, origin, step, passes) {
           else faces.push([a, d, c], [a, c, b])
         }
       }
+    }
   // Relax the quad edges (excluding the triangulation diagonals) to remove
   // grid ripples without pulling a surface preferentially along one axis.
-  const neighbors = vertices.map(() => [])
-  for (let i = 0; i < faces.length; i += 2) {
-    const [a, b, c] = faces[i],
-      d = faces[i + 1][2]
-    neighbors[a].push(b)
-    neighbors[b].push(c)
-    neighbors[c].push(d)
-    neighbors[d].push(a)
+  const degree = new Uint8Array(vertices.length)
+  const sums = new Float64Array(vertices.length * 3)
+  function addNeighbor(i, j) {
+    const point = vertices[j]
+    sums[3 * i] += point[0]
+    sums[3 * i + 1] += point[1]
+    sums[3 * i + 2] += point[2]
+    degree[i]++
   }
-  let points = vertices
-  for (let pass = 0; pass < passes; pass++)
-    points = points.map((p, i) =>
-      p.map(
-        (n, k) =>
-          n * 0.5 + (0.5 * neighbors[i].reduce((s, j) => s + points[j][k], 0)) / neighbors[i].length,
-      ),
-    )
-  return { vertices: points, faces }
+  for (let pass = 0; pass < passes; pass++) {
+    sums.fill(0)
+    degree.fill(0)
+    for (let i = 0; i < faces.length; i += 2) {
+      const [a, b, c] = faces[i],
+        d = faces[i + 1][2]
+      addNeighbor(a, b)
+      addNeighbor(b, c)
+      addNeighbor(c, d)
+      addNeighbor(d, a)
+    }
+    // All neighbors have been read, so the same vertices can be reused.
+    for (let i = 0; i < vertices.length; i++) {
+      const p = vertices[i]
+      for (let k = 0; k < 3; k++) p[k] = p[k] * 0.5 + (0.5 * sums[3 * i + k]) / degree[i]
+    }
+  }
+  return { vertices, faces }
 }
 
 // Freeze the mirror plane before any strokes change the silhouette.

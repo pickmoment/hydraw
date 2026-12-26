@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { penDefaults } from '../src/geometry/pen-style.js'
 import { timeline } from '../src/movie/timeline.js'
 import { Drawings } from '../src/storage/drawings.js'
 import { History } from '../src/storage/history.js'
@@ -48,6 +49,44 @@ test('append-only drawings store and export a linear number of references', () =
   }
   assert.deepEqual(restored.step(1), doc)
   assert.equal(portable.index, 511)
+})
+
+test('history reuses unchanged pen samples and records in-place edits to every sample field', () => {
+  const doc = scene('pen')
+  const sample = { x: 1, y: 1, p: 0.4, tiltX: 3, tiltY: 5, t: 16 }
+  const pen = {
+    ...stroke(1),
+    ...penDefaults,
+    spine: 'M0 0L1 1',
+    penMode: 'free',
+    points: [{ x: 0, y: 0 }, sample],
+  }
+  doc.layers[0].items.push(pen)
+  const history = new History(doc)
+
+  doc.layers[0].items.push(stroke(2))
+  assert.ok(history.add(doc))
+  assert.deepEqual(
+    history.records[1].items.map(([, item]) => item.id),
+    ['2'],
+  )
+
+  const earlier = structuredClone(doc)
+  for (const [field, value] of Object.entries({ x: 5, y: 6, p: 0.7, tiltX: -10, tiltY: 12, t: 24 })) {
+    sample[field] = value
+    assert.ok(history.add(doc), field)
+    assert.equal(history.add(doc), false, field)
+  }
+  delete sample.tiltY
+  assert.ok(history.add(doc))
+
+  const restored = reload(history)
+  assert.deepEqual(restored.get(1), earlier)
+  assert.deepEqual(restored.get(), doc)
+  const previous = restored.step(-1)
+  assert.equal(previous.layers[0].items[0].points[1].tiltY, 12)
+  assert.equal(restored.add(previous), false)
+  assert.deepEqual(restored.step(1), doc)
 })
 
 test('append-only dividers stay compact across checkpoints, file import and random seeks', () => {

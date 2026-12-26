@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { addSolid, createScene, types, appendModel, saveModel } from '../src/solid/scene.js'
-import { mergeClay } from '../src/solid/clay.js'
+import { mergeClay, sampleClay } from '../src/solid/clay.js'
 import { renderSolid, projectPoint } from '../src/solid/render.js'
 import { pickClay, startStroke, mirrorCursor, penStrength } from '../src/solid/sculpt.js'
 import { refineClay } from '../src/solid/refine.js'
@@ -31,6 +31,27 @@ test('all rotated molds and a posed mannequin produce closed, finite clay surfac
       }
     }
     assert.equal(edges.size, 0, type)
+  }
+})
+
+test('one interior sample produces eight ordered corners that relax symmetrically', () => {
+  const scene = createScene()
+  const center = [2, 3, 4]
+  addSolid(scene, 'sphere', center).size = [3, 3, 3]
+  const grid = { step: 2, origin: center }
+  for (const blend of [0, 0.5]) {
+    const { vertices, faces } = sampleClay(scene.items, blend, [], undefined, grid)
+    assert.equal(vertices.length, 8)
+    assert.equal(faces.length, 12)
+    // Each corner starts half a unit from the center on each axis. One of
+    // its three neighbors flips that axis, so each pass scales it by 2/3.
+    const radius = 0.5 * (2 / 3) ** (blend ? 3 : 1)
+    vertices.forEach((p, i) => {
+      for (let k = 0; k < 3; k++) {
+        const expected = center[k] + (i & (1 << k) ? radius : -radius)
+        assert.ok(Math.abs(p[k] - expected) < 1e-12)
+      }
+    })
   }
 })
 

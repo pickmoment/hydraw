@@ -206,6 +206,25 @@ function outlineData(original) {
   return null
 }
 
+// Cut only the strokes behind nearer solids. Tracing the subtraction
+// boundaries would duplicate the line at every overlapping joint.
+function visibleStrokes(shape, guides, covers) {
+  let visible = [shape, ...guides.map(path)]
+  for (const cover of covers) {
+    if (!visible.length) break
+    visible = visible.flatMap((line) => {
+      // Skip distant fragments from earlier cuts, but keep tangencies for Paper.
+      if (line !== shape && !line.bounds.intersects(cover.bounds, 1e-7)) return line
+      return contours(line.subtract(cover.shape, { ...detached, trace: false }))
+    })
+  }
+  return visible.filter((line) => line.length > 0.4).map((line) => line.getPathData(null, 3))
+}
+
+// A joint drag usually changes only a few parts. Keep one frame of SVG
+// strings, keyed by the part, its guides and the overlapping solids in depth order.
+let previousVolume = new Map()
+
 export function figurePaths(points, build = 1, mode = 'volume') {
   if (mode === 'skeleton') return skeleton(points)
   if (!paper.project) paper.setup([1200, 900])
@@ -218,16 +237,17 @@ export function figurePaths(points, build = 1, mode = 'volume') {
       .map(outlineData)
     return paths.includes(null) ? [] : paths
   }
-  // Cut only the strokes behind nearer solids. Tracing the subtraction
-  // boundaries would duplicate the line at every overlapping joint.
+  const solids = shapes.map((shape, i) => ({ shape, bounds: shape.bounds, d: parts[i].d }))
+  const next = new Map()
   const result = []
-  for (const [i, shape] of shapes.entries()) {
-    let visible = [shape, ...(parts[i].guides || []).map(path)]
-    for (const cover of shapes.slice(i + 1)) {
-      if (!shape.bounds.intersects(cover.bounds)) continue
-      visible = visible.flatMap((line) => contours(line.subtract(cover, { ...detached, trace: false })))
-    }
-    for (const line of visible) if (line.length > 0.4) result.push(line.getPathData(null, 3))
+  for (const [i, { shape, bounds, d }] of solids.entries()) {
+    const guides = parts[i].guides || []
+    const covers = solids.slice(i + 1).filter((cover) => bounds.intersects(cover.bounds))
+    const key = [d, ...guides, '', ...covers.map((cover) => cover.d)].join('|')
+    const strokes = previousVolume.get(key) ?? visibleStrokes(shape, guides, covers)
+    next.set(key, strokes)
+    result.push(...strokes)
   }
+  previousVolume = next
   return result
 }

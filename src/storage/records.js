@@ -103,6 +103,19 @@ const equal = (a, b) => a === b
 const sameFields = (a, b, keys) => a === b || (!!a && !!b && keys.every((key) => equal(a[key], b[key])))
 const sameList = (a, b, compare = equal) =>
   a === b || (!!a && !!b && a.length === b.length && a.every((value, i) => compare(value, b[i])))
+
+// Match pointFields with direct property reads because every save checks prior pen samples.
+const samePoint = (a, b) =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.x === b.x &&
+    a.y === b.y &&
+    a.p === b.p &&
+    a.tiltX === b.tiltX &&
+    a.tiltY === b.tiltY &&
+    a.t === b.t)
+
 const sameTouches = (a, b) =>
   sameList(
     a.touches,
@@ -124,7 +137,7 @@ export function sameItem(a, b) {
     sameFields(a.penStyle, b.penStyle, penStyleFields) &&
     itemLists.every((key) => sameList(a[key], b[key])) &&
     sameList(a.cutEdges, b.cutEdges, (x, y) => sameFields(x, y, cutFields)) &&
-    sameList(a.points, b.points, (x, y) => sameFields(x, y, pointFields)) &&
+    sameList(a.points, b.points, samePoint) &&
     sameList(a.patches, b.patches, (x, y) => sameFields(x, y, patchFields) && sameFace(x, y)) &&
     sameFields(a.text, b.text, textFields) &&
     sameList(a.text?.ends, b.text?.ends)

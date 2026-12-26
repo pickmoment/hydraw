@@ -84,7 +84,8 @@ test('coalesced pen input is committed in full even if release beats the next fr
       drawing.move(drag, e, coords(e))
     }
     move(1, 200)
-    state.penPreview()
+    assert.equal(state.penPreview.layer, layer)
+    state.penPreview.update()
     const live = layer.items[0].d
     move(200, 230)
     move(230, 256)

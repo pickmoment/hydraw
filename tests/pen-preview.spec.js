@@ -59,6 +59,49 @@ test('releasing a fast mirrored stroke saves both complete outlines before the n
   expect(await save(page)).toEqual(items)
 })
 
+test('a live pen stroke keeps earlier paint visible without retracing it until release', async ({
+  page,
+}) => {
+  const { drag } = await setup(page)
+  await page.keyboard.press('p')
+  await page.locator('#colors').getByTitle('#afe475').click()
+  await drag(200, 300, 800, 300)
+  await page.locator('#colors').getByTitle('#73c7f4').click()
+  const art = page.locator('#art')
+  const box = await art.boundingBox()
+  await page.evaluate(async () => {
+    await new Promise(requestAnimationFrame)
+    const proto = CanvasRenderingContext2D.prototype
+    const fill = proto.fill
+    window.retraced = 0
+    proto.fill = function (...args) {
+      if (this.fillStyle === '#afe475') window.retraced++
+      return fill.apply(this, args)
+    }
+  })
+  const sample = () =>
+    art.evaluate(async (canvas) => {
+      await new Promise(requestAnimationFrame)
+      const pixel = (y) =>
+        Array.from(canvas.getContext('2d').getImageData(canvas.width / 2, canvas.height * y, 1, 1).data)
+      return { pixels: [pixel(1 / 3), pixel(2 / 3)], retraced: window.retraced }
+    })
+  const y = box.y + (box.height * 2) / 3
+  await page.mouse.move(box.x + box.width / 6, y)
+  await page.mouse.down()
+  await page.mouse.move(box.x + (box.width * 2) / 3, y, { steps: 4 })
+  const live = await sample()
+  expect(live.retraced).toBe(0)
+  expect(live.pixels).toEqual([
+    [175, 228, 117, 255],
+    [115, 199, 244, 255],
+  ])
+  await page.mouse.up()
+  const committed = await sample()
+  expect(committed.retraced).toBeGreaterThan(0)
+  expect(committed.pixels).toEqual(live.pixels)
+})
+
 test('canceling a pending preview leaves the next stroke and its undo history clean', async ({
   page,
 }) => {

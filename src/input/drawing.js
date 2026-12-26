@@ -153,6 +153,7 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
       drag.eraser = s.eraserPreview
     } else {
       l.items.push(...items)
+      s.penPreview = { layer: l, update: null }
       const preview = createPenPreview(head)
       drag.preview = () => updateStroke(drag, preview?.())
     }
@@ -179,7 +180,7 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
       }
       if (last !== pts.at(-1)) {
         if (drag.eraser) updateStroke(drag)
-        else s.penPreview = drag.preview
+        else s.penPreview.update = drag.preview
       }
       sound.move(dist(p, drag.last) / Math.max(1, e.timeStamp - drag.lastTime))
       drag.lastTime = e.timeStamp

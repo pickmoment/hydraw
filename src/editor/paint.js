@@ -7,9 +7,10 @@ export function createPainter(state, art) {
     scheduled = requestAnimationFrame(() => {
       scheduled = null
       // Keep all device samples, but build at most one live outline per frame.
-      if (state.penPreview) {
-        state.penPreview()
-        state.penPreview = null
+      const pen = state.penPreview
+      if (pen?.update) {
+        pen.update()
+        pen.update = null
       }
       const { width, height } = state.doc
       // Bound preview textures independently of the full-resolution PNG.
@@ -28,7 +29,7 @@ export function createPainter(state, art) {
             })),
           }
         : state.doc
-      render(doc, art, { s, keep: true, eraser: state.eraserPreview })
+      render(doc, art, { s, keep: true, eraser: state.eraserPreview, penLayer: pen?.layer })
     })
   }
 
