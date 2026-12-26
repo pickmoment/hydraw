@@ -65,7 +65,7 @@ test('brush summary changes the next stroke and restores settings after managing
 
 test('resizing the inspector preserves manual zoom, focus mode and saved workspace preferences', async ({
   page,
-}, info) => {
+}) => {
   await page.goto('/')
   await page.locator('#dock [data-action="tool:pen"]').click()
   const split = page.getByRole('separator', { name: '속성 패널 너비' })
@@ -94,7 +94,6 @@ test('resizing the inspector preserves manual zoom, focus mode and saved workspa
   await expect(page.locator('html')).toHaveClass(/dots/)
   await expect(page.locator('#properties').getByLabel('스마트 안내선')).not.toBeChecked()
   await page.keyboard.press('p')
-  await page.screenshot({ path: info.outputPath('studio-dark.png') })
   const box = await art.boundingBox()
   await page.keyboard.press('1')
   await expect(sidebar).toBeHidden()
@@ -104,12 +103,9 @@ test('resizing the inspector preserves manual zoom, focus mode and saved workspa
   expect(await art.boundingBox()).toEqual(box)
   await page.locator('.logo').click()
   await expect(page.locator('.gallery-layout')).toBeVisible()
-  await page.screenshot({ path: info.outputPath('studio-gallery.png') })
 })
 
-test('compact screens keep quick settings, palette and layer controls reachable', async ({
-  page,
-}, info) => {
+test('compact screens keep quick settings, palette and layer controls reachable', async ({ page }) => {
   await page.goto('/')
   await page.locator('#dock [data-action="tool:pen"]').click()
   for (const [width, height] of [
@@ -128,8 +124,6 @@ test('compact screens keep quick settings, palette and layer controls reachable'
     })
     await expect(page.locator('#colors .rainbow')).toBeInViewport({ ratio: 1 })
     await expect(page.locator('#colors .swatch').first()).toBeInViewport({ ratio: 1 })
-    await page.mouse.move(0, 0)
-    await page.screenshot({ path: info.outputPath('studio-' + width + '.png') })
     await button.click()
     await expect(page.locator('#panel .pen-kinds')).toBeVisible()
     await page.locator('#panel').getByTitle('닫기').click()

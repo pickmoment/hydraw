@@ -96,6 +96,42 @@ test('clipboard detaches nested groups, remaps each paste and respects pinned la
   assert.equal(state.doc.layers[0].items.length, 0)
 })
 
+test('top alignment and horizontal distribution survive grouping and pasting into another drawing', (t) => {
+  matrixStub(t)
+  const items = [square('a', 20, 20), square('b', 40, 30), square('c', 80, 40)]
+  const state = {
+    tool: 'transform',
+    pin: 'ink',
+    doc: drawing('one', items),
+    ids: new Set(items.map((item) => item.id)),
+  }
+  assert.ok(editSelection(state, 'align', 'top'))
+  assert.ok(editSelection(state, 'distribute', 'x'))
+  assert.deepEqual(
+    items.map((item) => item.m.slice(4)),
+    [
+      [20, 20],
+      [50, 20],
+      [80, 20],
+    ],
+  )
+  assert.ok(editSelection(state, 'group'))
+  assert.ok(copySelection(state))
+  state.doc = drawing('two', [])
+  assert.ok(pasteSelection(state))
+  const pasted = selectedItems(state)
+  assert.deepEqual(
+    pasted.map((item) => item.m),
+    items.map((item) => item.m),
+  )
+  assert.equal(pasted[0].groups.length, 1)
+  assert.notDeepEqual(pasted[0].groups, items[0].groups)
+  for (const [index, item] of pasted.entries()) {
+    assert.notEqual(item.id, items[index].id)
+    assert.deepEqual(item.groups, pasted[0].groups)
+  }
+})
+
 test('alignment and equal edge gaps use transformed group bounds without reordering layers', (t) => {
   matrixStub(t)
   const a = square('a', 10, 20),

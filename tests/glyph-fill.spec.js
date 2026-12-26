@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { setup, downloadText, savedProject, openProjectFile } from './canvas-helpers.js'
 
 for (const offline of [false, true])
-  test('fill only the ㅇ of 안녕 · ' + (offline ? 'offline' : 'web'), async ({ page }, info) => {
+  test('fill only the ㅇ of 안녕 · ' + (offline ? 'offline' : 'web'), async ({ page }) => {
     await setup(page, '', offline)
     await page.keyboard.press('t')
     const art = page.locator('#art')
@@ -75,11 +75,6 @@ for (const offline of [false, true])
     expect(items[1].contourFills).toBeUndefined()
     await openProjectFile(page, result.data)
     await expect.poll(colors).toEqual(expected)
-    await page.screenshot({
-      path: info.outputPath('glyph.png'),
-      animations: 'disabled',
-      clip: { x: box.x + 124, y: box.y + 152, width: 200, height: 124 },
-    })
     await page.locator('[data-action="panel:export"]').click()
     const svg = await downloadText(page, () => page.locator('[data-action=svg]').click())
     expect(svg.match(/<path /g)).toHaveLength(4)

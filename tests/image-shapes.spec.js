@@ -65,7 +65,7 @@ test('bitmap regions become editable shapes with independent colors, transforms 
 
 test('offline preview can be cancelled or opened at source size in a separate drawing', async ({
   page,
-}, info) => {
+}) => {
   await page.setViewportSize({ width: 320, height: 568 })
   await setup(page, '', true)
   const image = await artwork()
@@ -73,7 +73,6 @@ test('offline preview can be cancelled or opened at source size in a separate dr
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('status')).toContainText('도형 4개')
   expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
-  await page.screenshot({ path: info.outputPath('preview.png') })
   await page.keyboard.press('Escape')
   expect(await save(page)).toEqual([])
   await choose(page, image)

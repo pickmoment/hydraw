@@ -25,7 +25,7 @@ const bounds = (loc) =>
 
 test('filter, favorite, place a face, snap eyes and replace them without losing the host or history', async ({
   page,
-}, info) => {
+}) => {
   const { click } = await setup(page)
   await open(page)
   const lib = library(page)
@@ -56,7 +56,6 @@ test('filter, favorite, place a face, snap eyes and replace them without losing 
   expect(after[0]).toBeCloseTo(before[0], 2)
   expect(after[1]).toBeCloseTo(before[1], 2)
   expect(after[2] + after[3]).toBeCloseTo(before[2] + before[3], 2)
-  await page.screenshot({ path: info.outputPath('face.png') })
   await lib.locator('[data-tab=recent]').click()
   await expect(lib.locator('[data-part-id]')).toHaveCount(3)
   await page.keyboard.press('Escape')

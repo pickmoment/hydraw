@@ -173,9 +173,7 @@ test('offline mobile smart pen can trace an inserted part', async ({ page }) => 
   expect((await save(page))[0].spine).toBe(await line(page).first().getAttribute('d'))
 })
 
-test('trace individual guides or a whole selection as editable smart pen strokes', async ({
-  page,
-}, info) => {
+test('trace individual guides or a whole selection as editable smart pen strokes', async ({ page }) => {
   const { click, drag, color } = await setup(page)
   await page.keyboard.press('b')
   await button(page, '내 부품').click()
@@ -208,7 +206,6 @@ test('trace individual guides or a whole selection as editable smart pen strokes
   await button(page, '선택한 선 따라 그리기').click()
   await page.keyboard.press('3')
   await expect(line(page)).toHaveCount(0)
-  await page.screenshot({ path: info.outputPath('traced.png') })
   expect((await save(page)).slice(3).map((i) => i.spine)).toEqual(paths)
   await page.reload()
   await expect(page.locator('#top .title')).toHaveText('제목 없는 그림')
@@ -250,9 +247,7 @@ test('a frame drag moves only the selected guides over painted artwork, a tap pi
   expect((await nodes(page, 0))[0].x).toBeCloseTo(250, 0)
 })
 
-test('insert on painted artwork, move, select only guides over paint and undo', async ({
-  page,
-}, info) => {
+test('insert on painted artwork, move, select only guides over paint and undo', async ({ page }) => {
   const { click, drag } = await setup(page, '<rect width="1200" height="900" fill="#ffeedd"/>')
   const art = await save(page)
   const colors = await page.locator('#colors .swatch').evaluateAll((els) => els.map((el) => el.title))
@@ -266,7 +261,6 @@ test('insert on painted artwork, move, select only guides over paint and undo', 
     colors,
   )
   await expect(page.locator('#selection [data-action=group]')).toBeHidden()
-  await page.screenshot({ path: info.outputPath('inserted.png') })
   const before = await line(page).evaluateAll((els) => els.map((e) => e.getAttribute('d')))
   await drag(600, 450, 650, 480)
   const moved = await line(page).evaluateAll((els) => els.map((e) => e.getAttribute('d')))
@@ -295,7 +289,7 @@ test('insert on painted artwork, move, select only guides over paint and undo', 
 
 test('snap to endpoints and edges, disable, align a selection, undo and snap a dragged node', async ({
   page,
-}, info) => {
+}) => {
   const { drag, click } = await setup(page)
   await startLines(page)
   await drag(250, 230, 770, 230)
@@ -325,7 +319,6 @@ test('snap to endpoints and edges, disable, align a selection, undo and snap a d
   await page.mouse.down()
   await page.mouse.move(...xy(254, 233), { steps: 3 })
   await expect(page.locator('[data-divider-snap]')).toHaveCount(1)
-  await page.screenshot({ path: info.outputPath('snap.png') })
   await page.mouse.up()
   await expect(page.locator('[data-divider-snap]')).toHaveCount(0)
   expect((await nodes(page, 3))[0].y).toBeCloseTo(first[0].y, 2)

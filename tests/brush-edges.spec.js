@@ -256,7 +256,7 @@ test('mobile overpainting combines opacity and gradient alpha on an empty face',
 
 test('overpainting builds up one coat per click, supports live opacity, undo, reload and replacement', async ({
   page,
-}, info) => {
+}) => {
   const { click, color } = await setup(page, rect, true)
   await page.keyboard.press('f')
   await color(1)
@@ -272,7 +272,6 @@ test('overpainting builds up one coat per click, supports live opacity, undo, re
   await click(420, 430)
   const twice = await green()
   expect(Math.abs(twice - 162)).toBeLessThan(2)
-  await page.screenshot({ path: info.outputPath('overpaint.png') })
   await page.keyboard.press('Control+z')
   expect(Math.abs((await green()) - 178)).toBeLessThan(2)
   await page.keyboard.press('Control+y')
@@ -366,7 +365,7 @@ test('direction brush leaves unpainted space, ink and plain color alone', async 
   expect((await save(page)).every((i) => !i.touches)).toBe(true)
 })
 
-test('touch size changes the cursor, preview and width of each new stroke', async ({ page }, info) => {
+test('touch size changes the cursor, preview and width of each new stroke', async ({ page }) => {
   const { drag, click } = await setup(page, rect, true)
   await page.keyboard.press('f')
   await button(page, '유화')
@@ -379,7 +378,6 @@ test('touch size changes the cursor, preview and width of each new stroke', asyn
   await page.locator('#art').hover()
   await expect(label.locator('strong')).toHaveText('붓결')
   await expect(label.locator('small')).toHaveText('84 px · 강도 50%')
-  await page.screenshot({ path: info.outputPath('brush-cursor.png') })
   const strength = page.getByRole('slider', { name: '강도', exact: true })
   await strength.press('ArrowRight')
   await expect(label.locator('small')).toHaveText('84 px · 강도 51%')
@@ -443,7 +441,7 @@ test('signed offset and feather preserve fill geometry', async ({ page }) => {
 
 test('brush follows drag direction without shifting average color or crossing a hidden boundary', async ({
   page,
-}, info) => {
+}) => {
   const { drag, click, color } = await setup(page, rect, true)
   await page.keyboard.press('f')
   await color(3)
@@ -484,7 +482,6 @@ test('brush follows drag direction without shifting average color or crossing a 
   await drag(250, 450, 720, 450)
   const brushed = await samples(page, grid)
   const after = stats(brushed)
-  await page.screenshot({ path: info.outputPath('direction.png') })
   expect(after.dx).toBeLessThan(before.dx * 0.6)
   expect(after.dx).toBeLessThan(after.dy)
   for (let k = 0; k < 3; k++) expect(Math.abs(before.avg[k] - after.avg[k])).toBeLessThan(1.5)

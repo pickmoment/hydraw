@@ -39,6 +39,28 @@ test('sketch-library packs multiple lines around their own bounds without changi
   )
 })
 
+test('sketch-library preserves every centerline node in drawing coordinates and selection order', () => {
+  const dividers = penDividers([
+    { spine: 'M250 300L380 300L520 300', m: [1, 0, 0, 1, 95, 50] },
+    { spine: 'M330 560L475 495L620 430' },
+  ])
+  const nodes = dividers.map((pathData) =>
+    new paper.Path({ pathData, insert: false }).segments.map(({ point }) => xy(point)),
+  )
+  assert.deepEqual(nodes, [
+    [
+      [345, 350],
+      [475, 350],
+      [615, 350],
+    ],
+    [
+      [330, 560],
+      [475, 495],
+      [620, 430],
+    ],
+  ])
+})
+
 test('sketch-library transforms pen curves and omits dots and painted shapes', () => {
   const source = [
     { d: 'M0 0L10 0L10 10Z' },

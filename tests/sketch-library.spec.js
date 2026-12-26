@@ -15,7 +15,7 @@ async function openGallery(page) {
 
 test('save, export, reuse and restore a personal part in an offline mobile drawing', async ({
   page,
-}, info) => {
+}) => {
   await page.setViewportSize({ width: 360, height: 780 })
   const { click } = await setup(page, '', true)
   const lib = await openGallery(page)
@@ -44,7 +44,6 @@ test('save, export, reuse and restore a personal part in an offline mobile drawi
   await lib.getByLabel('부품 검색').fill('서연')
   await expect(card.locator('svg path')).toHaveCount(1)
   expect(await lib.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
-  await page.screenshot({ path: info.outputPath('personal-mobile.png') })
   await lib.locator('[name=scale]').selectOption('0.5')
   await card.click()
   await click(600, 450)
@@ -98,16 +97,12 @@ test('sketch-library converts every selected pen centerline in place and undoes 
   await expect(selectedGuides(page)).toHaveCount(2)
   const [after] = (await savedProject(page)).layers
   expect(after.items).toEqual(before.items)
-  for (const [index, item] of before.items.entries()) {
-    const [a, b, c, d, e, f] = item.m ?? [1, 0, 0, 1, 0, 0]
-    const original = editablePath(item.spine)[0].nodes
-    const copy = editablePath(after.dividers[index])[0].nodes
-    expect(copy).toHaveLength(original.length)
-    for (const [i, { x, y }] of original.entries()) {
-      expect(copy[i].x).toBeCloseTo(a * x + c * y + e, 4)
-      expect(copy[i].y).toBeCloseTo(b * x + d * y + f, 4)
-    }
-  }
+  expect(after.dividers).toHaveLength(2)
+  for (const [index, d] of after.dividers.entries())
+    await expect(selectedGuides(page).nth(index)).toHaveAttribute('d', d)
+  const start = editablePath(after.dividers[0])[0].nodes[0]
+  expect(start.x).toBeCloseTo(345, 0)
+  expect(start.y).toBeCloseTo(350, 0)
   await page.keyboard.press('Control+z')
   await expect(guides(page)).toHaveCount(0)
   expect((await savedProject(page)).layers[0].items).toEqual(before.items)

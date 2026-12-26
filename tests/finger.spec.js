@@ -107,7 +107,7 @@ test('text placement uses the tip and ends aiming when editing begins', async ({
   await expect(button).toHaveAttribute('aria-pressed', 'false')
 })
 
-test('touch settings stay in the workspace menu on phone and tablet', async ({ page }, info) => {
+test('touch settings stay in the workspace menu on phone and tablet', async ({ page }) => {
   await setup(page)
   await page.keyboard.press('p')
   for (const width of [320, 1024]) {
@@ -121,7 +121,6 @@ test('touch settings stay in the workspace menu on phone and tablet', async ({ p
     if (width === 320) await distance.press('ArrowRight')
     await expect(distance).toHaveValue('57')
     expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
-    await page.screenshot({ path: info.outputPath(`workspace-${width}.png`) })
     await panel.locator('.panel-close').tap()
     await expect(page.getByLabel('손가락 모드')).toHaveCount(0)
     await expect(page.locator('#finger-draw')).toBeVisible()

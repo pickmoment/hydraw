@@ -8,7 +8,7 @@ const curve =
 
 test('whole-node sizing keeps the center, selection, handles and an undo step per press', async ({
   page,
-}, info) => {
+}) => {
   const { click } = await setup(page, curve, true)
   const original = await save(page)
   await click(500, 500)
@@ -33,7 +33,6 @@ test('whole-node sizing keeps the center, selection, handles and an undo step pe
   expect(Number(await chosen.getAttribute('cx'))).toBeCloseTo(298, 5)
   await page.keyboard.press('[')
   expect(Number(await chosen.getAttribute('cx'))).toBeCloseTo(500 - 202 / 1.001, 4)
-  await page.screenshot({ path: info.outputPath('node-sizing.png') })
   await page.keyboard.press('Control+z')
   await page.keyboard.press('Control+z')
   expect(await save(page)).toEqual(fine)
@@ -43,7 +42,7 @@ test('whole-node sizing keeps the center, selection, handles and an undo step pe
   expect(await save(page)).toEqual(original)
 })
 
-test('mobile node sizing can be repeated with the panel open', async ({ page }, info) => {
+test('mobile node sizing can be repeated with the panel open', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 })
   const { click } = await setup(page, curve)
   await click(500, 500)
@@ -55,12 +54,11 @@ test('mobile node sizing can be repeated with the panel open', async ({ page }, 
   expect(Number(await anchors(page).first().getAttribute('cx'))).toBeCloseTo(279.5)
   const panel = page.locator('#panel')
   expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
-  await page.screenshot({ path: info.outputPath('mobile-node-sizing.png') })
 })
 
 test('insert via double click on a transformed cubic, then tap its closing segment with the add button', async ({
   page,
-}, info) => {
+}) => {
   const { click } = await setup(page, curve)
   const original = await save(page)
   await click(500, 500)
@@ -72,7 +70,6 @@ test('insert via double click on a transformed cubic, then tap its closing segme
   const active = page.locator('#overlay [data-selected]')
   await expect(active).toHaveCount(1)
   await expect(page.locator('#overlay [data-handle=tangent]')).toHaveCount(2)
-  await page.screenshot({ path: info.outputPath('insert.png') })
   const after = await save(page)
   expect(after[0].m).toEqual(original[0].m)
   await button(page, '노드 추가').click()
@@ -89,7 +86,7 @@ test('insert via double click on a transformed cubic, then tap its closing segme
 
 test('fit one object, selected nodes, a group and return to the canvas without editing', async ({
   page,
-}, info) => {
+}) => {
   const { click } = await setup(page, curve + '<rect x="800" y="300" width="70" height="60" />')
   const original = await save(page)
   const art = page.locator('#art')
@@ -121,7 +118,6 @@ test('fit one object, selected nodes, a group and return to the canvas without e
   expect(group.width).toBeGreaterThan(start.width)
   expect(group.width).toBeLessThan(fitted.width)
   expect(group.x + (group.width * 585) / 1200).toBeCloseTo(start.x + start.width / 2, 0)
-  await page.screenshot({ path: info.outputPath('fit.png') })
   expect(await save(page)).toEqual(original)
 })
 
@@ -160,9 +156,7 @@ test('region zoom without objects works with a pen active and cancels cleanly', 
   expect(await art.boundingBox()).toEqual(start)
 })
 
-test('small screens can add, delete and focus nodes while the inspector is closed', async ({
-  page,
-}, info) => {
+test('small screens can add, delete and focus nodes while the inspector is closed', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const { click } = await setup(page, curve)
   await click(500, 550)
@@ -173,7 +167,6 @@ test('small screens can add, delete and focus nodes while the inspector is close
   await expect(anchors(page)).toHaveCount(5)
   await zoom(page).click()
   await expect(button(page, '노드 삭제')).toBeVisible()
-  await page.screenshot({ path: info.outputPath('compact.png') })
   await button(page, '노드 삭제').click()
   await expect(anchors(page)).toHaveCount(4)
   await expect(button(page, '노드 삭제')).toBeHidden()

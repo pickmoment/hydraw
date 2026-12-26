@@ -86,6 +86,30 @@ test('every pen supports dots, open curves, and closed paths with an empty inter
   }
 })
 
+test('all pen presets produce finite, storable outlines from sampled freehand curves', () => {
+  for (const tip of Object.keys(penPresets)) {
+    const item = {
+      ...presetPen(tip),
+      id: tip,
+      fill: '#112233',
+      smoothing: penDefaults.smoothing,
+      penMode: 'free',
+      points: Array.from({ length: 46 }, (_, k) => ({
+        x: 180 + (840 * k) / 45,
+        y: 108 + 40.5 * Math.sin(k * 0.26),
+        t: k * 16,
+        p: 0.5,
+      })),
+    }
+    refresh(item)
+    assert.match(item.spine, /^M/, tip)
+    assert.doesNotMatch(item.d, /NaN|Infinity/, tip)
+    assert.ok(shape(item.d).bounds.width > 800, tip)
+    assert.ok(sameItem(itemRecord(item), item), tip)
+  }
+  assert.ok(presetPen('highlight').opacity < presetPen('marker').opacity)
+})
+
 test('ruled fountain strokes waver and dry out without changing the editable centerline', () => {
   const item = {
     ...presetPen('fountain'),

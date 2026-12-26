@@ -13,9 +13,7 @@ async function open(page) {
   await expect(editor(page)).toBeVisible()
 }
 
-test('solid alignment can preview, snap or release without exporting guide marks', async ({
-  page,
-}, info) => {
+test('solid alignment can preview, snap or release without exporting guide marks', async ({ page }) => {
   await setup(page)
   await open(page)
   await press(page, 'view=front')
@@ -63,7 +61,6 @@ test('solid alignment can preview, snap or release without exporting guide marks
   await expect(position).toHaveValue('96')
   await expect(dialog.locator('input[name=y]')).toHaveValue('0')
   await expect(marks).toHaveCount(2)
-  await page.locator('#modal').screenshot({ path: info.outputPath('alignment.png') })
   await page.keyboard.down('Alt')
   await expect(position).toHaveValue('99')
   await expect(marks).toHaveCount(0)
@@ -94,7 +91,7 @@ test('solid alignment can preview, snap or release without exporting guide marks
 
 test('build, orbit, group, save and restore a model, then edit guides independently', async ({
   page,
-}, info) => {
+}) => {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   await setup(page)
@@ -142,7 +139,6 @@ test('build, orbit, group, save and restore a model, then edit guides independen
   await press(page, 'undo')
   await expect(control(page, 'select')).toHaveCount(3)
   await press(page, 'mode=structure')
-  await page.locator('#modal').screenshot({ path: info.outputPath('structure.png') })
   await press(page, 'library')
   await editor(page).locator('[name=modelName]').fill('조립 모형 <1>')
   await editor(page).locator('[data-model-save]').click()
@@ -176,9 +172,7 @@ test('build, orbit, group, save and restore a model, then edit guides independen
   expect(errors).toEqual([])
 })
 
-test('create a fillable outline separately and save it as a personal part offline', async ({
-  page,
-}, info) => {
+test('create a fillable outline separately and save it as a personal part offline', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 })
   const { click } = await setup(page, '', true)
   await page.keyboard.press('b')
@@ -192,7 +186,6 @@ test('create a fillable outline separately and save it as a personal part offlin
   await press(page, 'add=sphere')
   await press(page, 'mode=outline')
   await expect(control(page, 'apply')).toBeEnabled()
-  await page.screenshot({ path: info.outputPath('phone.png') })
   expect(await editor(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
   await press(page, 'apply')
   await expect(guides(page)).toHaveCount(1)
@@ -216,9 +209,7 @@ test('create a fillable outline separately and save it as a personal part offlin
   await expect(guides(page)).toHaveCount(1)
 })
 
-test('start a custom drawing, add a posed mannequin, adjust a limb and apply', async ({
-  page,
-}, info) => {
+test('start a custom drawing, add a posed mannequin, adjust a limb and apply', async ({ page }) => {
   await page.goto('/')
   await page.locator('.new-art').click()
   await page.locator('#canvasWidth').fill('900')
@@ -235,7 +226,6 @@ test('start a custom drawing, add a posed mannequin, adjust a limb and apply', a
   await press(page, 'mode=light')
   await press(page, 'tab=camera')
   await editor(page).locator('[name=light]').press('ArrowRight')
-  await page.locator('#modal').screenshot({ path: info.outputPath('mannequin.png') })
   await press(page, 'apply')
   const { layers } = await savedProject(page)
   expect(layers[0].dividers.length).toBeGreaterThan(15)

@@ -17,9 +17,7 @@ async function drag(page, x, y, toX, toY) {
   await page.mouse.up()
 }
 
-test('offline comic cuts, ink, shelf, linked lettering and project round trip', async ({
-  page,
-}, info) => {
+test('offline comic cuts, ink, shelf, linked lettering and project round trip', async ({ page }) => {
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto(pathToFileURL('dist/Hydraw.html').href)
@@ -72,7 +70,6 @@ test('offline comic cuts, ink, shelf, linked lettering and project round trip', 
   await page.locator('.toon-form button[type=submit]').click()
   await click(page, 'prev')
   await click(page, 'prev')
-  await page.screenshot({ path: info.outputPath('cover.png') })
   await click(page, 'export')
   const dialog = page.locator('.comic-publisher')
   const file = page.waitForEvent('download')
@@ -83,7 +80,7 @@ test('offline comic cuts, ink, shelf, linked lettering and project round trip', 
 
 test('webtoon scroll selects neighbouring scenes, imports art and excludes edits from the drawing', async ({
   page,
-}, info) => {
+}) => {
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto('/')
@@ -105,20 +102,17 @@ test('webtoon scroll selects neighbouring scenes, imports art and excludes edits
   await click(page, 'undo')
   await expect(page.locator('.toon-footer > span')).toHaveText('2 / 4')
   await click(page, 'prev')
-  await page.screenshot({ path: info.outputPath('scroll.png') })
   await click(page, 'exit')
   await expect(page.locator('#top .title')).toHaveText('해안의 오후')
   expect(errors).toEqual([])
 })
 
-test('portrait and desktop editing surface and downloadable single page', async ({ page }, info) => {
+test('portrait and desktop editing surface and downloadable single page', async ({ page }) => {
   await page.goto('/')
   await open(page)
   await click(page, 'demo')
-  await page.screenshot({ path: info.outputPath('demo.png') })
   await page.setViewportSize({ width: 390, height: 844 })
   await click(page, 'bubble')
-  await page.screenshot({ path: info.outputPath('mobile.png') })
   await click(page, 'undo')
   await click(page, 'export')
   const file = page.waitForEvent('download')

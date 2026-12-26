@@ -4,7 +4,7 @@ const button = (page, name) => page.getByRole('button', { name, exact: true })
 
 test('strength previews without editing and repeated simplification uses the current pen path', async ({
   page,
-}, info) => {
+}) => {
   const { click } = await setup(page)
   const box = await page.locator('#art').boundingBox()
   await page.keyboard.press('p')
@@ -48,10 +48,8 @@ test('strength previews without editing and repeated simplification uses the cur
   await expect(page.locator('#overlay [data-handle=node]')).toHaveCount(before)
   await expect(page.locator('#overlay [data-handle=tangent]')).toHaveCount(0)
   expect(await save(page)).toEqual([original])
-  await page.screenshot({ path: info.outputPath('before.png') })
   await reduce.click()
   await expect(page.locator('#overlay [data-handle=node]')).toHaveCount(after)
-  await page.screenshot({ path: info.outputPath('after.png') })
   const [changed] = await save(page)
   expect(changed.points).toEqual(original.points)
   expect(changed.spine).not.toBe(original.spine)
@@ -75,9 +73,7 @@ test('strength previews without editing and repeated simplification uses the cur
   expect(await save(page)).toEqual([twice])
 })
 
-test('select, nudge, toggle and delete multiple nodes on a transformed curve', async ({
-  page,
-}, info) => {
+test('select, nudge, toggle and delete multiple nodes on a transformed curve', async ({ page }) => {
   const { click } = await setup(
     page,
     '<path fill="#aebcfa" transform="translate(100 100) scale(2)" d="M100 200 C100 130 160 70 230 70 C300 70 360 130 360 200 L320 290 L240 330 L150 300 Z"/>',
@@ -109,7 +105,6 @@ test('select, nudge, toggle and delete multiple nodes on a transformed curve', a
   await expect(chosen.last()).toHaveAttribute('cx', '750')
   const moved = await save(page)
   expect(moved[0].m).toEqual(original[0].m)
-  await page.screenshot({ path: info.outputPath('selected-nodes.png') })
   await page.keyboard.press('Delete')
   await expect(anchors).toHaveCount(4)
   await expect(chosen).toHaveCount(0)
@@ -189,14 +184,13 @@ test('deleting a circle anchor changes the path, protects the triangle and undoe
 
 test('movable symmetry origin drives mirror and radial placement without recording a stroke', async ({
   page,
-}, info) => {
+}) => {
   const { drag, click } = await setup(page)
   await page.keyboard.press('p')
   await button(page, '대칭').click()
   await button(page, '켬').click()
   await drag(600, 450, 480, 350)
   await expect(page.locator('#overlay [data-origin]')).toBeVisible()
-  await page.screenshot({ path: info.outputPath('axis.png') })
   await click(300, 440)
   const first = await save(page)
   expect(first).toHaveLength(2)
@@ -208,7 +202,6 @@ test('movable symmetry origin drives mirror and radial placement without recordi
   for (let j = 0; j < 4; j++) await divisions.press('ArrowRight')
   await expect(page.locator('#overlay > path')).toHaveCount(6)
   await drag(480, 350, 700, 500)
-  await page.screenshot({ path: info.outputPath('radial.png') })
   await click(800, 500)
   const second = await save(page)
   expect(second).toHaveLength(8)
@@ -223,16 +216,12 @@ test('movable symmetry origin drives mirror and radial placement without recordi
   expect(await save(page)).toEqual(second)
 })
 
-test('a rotated two-way axis reflects the pen position and orientation', async ({ page }, info) => {
+test('a rotated two-way axis reflects the pen position and orientation', async ({ page }) => {
   const { click } = await setup(page, '', true)
   await page.keyboard.press('p')
   await button(page, '대칭').click()
   await button(page, '켬').click()
   await button(page, '45°').click()
-  const box = await page.locator('#art').boundingBox()
-  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5)
-  await page.screenshot({ path: info.outputPath('angle.png') })
-  await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.5)
   await click(300, 450)
   const [, shape] = await save(page)
   const [a, b, c, d, e, f] = shape.m
@@ -247,14 +236,13 @@ test('a rotated two-way axis reflects the pen position and orientation', async (
 
 test('compact symmetry panel places a horizontal axis in one tap without leaving ink', async ({
   page,
-}, info) => {
+}) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const { click, drag } = await setup(page)
   await page.keyboard.press('p')
   await button(page, '대칭').click()
   await button(page, '켬').click()
   await button(page, '90°').click()
-  await page.screenshot({ path: info.outputPath('mobile.png') })
   await button(page, '기준점 지정').click()
   await click(480, 350)
   expect(await save(page)).toHaveLength(0)

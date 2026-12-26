@@ -45,7 +45,7 @@ test('a tiny hollow selection can be moved from its center without resizing', as
 
 test('select, shift toggle, marquee, persist group, move, duplicate, recolor, ungroup and delete', async ({
   page,
-}, info) => {
+}) => {
   const { click, drag, color } = await setup(page, shapes, true)
   const bar = page.locator('#selection')
   await click(280, 350)
@@ -57,7 +57,6 @@ test('select, shift toggle, marquee, persist group, move, duplicate, recolor, un
   await expect(bar).toBeHidden()
   await drag(150, 210, 700, 520)
   await expect(bar).toBeVisible()
-  await page.screenshot({ path: info.outputPath('selection.png') })
   await bar.getByText('그룹화', { exact: true }).click()
   await expect(bar.getByText('그룹 해제')).toBeVisible()
   const original = await save(page)

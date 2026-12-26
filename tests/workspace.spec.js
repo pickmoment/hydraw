@@ -33,14 +33,13 @@ test('empty workspace clicks clear the selection while a drag preserves the tool
 })
 
 for (const width of [1440, 390]) {
-  test('text properties are available before placement at ' + width + 'px', async ({ page }, info) => {
+  test('text properties are available before placement at ' + width + 'px', async ({ page }) => {
     await page.setViewportSize({ width, height: 844 })
     const { click } = await setup(page)
     await page.locator('[data-action="tool:text"]').click()
     await expect(page.locator('.font-picker summary')).toBeVisible()
     await page.getByLabel('글자 크기').fill('92')
     await page.getByLabel('글자 굵기').selectOption('900')
-    await page.screenshot({ path: info.outputPath('text-ready.png') })
     await click(350, 450)
     const field = page.locator('#text-editor')
     await expect(field).toBeFocused()
@@ -56,7 +55,7 @@ for (const width of [1440, 390]) {
 
 test('timelapse retains progress when changing speed and encodes the adjusted duration', async ({
   page,
-}, info) => {
+}) => {
   await page.goto('/')
   await page.locator('[data-action=movie]').click()
   const speed = page.getByLabel('재생 속도')
@@ -85,9 +84,7 @@ test('timelapse retains progress when changing speed and encodes the adjusted du
   await expect(seek).toHaveValue(paused)
   const expected = await duration()
   expect(expected).toBeCloseTo(normal / 2, 0)
-  await page.screenshot({ path: info.outputPath('movie.png') })
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.screenshot({ path: info.outputPath('mobile-movie.png') })
   const [file] = await Promise.all([
     page.waitForEvent('download'),
     page.locator('#movie-export').click(),

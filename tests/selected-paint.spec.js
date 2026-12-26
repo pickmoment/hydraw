@@ -18,7 +18,7 @@ async function change(page, name, value) {
 
 test('selected fills keep independent colors, gradients and strengths through tool changes and reopening', async ({
   page,
-}, info) => {
+}) => {
   const { click, drag } = await setup(page, boxes)
   await click(180, 350)
   await page.keyboard.press('f')
@@ -42,7 +42,6 @@ test('selected fills keep independent colors, gradients and strengths through to
   await page.locator('.fill-look summary').click()
   await button(page, '점묘화')
   await change(page, '면 화풍 강도', 68)
-  await page.screenshot({ path: info.outputPath('selection-fill.png') })
   await drag(720, 240, 820, 500)
   const after = await save(page)
   expect(after[0]).toMatchObject({ ...before[0], medium: 'pencil', look: 'dots', lookStrength: 0.68 })
@@ -171,7 +170,7 @@ test('a selected patch stays independent of its parent and outline', async ({ pa
   expect(line.medium).toBeUndefined()
 })
 
-test('phone selection opens the fill controls and exits to ordinary drawing', async ({ page }, info) => {
+test('phone selection opens the fill controls and exits to ordinary drawing', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const { click } = await setup(page, boxes)
   await click(180, 350)
@@ -179,7 +178,6 @@ test('phone selection opens the fill controls and exits to ordinary drawing', as
   const panel = page.locator('#panel')
   await expect(panel).toContainText('선택한 면 1개')
   await panel.getByRole('button', { name: '색연필', exact: true }).click()
-  await page.screenshot({ path: info.outputPath('phone-selection.png') })
   expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy()
   await panel.getByRole('button', { name: '새로 채우기' }).click()
   await expect(panel.getByRole('button', { name: '칠한 면 편집' })).toBeVisible()

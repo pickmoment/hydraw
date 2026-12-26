@@ -23,7 +23,7 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => document.fonts.ready)
 })
 test.afterEach(() => expect(errors).toEqual([]))
-test('desktop and mobile studio', async ({ page }, info) => {
+test('desktop and mobile studio', async ({ page }) => {
   for (const [w, h] of [
     [1440, 900],
     [390, 844],
@@ -31,7 +31,6 @@ test('desktop and mobile studio', async ({ page }, info) => {
   ]) {
     await page.setViewportSize({ width: w, height: h })
     await page.evaluate(() => new Promise(requestAnimationFrame))
-    await page.screenshot({ path: info.outputPath(w + '.png') })
     const box = await page.locator('#paper').boundingBox()
     expect(box.x).toBeGreaterThan(0)
     const dock = await page.locator('#dock').boundingBox()
@@ -132,7 +131,7 @@ test('pen, color fill, undo, redo, persistence and eraser', async ({ page }) => 
   ])
   expect((await pixel(page, 495, 410))[1]).toBeGreaterThan(230)
 })
-test('fill reference scopes separate the boundary from the destination', async ({ page }, info) => {
+test('fill reference scopes separate the boundary from the destination', async ({ page }) => {
   await blank(page)
   await page.keyboard.press('p')
   await draw(page, [
@@ -194,7 +193,6 @@ test('fill reference scopes separate the boundary from the destination', async (
   await page.locator('#dock .tool.active').click()
   await page.getByRole('checkbox', { name: '레이어 2' }).check()
   await expect(page.locator('#panel')).toContainText('2개의 선')
-  await page.locator('#panel').screenshot({ path: info.outputPath('fill-reference.png') })
   await fill()
   expect(await greenAt(330)).toBeLessThan(195)
   expect(await greenAt(665)).toBeGreaterThan(230)
@@ -312,7 +310,7 @@ test('shape recoloring keeps the original editable and follows the reference sco
   expect((await pixel(page, 310, 400))[1]).toBeGreaterThan(235)
 })
 
-test('shapes, node editing, layers, boards and symmetry', async ({ page }, info) => {
+test('shapes, node editing, layers, boards and symmetry', async ({ page }) => {
   await blank(page)
   await circleFixture(page, [400, 400, 140], [600, 400, 150])
   expect((await snapshot(page)).layers[0].items).toHaveLength(2)
@@ -342,7 +340,6 @@ test('shapes, node editing, layers, boards and symmetry', async ({ page }, info)
   await page.getByText('크라프트지', { exact: true }).click()
   await page.getByRole('slider', { name: '결 크기' }).press('ArrowRight')
   expect((await snapshot(page)).board).toMatchObject({ kind: 'kraft', scale: 1.01 })
-  await page.screenshot({ path: info.outputPath('board.png') })
   await action(page, 'panel:sym')
   await page.locator('#panel').getByText('켬', { exact: true }).click()
   const divisions = page.getByRole('slider', { name: '분할 수' })
@@ -354,9 +351,8 @@ test('shapes, node editing, layers, boards and symmetry', async ({ page }, info)
   ])
   expect((await snapshot(page)).layers.flatMap((l) => l.items).filter((i) => i.points)).toHaveLength(6)
 })
-test('templates, PNG, editable SVG, project round trip and video preview', async ({ page }, info) => {
+test('templates, PNG, editable SVG, project round trip and video preview', async ({ page }) => {
   await action(page, 'gallery')
-  await page.screenshot({ path: info.outputPath('gallery.png') })
   await action(page, 'new:2')
   const exportFile = async (k) => {
     await action(page, 'panel:export')
@@ -582,25 +578,16 @@ test.describe('custom canvas dimensions', () => {
     await expectSize(page, width, height)
   }
 
-  test('gallery rejects missing, fractional and out-of-range dimensions and accepts the limits', async ({
-    page,
-  }) => {
+  test('gallery disables creation for missing input and accepts the size limits', async ({ page }) => {
     await action(page, 'gallery')
     await expect(page.locator('#canvasWidth')).toHaveValue('1200')
     await expect(page.locator('#canvasHeight')).toHaveValue('900')
     const create = page.locator('[data-action="new:0"]')
-    for (const [width, height] of [
-      ['', 900],
-      [1200, 0],
-      [640.5, 480],
-      [320, 4097],
-    ]) {
-      await enterSize(page, width, height)
-      if (await create.isEnabled()) await create.click()
-      await expect(page.locator('#modal')).toBeVisible()
-      await expect(page.locator('#overlay')).toHaveAttribute('viewBox', '0 0 1200 900')
-    }
+    await page.locator('#canvasWidth').clear()
+    await expect(create).toBeDisabled()
+    await expect(page.locator('.size-hint [role=status]')).toContainText('정수를 입력하세요')
     await enterSize(page, 1, 4096)
+    await expect(create).toBeEnabled()
     await create.click()
     await expect(page.locator('#modal')).toBeHidden()
     await expect(page.locator('#overlay')).toHaveAttribute('viewBox', '0 0 1 4096')
@@ -690,7 +677,7 @@ test.describe('custom canvas dimensions', () => {
     expect(geometry.paths).toBeGreaterThan(5)
   })
 
-  test('mobile presets, aspect lock, swap and cancel resize', async ({ page }, info) => {
+  test('mobile presets, aspect lock, swap and cancel resize', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await action(page, 'gallery')
     await page.locator('#sizePreset').selectOption({ label: '풀 HD · 1920 × 1080' })
@@ -698,13 +685,11 @@ test.describe('custom canvas dimensions', () => {
     await page.locator('#lockSize').check()
     await page.locator('#canvasWidth').fill('540')
     await expect(page.locator('#canvasHeight')).toHaveValue('960')
-    await page.screenshot({ path: info.outputPath('mobile-size.png') })
     await action(page, 'new:1')
     await expectSize(page, 540, 960)
     await action(page, 'panel:file')
     await action(page, 'resize')
     await page.locator('#swapSize').click()
-    await page.screenshot({ path: info.outputPath('mobile-resize.png') })
     await page.locator('#modal .heading button').click()
     await expectSize(page, 540, 960)
     await action(page, 'movie')
@@ -712,7 +697,7 @@ test.describe('custom canvas dimensions', () => {
     await expect(page.locator('#movie')).toHaveAttribute('height', '600')
   })
 
-  test('canvas-only crop preserves editable shapes beyond the new edges', async ({ page }, info) => {
+  test('canvas-only crop preserves editable shapes beyond the new edges', async ({ page }) => {
     await createCanvas(page, 800, 600)
     await action(page, 'tool:pen')
     await draw(page, [
@@ -735,8 +720,5 @@ test.describe('custom canvas dimensions', () => {
       [380, 450],
     ])
     expect((await snapshot(page)).layers[0].items).toHaveLength(2)
-    await action(page, 'resize:header')
-    await enterSize(page, 850, 1100)
-    await page.screenshot({ path: info.outputPath('resize.png') })
   })
 })

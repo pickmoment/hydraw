@@ -40,7 +40,7 @@ test('direct touch shows current settings and compacts while drawing, then retur
 
 test('offset fill preview is read-only, uses the aim position and clears on button, lift and pinch', async ({
   page,
-}, info) => {
+}) => {
   const { hud, point, art, touch } = await prepare(page, shape)
   await page.keyboard.press('f')
   const before = await save(page)
@@ -61,7 +61,6 @@ test('offset fill preview is read-only, uses the aim position and clears on butt
   await expect(hud).toContainText('밑그림 + 그림')
   const label = await hud.boundingBox()
   expect(label.y + label.height).toBeLessThan(art.y)
-  await page.screenshot({ path: info.outputPath('fill.png') })
   await touch('touchMove', { ...aim, y: art.y + 8 })
   await expect(hud).toContainText('그림 밖')
   await expect(outline).toHaveCount(0)
@@ -111,7 +110,7 @@ test('locked layers and empty targets warn before drawing and a cancelled aim do
 
 test('fixed placement persists in direct mode and brush, eraser and sketch use the correct settings', async ({
   page,
-}, info) => {
+}) => {
   const { hud, point, touch } = await prepare(page)
   await page.keyboard.press('r')
   await workspaceOptions(page)
@@ -137,7 +136,6 @@ test('fixed placement persists in direct mode and brush, eraser and sketch use t
   await expect(hud).toContainText('자동 맞춤')
   await page.setViewportSize({ width: 568, height: 320 })
   await expect(hud).toBeInViewport({ ratio: 1 })
-  await page.screenshot({ path: info.outputPath('landscape.png') })
   await page.keyboard.press('v')
   await expect(hud).toBeHidden()
 })

@@ -24,12 +24,10 @@ async function checkRestoredGuides(page, dividers) {
   expect((await read(page)).dividers).toEqual(dividers)
 }
 
-test('pose manipulation, placement, duplicate, undo and file round trip', async ({ page }, info) => {
+test('pose manipulation, placement, duplicate, undo and file round trip', async ({ page }) => {
   await setup(page)
   await page.keyboard.press('3')
   await addFigure(page)
-  const modal = page.locator('#modal')
-  await modal.screenshot({ path: info.outputPath('editor.png') })
   const wrist = page.locator('[data-joint="leftWrist"]')
   const before = await wrist.getAttribute('transform')
   const { x, y, width, height } = await wrist.boundingBox()
@@ -67,12 +65,11 @@ test('pose manipulation, placement, duplicate, undo and file round trip', async 
   expect((await read(page)).dividers).toEqual(frame.dividers)
 })
 
-test('closed outline can be filled and traced as an ordinary guide', async ({ page }, info) => {
+test('closed outline can be filled and traced as an ordinary guide', async ({ page }) => {
   const { click } = await setup(page)
   await addFigure(page)
   await page.locator('[data-figure-mode="outline"]').click()
   await apply(page)
-  await page.screenshot({ path: info.outputPath('canvas.png') })
   await page.keyboard.press('f')
   await click(600, 300)
   const [paint] = await save(page)
@@ -147,13 +144,12 @@ test('figure guides divide fill until rubbed out, keeping untouched curves', asy
   await checkRestoredGuides(page, tapped.dividers)
 })
 
-test('offline narrow screen supports pose presets and front view', async ({ page }, info) => {
+test('offline narrow screen supports pose presets and front view', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await setup(page, '', true)
   await addFigure(page)
   const modal = page.locator('#modal')
   await page.locator('[data-figure-preset=running]').click()
-  await page.screenshot({ path: info.outputPath('mobile.png') })
   expect(await modal.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
   await page.locator('[data-figure-front]').click()
   await expect(page.locator('[name=yaw]')).toHaveValue('0')
@@ -162,7 +158,6 @@ test('offline narrow screen supports pose presets and front view', async ({ page
   await page.locator('[name=depth]').scrollIntoViewIfNeeded()
   await expect(page.locator('.figure-stage')).toBeInViewport({ ratio: 0.95 })
   expect(await modal.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
-  await page.screenshot({ path: info.outputPath('small.png') })
   await apply(page)
   const placed = await read(page)
   expect(placed.figures).toBeUndefined()
@@ -172,7 +167,7 @@ test('offline narrow screen supports pose presets and front view', async ({ page
 
 test('custom pose survives a reload, restores independent controls and keeps placed lines editable', async ({
   page,
-}, info) => {
+}) => {
   await setup(page)
   await addFigure(page)
   const field = (name) => page.locator('.figure-editor [name="' + name + '"]')
@@ -204,7 +199,6 @@ test('custom pose survives a reload, restores independent controls and keeps pla
   await page.locator('[data-pose-save]').click()
   await expect(field('savedPose').locator('option:checked')).toHaveText('손 들기 <1>')
   const model = await mannequin.innerHTML()
-  await page.locator('#modal').screenshot({ path: info.outputPath('custom.png') })
   await page.reload()
   await page.evaluate(() => localStorage.setItem('hydraw-figure-pose-broken', '{'))
   await addFigure(page)
@@ -228,7 +222,7 @@ test('custom pose survives a reload, restores independent controls and keeps pla
 
 test('narrow offline pose controls scroll below the stage and immediately apply the latest input', async ({
   page,
-}, info) => {
+}) => {
   await page.setViewportSize({ width: 320, height: 568 })
   await setup(page, '', true)
   await addFigure(page)
@@ -236,7 +230,6 @@ test('narrow offline pose controls scroll below the stage and immediately apply 
   await page.locator('[name=poseName]').fill('작은 화면')
   await page.locator('[data-pose-save]').click()
   await expect(page.locator('[data-pose-load]')).toBeEnabled()
-  await page.screenshot({ path: info.outputPath('library.png') })
   const modal = page.locator('#modal')
   expect(await modal.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
   await page.locator('[data-figure-jump=torso]').click()

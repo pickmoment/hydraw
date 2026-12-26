@@ -3,7 +3,7 @@ import { setup, save } from './canvas-helpers.js'
 
 test('named palettes can be edited, saved and reused without recoloring a selection', async ({
   page,
-}, info) => {
+}) => {
   const { color } = await setup(
     page,
     '<rect x="200" y="200" width="800" height="500" fill="#556677"/>',
@@ -52,16 +52,13 @@ test('named palettes can be edited, saved and reused without recoloring a select
     'aria-pressed',
     'true',
   )
-  await page.screenshot({ path: info.outputPath('palettes.png') })
   await press('여름 바다 삭제')
   await press('삭제')
   await expect(modal.locator('.saved-palettes')).toHaveCount(0)
   expect(await current()).toEqual(sunset)
 })
 
-test('mobile palette manager fits a narrow viewport and rejects repeated names', async ({
-  page,
-}, info) => {
+test('mobile palette manager fits a narrow viewport and rejects repeated names', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 })
   await setup(page)
   await page.locator('#colors .rainbow').click()
@@ -72,7 +69,6 @@ test('mobile palette manager fits a narrow viewport and rejects repeated names',
   await name.fill(label)
   await name.press('Enter')
   await expect(modal.locator('.palette-row')).toHaveCount(1)
-  await page.screenshot({ path: info.outputPath('palettes-mobile.png') })
   expect(await modal.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
   await name.fill(label)
   await name.press('Enter')
@@ -82,7 +78,7 @@ test('mobile palette manager fits a narrow viewport and rejects repeated names',
 
 test('palette stays visible while scrolling fill settings and the eyedropper keeps the tool', async ({
   page,
-}, info) => {
+}) => {
   await page.setViewportSize({ width: 960, height: 600 })
   const { click } = await setup(page, '<rect x="200" y="200" width="800" height="500" fill="#556677"/>')
   await page.keyboard.press('f')
@@ -97,7 +93,6 @@ test('palette stays visible while scrolling fill settings and the eyedropper kee
   await expect(page.locator('#dock .active')).toHaveText('채우기')
   await page.keyboard.press('c')
   await expect(page.locator('#hex')).toHaveValue('#556677')
-  await page.screenshot({ path: info.outputPath('color-desktop.png') })
   await page.keyboard.press('Escape')
   await expect(page.locator('#panel')).toBeHidden()
   await expect(page.locator('#dock .active')).toHaveText('채우기')
@@ -105,7 +100,7 @@ test('palette stays visible while scrolling fill settings and the eyedropper kee
 
 test('mobile wheel exposes all swatches, recent colors and a two-dimensional picker', async ({
   page,
-}, info) => {
+}) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const { drag } = await setup(page, '', true)
   await page.keyboard.press('p')
@@ -128,7 +123,6 @@ test('mobile wheel exposes all swatches, recent colors and a two-dimensional pic
   await expect(page.locator('#hex')).toHaveValue('#408040')
   await expect(page.getByLabel('채도 값')).toHaveValue('50')
   await expect(page.getByLabel('밝기 값')).toHaveValue('50')
-  await page.screenshot({ path: info.outputPath('color-mobile.png') })
   await page.locator('#panel').getByTitle('닫기').click()
   await drag(270, 250, 850, 470)
   expect((await save(page))[0].fill).toBe('#408040')

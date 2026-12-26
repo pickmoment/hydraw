@@ -6,7 +6,7 @@ const button = (page, name) => page.getByRole('button', { name, exact: true })
 for (const offline of [false, true])
   test(
     (offline ? 'standalone' : 'web') + ' keeps editable outlines through conversion, export and undo',
-    async ({ page }, info) => {
+    async ({ page }) => {
       const errors = []
       page.on('pageerror', (err) => errors.push(err.message))
       const scripts = []
@@ -33,7 +33,6 @@ for (const offline of [false, true])
       await toolOptions(page)
       await button(page, '글자별로 분리').click()
       await page.getByLabel('원본을 숨긴 레이어에 보관').check()
-      await page.screenshot({ path: info.outputPath('conversion.png') })
       await button(page, '벡터로 변환').click()
       const result = await savedProject(page)
       const converted = result.layers[0].items

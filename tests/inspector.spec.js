@@ -26,7 +26,7 @@ test('sketch tool label fits the toolbar and opens the matching options', async 
 
 test('the docked rail spans the workspace and the adjacent gutter supports panning', async ({
   page,
-}, info) => {
+}) => {
   await setup(page)
   const rail = await page.locator('#rail').boundingBox()
   const stage = await page.locator('#stage').boundingBox()
@@ -35,7 +35,6 @@ test('the docked rail spans the workspace and the adjacent gutter supports panni
   const x = rail.x + rail.width + 10
   const y = rail.y + rail.height / 2
   expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.id, { x, y })).toBe('stage')
-  await page.screenshot({ path: info.outputPath('docked-toolbar.png') })
 
   const paper = page.locator('#paper')
   const before = await paper.boundingBox()
@@ -71,7 +70,7 @@ test('new drawing shortcut offers file opening independently of size', async ({ 
   await chooser.setFiles([])
 })
 
-test('narrow desktop settings keep controls inside the available width', async ({ page }, info) => {
+test('narrow desktop settings keep controls inside the available width', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 600 })
   await page.goto('/')
   const panel = page.locator('#panel')
@@ -81,7 +80,6 @@ test('narrow desktop settings keep controls inside the available width', async (
     if (tool === 'text') {
       await page.locator('.font-picker summary').click()
     }
-    await page.screenshot({ path: info.outputPath(tool + '.png') })
     expect
       .soft(await panel.evaluate((el) => el.scrollWidth - el.clientWidth), tool)
       .toBeLessThanOrEqual(1)
@@ -91,7 +89,6 @@ test('narrow desktop settings keep controls inside the available width', async (
       .locator('[data-action="panel:' + key + '"]')
       .last()
       .click()
-    await page.screenshot({ path: info.outputPath(key + '.png') })
     expect
       .soft(await panel.evaluate((el) => el.scrollWidth - el.clientWidth), key)
       .toBeLessThanOrEqual(1)
@@ -192,9 +189,7 @@ test('the layer button keeps the selected layer through tool changes and rename'
   await expect(label).toHaveAccessibleName('레이어 2개 · 레이어 2')
 })
 
-test('pressing the active tool opens details without changing the drawing area', async ({
-  page,
-}, info) => {
+test('pressing the active tool opens details without changing the drawing area', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('#dock .active')).toBeVisible()
   for (const [width, height] of [
@@ -215,7 +210,6 @@ test('pressing the active tool opens details without changing the drawing area',
     await expect(page.locator('#side .layer-button')).toBeVisible()
     await expect(dock.getByRole('button', { name: '도구 설정' })).toHaveCount(0)
     await expect(page.locator('#panel')).toBeHidden()
-    await page.screenshot({ path: info.outputPath(width + '-canvas.png') })
     await settings.press('Enter')
     await expect(settings).toBeFocused()
     await expect(settings).toHaveAttribute('aria-expanded', 'true')
@@ -240,7 +234,6 @@ test('pressing the active tool opens details without changing the drawing area',
     if (width >= 900) expect(expanded).toEqual(popup)
     else expect(expanded.height).toBeGreaterThan(popup.height)
     expect(expanded.y + expanded.height).toBeLessThanOrEqual(height)
-    await page.screenshot({ path: info.outputPath(width + '-details.png') })
     await panel.getByText('세부 설정', { exact: true }).click()
     await expect(panel.getByRole('slider', { name: '필압 감도' })).toBeHidden()
     expect(await art.boundingBox()).toEqual(before)
@@ -276,7 +269,7 @@ test('expanded settings scroll below the fixed palette', async ({ page }) => {
 
 test('compact portrait and landscape keep settings reachable without covering tools', async ({
   page,
-}, info) => {
+}) => {
   await page.goto('/')
   await page.locator('#dock .tool.active').click()
   for (const [width, height] of [
@@ -298,7 +291,6 @@ test('compact portrait and landscape keep settings reachable without covering to
     expect(panel.y + panel.height).toBeLessThan(toolbar.y)
     expect(panel.x).toBeLessThan(active.x + active.width / 2)
     expect(panel.x + panel.width).toBeGreaterThan(active.x + active.width / 2)
-    await page.screenshot({ path: info.outputPath(width + '-settings.png') })
   }
   await page.locator('#panel').getByTitle('닫기').click()
 })

@@ -20,9 +20,7 @@ async function commitText(page, family) {
   await page.waitForSelector('#status[title*=저장됨]')
 }
 
-test('font picker requests only matching subsets and reuses its offline cache', async ({
-  page,
-}, info) => {
+test('font picker requests only matching subsets and reuses its offline cache', async ({ page }) => {
   const requests = []
   const headers = { 'Access-Control-Allow-Origin': '*' }
   await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, async (route) => {
@@ -50,7 +48,6 @@ test('font picker requests only matching subsets and reuses its offline cache', 
   for (const y of [120, 320]) {
     await openPicker(page, y)
     await expect(page.locator('.font-swatch')).toHaveCount(63)
-    if (y === 120) await page.screenshot({ path: info.outputPath('fonts.png') })
     await page.getByLabel('글꼴 검색').fill('Jua')
     if (y === 120) expect(requests).toHaveLength(0)
     await page.locator('.font-name').filter({ hasText: '주아' }).click()

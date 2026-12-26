@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 
 test('comic art controls produce distinct, stable Canvas artwork without changing the caller transform', async ({
   page,
-}, testInfo) => {
+}) => {
   // Exercise the source module in a browser without relying on hashed bundle names.
   await page.route('http://art.local/**', (route) => {
     const path = new URL(route.request().url()).pathname
@@ -91,6 +91,5 @@ test('comic art controls produce distinct, stable Canvas artwork without changin
     }
     return result
   })
-  await page.locator('canvas').screenshot({ path: testInfo.outputPath('art.png') })
   for (const [name, actual, total] of report) expect(actual, name).toBe(total)
 })

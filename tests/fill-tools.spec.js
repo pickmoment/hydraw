@@ -7,7 +7,7 @@ const rect = '<rect x="200" y="200" width="800" height="500" fill="#f3d2b1"/>'
 const button = (page, name) =>
   page.locator('#properties').getByRole('button', { name, exact: true }).click()
 
-test('fill cursor follows keyboard changes and stays in the drawing area', async ({ page }, info) => {
+test('fill cursor follows keyboard changes and stays in the drawing area', async ({ page }) => {
   await setup(page, '', true)
   await page.keyboard.press('f')
   const art = page.locator('#art')
@@ -26,7 +26,6 @@ test('fill cursor follows keyboard changes and stays in the drawing area', async
   await expect(label).toContainText('그림 · 틈새 6 px')
   await scope.selectOption('current')
   await expect(label).toContainText('현재 레이어')
-  await page.screenshot({ path: info.outputPath('fill-settings.png') })
   await choose('밑그림')
   await expect(label).toContainText('밑그림')
   await expect(label).not.toContainText('틈새')
@@ -113,7 +112,7 @@ test('fill boundary chooses the overlap, artwork or sketch and remembers the las
 
 test('selection moves a divider over artwork, edits its nodes and uses its new position for fill', async ({
   page,
-}, info) => {
+}) => {
   const { click, drag, color } = await setup(page, rect, true)
   const original = await save(page)
   await page.keyboard.press('b')
@@ -155,7 +154,6 @@ test('selection moves a divider over artwork, edits its nodes and uses its new p
   await page.mouse.move(box.x - 30, box.y + 10)
   await page.mouse.up()
   expect(await path()).not.toBe(before)
-  await page.screenshot({ path: info.outputPath('divider-edit.png') })
   await page.keyboard.press('Delete')
   await expect(nodes).toHaveCount(2)
   await page.keyboard.press('ArrowRight')
@@ -270,7 +268,7 @@ test('mobile divider selection supports node and transform controls without addi
 
 test('a hidden divider, independent gradient, medium, handles and erasure survive save and undo', async ({
   page,
-}, info) => {
+}) => {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   const { click, drag, color } = await setup(page, rect)
@@ -302,7 +300,6 @@ test('a hidden divider, independent gradient, medium, handles and erasure surviv
     gradient: { type: 'linear', endAlpha: 0 },
   })
   await drag(550, 450, 510, 420)
-  await page.screenshot({ path: info.outputPath('gradient.png') })
   await button(page, '단색')
   await button(page, '유화')
   await color(2)
@@ -437,7 +434,7 @@ test('freehand and bezier guides bound a radial watercolor fill without visible 
   expect(items[0]).toMatchObject({ medium: 'watercolor', gradient: { type: 'radial' } })
 })
 
-test('mobile sketch controls are separate from fill and gradient stops', async ({ page }, info) => {
+test('mobile sketch controls are separate from fill and gradient stops', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 })
   const { drag } = await setup(page, rect)
   const panel = page.locator('#panel')
@@ -464,7 +461,6 @@ test('mobile sketch controls are separate from fill and gradient stops', async (
   await panel.getByLabel('끝 색', { exact: true }).fill('#6222ba')
   await panel.getByRole('button', { name: '유화', exact: true }).click()
   expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2)
-  await page.screenshot({ path: info.outputPath('mobile-fill.png') })
   await panel.getByTitle('닫기').click()
   await drag(560, 430, 810, 430)
   await page.locator('#dock .active').click()
@@ -479,7 +475,7 @@ test('mobile sketch controls are separate from fill and gradient stops', async (
   })
 })
 
-test('the board spans the page while all six media stay inside the face', async ({ page }, info) => {
+test('the board spans the page while all six media stay inside the face', async ({ page }) => {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   const { click, color } = await setup(page, rect)
@@ -536,7 +532,6 @@ test('the board spans the page while all six media stay inside the face', async 
   await page.getByLabel('재료 강도 값').fill('85')
   await page.getByLabel('재료 강도 값').press('Enter')
   await button(page, '채색 편집 완료')
-  await page.screenshot({ path: info.outputPath('media.png') })
   const [item] = await save(page)
   expect(item).toMatchObject({ medium: 'oil', strength: 0.85 })
   await board.click()

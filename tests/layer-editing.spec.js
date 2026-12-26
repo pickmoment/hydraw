@@ -20,7 +20,7 @@ function controls(page) {
 
 test('shadow and highlight independently use the base in picking, canvas, PNG, SVG and editable merge', async ({
   page,
-}, info) => {
+}) => {
   const { click } = await setup(page, '', true)
   const { key, button, panel, active, layers } = controls(page)
   const { data } = await savedProject(page)
@@ -81,7 +81,6 @@ test('shadow and highlight independently use the base in picking, canvas, PNG, S
   await expect(panel.locator('.clip-indicator')).toHaveCount(2)
   await expect(panel.locator('.layer-mask small')).toContainText('밑색')
   await expect.poll(() => pixels()).toEqual(target)
-  await page.screenshot({ path: info.outputPath('shared-mask.png') })
   const eye = (name) =>
     panel
       .locator('.layerRow')
@@ -223,7 +222,7 @@ test('clipping stays attached on insertion and is released when the base is lost
 
 test('art and guides transfer in place, merge and clear without losing editability', async ({
   page,
-}, info) => {
+}) => {
   const { drag } = await setup(page, '', true)
   const { key, button, property, layers } = controls(page)
   await key('p')
@@ -232,10 +231,7 @@ test('art and guides transfer in place, merge and clear without losing editabili
   await key('Control+a')
   const original = (await layers())[0].items[0]
   await key('Control+c')
-  await property('다른 레이어로').scrollIntoViewIfNeeded()
-  await page.locator('#properties').screenshot({ path: info.outputPath('commands.png') })
   await property('다른 레이어로').click()
-  await page.screenshot({ path: info.outputPath('transfer.png') })
   await page.locator('[data-action="transfer:move"]').click()
   const moved = await layers()
   expect(moved[0].items).toHaveLength(0)
@@ -276,7 +272,7 @@ test('art and guides transfer in place, merge and clear without losing editabili
 
 test('compact layer panel supports copying a shape in place while skipping locked destinations', async ({
   page,
-}, info) => {
+}) => {
   await page.setViewportSize({ width: 320, height: 640 })
   const { drag } = await setup(page)
   const { key, choose, panel, button, layers } = controls(page)
@@ -286,7 +282,6 @@ test('compact layer panel supports copying a shape in place while skipping locke
   await button('새 레이어').click()
   await panel.locator('.current').getByTitle('레이어 잠금').click()
   await choose(1)
-  await page.screenshot({ path: info.outputPath('mobile-layers.png') })
   await key('Escape')
   await key('v')
   await key('Control+a')

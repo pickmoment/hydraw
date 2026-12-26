@@ -25,7 +25,7 @@ const stageCenter = async (page) => {
   return [box.x + box.width / 2, box.y + box.height / 2]
 }
 
-test('sculpt strokes survive history, saving, reload and 2D conversion', async ({ page }, info) => {
+test('sculpt strokes survive history, saving, reload and 2D conversion', async ({ page }) => {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   await setup(page)
@@ -82,7 +82,6 @@ test('sculpt strokes survive history, saving, reload and 2D conversion', async (
   await page.locator('[data-model-load]').click()
   await expect(page.locator('[data-solid-revert]')).toBeVisible()
   await expect.poll(() => picture(page)).toEqual(final)
-  await page.locator('#modal').screenshot({ path: info.outputPath('sculpt.png') })
   await press(page, 'mode=outline')
   await press(page, 'apply')
   const { layers } = await savedProject(page)
@@ -93,7 +92,7 @@ test('sculpt strokes survive history, saving, reload and 2D conversion', async (
 
 test('offline mobile sculpting supports a touch brush and retains the mannequin joints', async ({
   page,
-}, info) => {
+}) => {
   await page.setViewportSize({ width: 360, height: 780 })
   await setup(page, '', true)
   await open(page)
@@ -106,7 +105,6 @@ test('offline mobile sculpting supports a touch brush and retains the mannequin 
   const before = await picture(page)
   await page.touchscreen.tap(x, y)
   await expect.poll(() => picture(page)).not.toEqual(before)
-  await page.locator('#modal').screenshot({ path: info.outputPath('mobile-sculpt.png') })
   expect(
     await page.locator('.solid-editor').evaluate((el) => el.scrollWidth - el.clientWidth),
   ).toBeLessThan(2)
@@ -115,9 +113,7 @@ test('offline mobile sculpting supports a touch brush and retains the mannequin 
   await expect(page.locator('[data-solid-select]').filter({ hasText: '연결' })).toHaveCount(15)
 })
 
-test('shape a bird from ellipsoids and edit its silhouette with a resized brush', async ({
-  page,
-}, info) => {
+test('shape a bird from ellipsoids and edit its silhouette with a resized brush', async ({ page }) => {
   await setup(page)
   await open(page)
   const set = (values) =>
@@ -162,7 +158,6 @@ test('shape a bird from ellipsoids and edit its silhouette with a resized brush'
   await page.mouse.click(x - 107, y - 100, { clickCount: 3, delay: 80 })
   await page.mouse.move(x + 85, y + 72)
   await expect(page.locator('.solid-cursor')).toBeVisible()
-  await page.locator('#modal').screenshot({ path: info.outputPath('bird.png') })
   await press(page, 'mode=outline')
   await expect(page.locator('.solid-stage g[fill=none] path[pointer-events=none]')).toHaveAttribute(
     'd',
@@ -170,9 +165,7 @@ test('shape a bird from ellipsoids and edit its silhouette with a resized brush'
   )
 })
 
-test('protect both sides, undo clearing, refine, reopen and remove protection', async ({
-  page,
-}, info) => {
+test('protect both sides, undo clearing, refine, reopen and remove protection', async ({ page }) => {
   await setup(page)
   await open(page)
   await press(page, 'add=sphere')
@@ -194,7 +187,6 @@ test('protect both sides, undo clearing, refine, reopen and remove protection', 
   const before = await picture(page)
   await page.mouse.click(x - 54, y - 22)
   await page.mouse.move(x - 49, y + 50)
-  await page.locator('#modal').screenshot({ path: info.outputPath('protected.png') })
   expect(await picture(page)).toEqual(before)
   await press(page, 'unmask')
   await expect(mask).toHaveCount(0)
@@ -216,9 +208,7 @@ test('protect both sides, undo clearing, refine, reopen and remove protection', 
   await expect(mask).toHaveCount(0)
 })
 
-test('pose a sculpted figure without changing the rest skin and reuse it offline', async ({
-  page,
-}, info) => {
+test('pose a sculpted figure without changing the rest skin and reuse it offline', async ({ page }) => {
   await setup(page, '', true)
   await open(page)
   await press(page, 'library')
@@ -240,7 +230,6 @@ test('pose a sculpted figure without changing the rest skin and reuse it offline
   await expect(page.locator('[data-solid-pivot]')).toBeVisible()
   await expect.poll(() => picture(page)).not.toEqual(rest)
   const posed = await picture(page)
-  await page.locator('#modal').screenshot({ path: info.outputPath('pose.png') })
   await press(page, 'rest')
   await expect.poll(() => picture(page)).toEqual(rest)
   await press(page, 'pose')

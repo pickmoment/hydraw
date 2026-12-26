@@ -27,7 +27,7 @@ const apply = async (page) => {
 }
 test('native drawing stays layered across editing, shelf, templates and file reopen', async ({
   page,
-}, info) => {
+}) => {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   await setup(page, '<rect x="150" y="250" width="500" height="300" fill="#50ae80"/>')
@@ -51,7 +51,6 @@ test('native drawing stays layered across editing, shelf, templates and file reo
   await page.locator('select[name=hero]').selectOption('0')
   await page.locator('[name=headline]').fill('나의 하루')
   await page.locator('[name=subline]').fill('제1화')
-  await page.screenshot({ path: info.outputPath('design.png') })
   await page.locator('.toon-form button[type=submit]').click()
   await cmd(page, 'template')
   await cmd(page, 'keep')
@@ -97,9 +96,7 @@ test('native drawing stays layered across editing, shelf, templates and file reo
   expect(errors).toEqual([])
 })
 
-test('offline compact studio draws a panel, cancels changes and keeps native data', async ({
-  page,
-}, info) => {
+test('offline compact studio draws a panel, cancels changes and keeps native data', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await setup(page, '', true)
   await open(page)
@@ -107,7 +104,6 @@ test('offline compact studio draws a panel, cancels changes and keeps native dat
   await cmd(page, 'studio')
   await cmd(page, 'draw')
   await expect(page.locator('.comic-return')).toBeVisible()
-  await page.screenshot({ path: info.outputPath('studio.png') })
   await stroke(page)
   await apply(page)
   const data = await bookFile(page)
@@ -120,9 +116,7 @@ test('offline compact studio draws a panel, cancels changes and keeps native dat
   expect(await bookFile(page)).toEqual(data)
 })
 
-test('actor expression layers and custom backdrops are reused without flattening', async ({
-  page,
-}, info) => {
+test('actor expression layers and custom backdrops are reused without flattening', async ({ page }) => {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto('/')
@@ -163,7 +157,6 @@ test('actor expression layers and custom backdrops are reused without flattening
   await page.locator('.toon-form [name=subline]').fill('01   멀리서 온 편지')
   await page.locator('.toon-form [name=credit]').fill('그림  하이드로')
   await expect(page.locator('.toon-form button[type=submit]')).toBeEnabled()
-  await page.screenshot({ path: info.outputPath('custom-cover.png') })
   await page.locator('.toon-form button[type=submit]').click()
   const book = await bookFile(page)
   expect(book.pages[0].panels[0].items[0].type).toBe('drawing')

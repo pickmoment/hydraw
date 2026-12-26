@@ -13,7 +13,7 @@ const rename = async (page, from, to) => {
 
 test('the library retains drawings and each undo cursor across switching and reload', async ({
   page,
-}, info) => {
+}) => {
   const { drag } = await setup(page)
   await page.keyboard.press('p')
   await drag(400, 300, 700, 400)
@@ -45,7 +45,6 @@ test('the library retains drawings and each undo cursor across switching and rel
   await action(page, 'drawingList')
   await expect(list(page)).toHaveCount(3)
   await expect(list(page).filter({ hasText: '상자 속 고양이' })).toHaveCount(1)
-  await page.screenshot({ path: info.outputPath('drawing-list.png') })
 })
 
 test('mobile matches independent copies and deletes drawings only after confirmation', async ({

@@ -62,7 +62,7 @@ test('shared guides fill on both sides, reveal hidden guides and survive project
 
 test('offline touch preview extracts a single closed centerline and honors threshold', async ({
   browser,
-}, info) => {
+}) => {
   const page = await browser.newPage({
     isMobile: true,
     hasTouch: true,
@@ -80,7 +80,6 @@ test('offline touch preview extracts a single closed centerline and honors thres
     await expect(modal.getByRole('status')).toHaveText('점선 1개')
     await modal.locator('canvas').tap()
     await expect(modal.locator('#shape-probe')).toContainText('시험 채색 1곳')
-    await page.screenshot({ path: info.outputPath('ink-touch.png') })
     expect(await modal.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
     await modal.locator('#shapes-new').tap()
     const { layers } = await savedProject(page)
@@ -95,7 +94,7 @@ test('offline touch preview extracts a single closed centerline and honors thres
 
 test('contour methods preview paintable regions and import just the chosen outline', async ({
   page,
-}, info) => {
+}) => {
   const { click } = await setup(page)
   const modal = await convert(page, {
     drawing: `<rect width="160" height="120" fill="white"/>
@@ -128,7 +127,6 @@ test('contour methods preview paintable regions and import just the chosen outli
   await modal.getByLabel('원본 비춰 보기').check()
   await modal.locator('canvas').click()
   await expect(modal.locator('#shape-probe')).toContainText('시험 채색 1곳')
-  await modal.screenshot({ path: info.outputPath('outline.png') })
   await modal.locator('#shapes-add').click()
   const { layers } = await savedProject(page)
   expect(layers.at(-1).items).toEqual([])
@@ -166,14 +164,13 @@ test('offline outline sensitivity can recover a faint subject without reopening 
 
 test('importing both creates aligned layers and local look applies only to the imported layer', async ({
   page,
-}, info) => {
+}) => {
   await setup(page, '<rect x="20" y="20" width="50" height="50" fill="red"/>')
   const before = (await savedProject(page)).layers
   const modal = await convert(page)
   await modal.locator('[data-output=both]').click()
   await expect(modal.getByRole('status')).toHaveText('2색 · 도형 2개 · 점선 3개')
   await modal.getByLabel('변환 후 화풍 편집').check()
-  await page.screenshot({ path: info.outputPath('both.png') })
   await modal.locator('#shapes-add').click()
   await expect(page.locator('#look-status')).toHaveText(/^2개 면/)
   await expect(page.locator('.art-looks [data-scope=face]')).toHaveAttribute('aria-pressed', 'true')

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import paper from 'paper'
 import { simplifyPath } from '../src/geometry/simplify.js'
 import { eraserPath, editablePath } from '../src/geometry/index.js'
-import { presetPen } from '../src/geometry/pen-style.js'
+import { penDefaults, presetPen } from '../src/geometry/pen-style.js'
 import { refresh } from '../src/scene/source.js'
 import { materialize } from '../src/scene/geometry.js'
 import { pathPieces, previewNodeReduction, reduceSelectedNodes } from '../src/scene/path-operations.js'
@@ -81,6 +81,30 @@ test('batch simplification preserves per-contour color, clipping, groups and liv
   assert.notEqual(a.d, d)
   assert.notEqual(b.d, d)
   assert.deepEqual([{ ...a, d }, { ...b, d }, c], original)
+})
+
+test('baking a densely sampled freehand stroke removes over two thirds of its outline nodes', () => {
+  const pen = {
+    ...penDefaults,
+    id: 'wave',
+    fill: 'black',
+    penMode: 'free',
+    points: Array.from({ length: 151 }, (_, k) => ({
+      x: 100 + k * 5,
+      y: 500 + 100 * Math.sin(k / 15),
+    })),
+  }
+  refresh(pen)
+  const [face] = pathPieces(pen, false)
+  const count = (d) => editablePath(d).reduce((total, path) => total + path.nodes.length, 0)
+  assert.ok(count(face.d) < count(pen.d) / 3)
+  const preview = previewNodeReduction({
+    doc: { layers: [{ id: 'l', visible: true, opacity: 1, items: [face] }] },
+    ids: new Set([face.id]),
+    simplify: 100,
+  })
+  assert.equal(preview.before, count(face.d))
+  assert.ok(preview.after < preview.before)
 })
 
 test('baking a closed calligraphy stroke reduces sampling nodes and preserves its hole', () => {
