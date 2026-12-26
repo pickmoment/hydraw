@@ -166,6 +166,8 @@ test('selection moves a divider over artwork, edits its nodes and uses its new p
   await click(741, 450)
   await expect(page.locator('[data-handle=scale]')).toHaveCount(4)
   await page.keyboard.press('f')
+  // Leave whole-selection editing to paint just one side of the divider.
+  await button(page, '새로 채우기')
   await color(1)
   await click(660, 420)
   const [painting] = await save(page)

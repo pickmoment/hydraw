@@ -10,7 +10,7 @@ import { fillGuide } from './fill.js'
 import { sketchGuide } from './sketch.js'
 import { perspectiveGuide } from './perspective.js'
 import { transformOverlay } from './smart-guides.js'
-import { frame, selectedItems, oneGroup, corners as itemCorners } from '../scene/selection.js'
+import { frame, selectedItems, objectSelection, corners as itemCorners } from '../scene/selection.js'
 export function createGuides({ state: s, guide, art, selected }) {
   const view = s.view
   let handles = []
@@ -90,17 +90,17 @@ export function createGuides({ state: s, guide, art, selected }) {
     if (s.mode === 'cuts' && !i?.cuts?.[s.cutIndex]) s.mode = 'move'
     if (!isNodeMode(s.mode) || !i) s.nodeEdit = null
     if (!s.nodeEdit && s.picking === 'node') s.picking = false
-    const items =
-      s.tool === 'transform' && (s.ids.size > 1 || s.dividerSelection.length > 1) ? selectedItems(s) : []
-    const multi = items.length > 1 ? items : null
     const guides = s.tool === 'transform' && s.dividerSelection.length > 0
+    const selection = s.tool === 'transform' && s.ids.size > 1 ? objectSelection(s) : null
+    const items = guides ? s.dividerSelection : selection?.items
+    const multi = items?.length > 1 ? items : null
     const singleShape = !!i && !guides && s.mode === 'move' && !s.picking && !s.hand
     // A tapped guide starts in node mode. Until a node is picked, actions target the whole line.
     bar.hidden =
       !!s.marquee ||
       (guides ? !!(s.picking || s.hand || s.nodeEdit?.selected.size) : !multi && !singleShape)
     if (!bar.hidden) {
-      const grouped = !!multi && !guides && oneGroup(multi, s)
+      const grouped = !!multi && selection?.count === 1
       bar.classList.toggle('single', singleShape)
       bar.classList.toggle('guides', guides)
       bar.querySelector('span').textContent =

@@ -12,7 +12,7 @@ import { setupParts } from './editor/parts.js'
 import { createActions } from './editor/actions.js'
 import { createFiles } from './io/files.js'
 import { setupInput } from './input/index.js'
-import { positionToolPanel, showPanels } from './ui/panels/index.js'
+import { isPopover, positionToolPanel, showPanels } from './ui/panels/index.js'
 import { drawLayerPreviews } from './ui/panels/layer-previews.js'
 import { createStudio } from './ui/panels/studio.js'
 import { createToolbar } from './ui/toolbar.js'
@@ -313,6 +313,7 @@ function open(p) {
     return
   }
   const changed = state.panel !== p
+  const keepInspector = isPopover(p) && (!state.panel || isPopover(state.panel))
   const trigger = document.activeElement
   const inside = panel.contains(trigger)
   if (changed && !inside) panelTrigger = trigger.closest('button[data-action], #art')
@@ -321,7 +322,9 @@ function open(p) {
   state.panel = p
   if (symChanged) input.overlay()
   rails()
-  panels()
+  // Opening a floating menu doesn't change the underlying tool or its previews.
+  if (keepInspector) showPanels(context)
+  else panels()
   if (changed) {
     if (!panel.classList.contains('inline-tool-settings')) panel.scrollTop = 0
     if (p === 'layers' && (keyboard || !trigger.closest('.layer-button'))) {
@@ -375,8 +378,11 @@ function tool(t, explicit = false) {
     (state.tool === 'transform' || state.editingSelection) &&
     (state.ids.size || state.faceSelection?.size) &&
     ['fill', 'pen', 'touch', 'eraser'].includes(t)
-  // Text placement leaves the new label selected. Fill still targets glyph contours.
-  const edit = carry && !(t === 'fill' && selected()?.text)
+  // A selection with no compatible targets must not block a new stroke or fill.
+  const edit =
+    carry &&
+    (t !== 'pen' || state.currentLayer.items.some((item) => state.ids.has(item.id) && isPen(item))) &&
+    (t !== 'fill' || (!selected()?.text && paintFaces(state).length > 0))
   if (t !== 'transform' && !edit) state.selected = null
   state.editingSelection = !!edit
   state.tool = t

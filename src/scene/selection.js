@@ -63,7 +63,15 @@ export function selectDividers(s, indices, mode = 'move') {
 }
 
 const rootsOf = (nodes) => [...new Set(nodes.map((node) => node.root))]
-export const selectionCount = (s) => rootsOf(selectedNodes(hierarchyOf(s), s.ids)).length
+
+// Share one hierarchy within a render. Never reuse it across edits or layer changes.
+export function objectSelection(s) {
+  if (!s.ids.size || s.dividerSelection?.length) return { items: [], count: 0 }
+  const nodes = selectedNodes(hierarchyOf(s), s.ids)
+  return { items: nodes.map(({ item }) => item), count: rootsOf(nodes).length }
+}
+
+export const selectionCount = (s) => objectSelection(s).count
 
 export const selectable = (s) =>
   hierarchyOf(s)
@@ -336,6 +344,7 @@ export function orderDirections(doc, items) {
       const current = selected.has(item)
       if (previous === true && !current) forward = true
       if (previous === false && current) backward = true
+      if (forward && backward) return { forward, backward }
       previous = current
     }
   }

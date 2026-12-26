@@ -8,11 +8,12 @@ import { mediumChoices, faceLookChoices } from './board.js'
 import { penSettings } from './pen.js'
 import { touchSettings } from './touch.js'
 import { eraserSettings } from './eraser.js'
+import { canGradient } from './color.js'
 
-export function selectionOptions({ state: s, input, close, notify }, controls) {
+export function selectionOptions({ state: s, input, open, close, notify }, controls, items) {
   const { cmd, row, note, reopen } = controls
-  const faces = paintFaces(s)
-  const pens = selectedItems(s).filter(isPen)
+  const faces = paintFaces(s, false, items)
+  const pens = items.filter(isPen)
   function update() {
     input.overlay()
     reopen()
@@ -55,8 +56,16 @@ export function selectionOptions({ state: s, input, close, notify }, controls) {
     )
   if (faces.length) {
     body += row(match('같은 색', 'fill') + match('같은 재료', 'medium') + match('같은 화풍', 'look'))
-    body += '<button class="soft" data-action="tool:fill">선택한 면 채색 편집</button>'
   }
+  const gradient = items.some(canGradient) ? cmd('그라데이션', () => open('color'), 'soft grow') : ''
+  if (faces.length || gradient)
+    body +=
+      '<div class="row selection-paint">' +
+      (faces.length
+        ? '<button class="soft grow" data-action="tool:fill">선택한 면 채색 편집</button>'
+        : '') +
+      gradient +
+      '</div>'
   if (pens.length) {
     body += cmd(
       '같은 펜 종류',
@@ -180,9 +189,8 @@ function fillSelection({ state: s, commit, paint }, controls, faces) {
 
 export function selectionTool(context, controls) {
   const { state: s, input } = context
-  const { cmd, row, note, reopen } = controls
-  const faces = paintFaces(s)
-  const pens = selectedItems(s).filter(isPen)
+  const { cmd, note, reopen } = controls
+  const faces = s.tool === 'fill' || s.tool === 'touch' ? paintFaces(s) : []
   const label = { pen: '새로 그리기', fill: '새로 채우기', eraser: '선택 해제', touch: '선택 해제' }[
     s.tool
   ]
@@ -195,21 +203,27 @@ export function selectionTool(context, controls) {
     },
     'soft',
   )
-  const heading = (text) => row('<h3 class="grow">' + text + '</h3>' + clear)
+  const heading = (text, help = '') =>
+    `<div class="selection-mode"><div class="line"><h3>${text}</h3>${clear}</div>${help ? note(help) : ''}</div>`
   if (s.tool === 'fill')
     return (
-      heading('선택한 면 ' + faces.length + '개') +
+      heading(
+        '선택한 면 ' + faces.length + '개',
+        '색과 재료가 선택한 면 전체에 적용돼요. 한 영역만 칠하려면 새로 채우기를 누르세요.',
+      ) +
       (faces.length
         ? fillSelection(context, controls, faces)
         : note('채색할 면이 없어요. 펜으로 그린 획은 펜에서 편집하세요.'))
     )
-  if (s.tool === 'pen')
+  if (s.tool === 'pen') {
+    const pens = selectedItems(s).filter(isPen)
     return (
-      heading('선택한 펜 획 ' + pens.length + '개') +
+      heading('선택한 펜 획 ' + pens.length + '개', '색과 굵기가 선택한 획에 적용돼요.') +
       (pens.length
         ? penSettings(context, controls, pens[0], pens)
         : note('펜으로 그린 획을 선택하세요.'))
     )
+  }
   if (s.tool === 'touch') {
     const target = faces.find(({ source }) => source.medium && source.strength)?.source
     const sample = target

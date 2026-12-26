@@ -17,11 +17,11 @@ dialog {
 }
 #panel {
   z-index: 5;
+  scroll-padding-top: 52px;
 }
 #panel.popover {
   --inset: 12px;
   padding: var(--inset);
-  scroll-padding-top: 52px;
   position: fixed;
   top: calc(var(--head) + 6px);
   right: 14px;
@@ -45,15 +45,47 @@ dialog {
 #panel[data-pos='file'] #panel-body {
   gap: 8px;
 }
-.settings-jump {
+#panel .settings-jump {
   font-size: 12px;
-  gap: 5px;
-  padding: 0 8px;
+  gap: 4px;
+  padding: 0 7px;
+  color: var(--blue);
 }
-@media (min-height: 810px) and (min-width: 900px) and (pointer: fine) {
-  .settings-jump {
-    display: none;
-  }
+.menu-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.menu-photo {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  margin-top: 4px;
+}
+.menu-photo .small {
+  margin: 0 8px 8px;
+}
+.sketch-insert {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  display: grid;
+  gap: 8px;
+}
+.sketch-sources {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.menu-insert .sketch-sources {
+  margin: 8px 0 5px;
+}
+.sketch-sources button.soft {
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  padding: 9px 1px;
+  word-break: keep-all;
+}
+.sketch-sources svg {
+  color: var(--blue);
 }
 .menu-group + .menu-group {
   border-top: 1px solid var(--line);
@@ -396,7 +428,36 @@ output {
 .layer-mask small {
   overflow-wrap: anywhere;
 }
+.selection-mode {
+  color: var(--blue);
+  background: var(--pale);
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+.selection-mode .small {
+  margin-top: 5px;
+  color: var(--ink);
+  word-break: keep-all;
+}
+.selection-mode button.soft {
+  background: var(--surface);
+  color: var(--blue);
+  padding-inline: 9px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.selection-mode button.soft:hover {
+  background: var(--accent);
+  color: white;
+}
+.selection-actions {
+  display: grid;
+  gap: 6px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
 .stack .selection-actions button,
+.stack .selection-paint button,
 .stack button[data-action='transfer'],
 .stack button[data-action='paste:here'] {
   padding-inline: 4px;

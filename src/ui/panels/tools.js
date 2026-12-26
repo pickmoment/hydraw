@@ -11,8 +11,8 @@ import { nodeOptions, reduceOptions } from './nodes.js'
 import { shapeActions } from './shapes.js'
 import { penSettings, dividerSnapOption, sketchSettings } from './pen.js'
 import { penPresets } from '../../geometry/pen-style.js'
-import { orderDirections, selectionCount, selectedItems } from '../../scene/selection.js'
-import { canGradient } from './color.js'
+import { orderDirections, objectSelection } from '../../scene/selection.js'
+import { geometryFields } from './geometry.js'
 import { selectionOptions, selectionTool } from './selected-paint.js'
 
 export function symmetryPanel(
@@ -89,7 +89,7 @@ export function symmetryPanel(
   return body
 }
 
-export function toolPanel(context, controls) {
+export function toolPanel(context, controls, selectionOverview) {
   if (context.state.editingSelection) return selectionTool(context, controls)
   switch (context.state.tool) {
     case 'pen':
@@ -108,9 +108,15 @@ export function toolPanel(context, controls) {
       const item = context.selected()
       const { state: s, input } = context
       if (s.dividerSelection.length) return dividerOptions(item, context, controls)
-      if (s.faceSelection) return selectionOptions(context, controls)
+      if (s.faceSelection) return selectionOptions(context, controls, [])
+      const { items, count } = objectSelection(s)
+      const overview = selectionOverview
+        ? selectionOverview(controls, items)
+        : items.length && s.mode === 'move'
+          ? controls.advanced('selection-size', geometryFields(items, true), '위치와 크기 (px)')
+          : ''
       if (s.mode === 'cuts' && item?.cuts?.length)
-        return cutOptions(item, context, controls) + reduceOptions(item, context, controls)
+        return overview + cutOptions(item, context, controls) + reduceOptions(items, context, controls)
       const editCut =
         item?.cuts?.length && s.mode === 'move'
           ? controls.cmd(
@@ -124,23 +130,29 @@ export function toolPanel(context, controls) {
               'soft',
             )
           : ''
-      const commands = s.mode === 'move' ? selectionCommands(context, controls) : ''
+      const commands = s.mode === 'move' ? selectionCommands(context, controls, items) : ''
       const scope =
-        s.mode === 'move' ? selectionScope(context, controls) + selectionOptions(context, controls) : ''
-      if (item?.text)
-        return scope + orderControls(s) + editCut + textTransform(context, controls) + commands
-      const settings = scope + transformSettings(context, controls) + commands
+        s.mode === 'move'
+          ? selectionScope(context, controls) + selectionOptions(context, controls, items)
+          : ''
+      const order = orderControls(s, items)
+      const actions = scope + commands + order
+      if (item?.text) return overview + actions + editCut + textTransform(context, controls)
+      const settings = transformSettings(context, controls, item, actions, count)
       if ((item && s.mode === 'nodes') || s.ids.size > 1)
-        return settings + reduceOptions(item, context, controls)
+        return overview + settings + reduceOptions(items, context, controls)
       return (
-        editCut + settings + (item && s.mode === 'move' ? shapeActions(item, context, controls) : '')
+        overview +
+        editCut +
+        settings +
+        (item && s.mode === 'move' ? shapeActions(item, context, controls) : '')
       )
   }
 }
 
-export function orderControls(s, items = selectedItems(s)) {
+function orderControls(s, items) {
   if (!items.length) return ''
-  const { forward, backward } = orderDirections(s.doc, items)
+  const { forward, backward } = orderDirections({ layers: [s.currentLayer] }, items)
   const button = (direction, symbol, label, shortcut, enabled) =>
     `<button class="soft" data-action="order:${direction}" title="${label} (${shortcut})" ${enabled ? '' : 'disabled'}>${icon(symbol, 15)}${label}</button>`
   return (
@@ -153,33 +165,28 @@ export function orderControls(s, items = selectedItems(s)) {
   )
 }
 
-function selectionCommands({ state: s, open }, { row, cmd }) {
+function selectionCommands({ state: s }, { row }, items = []) {
   const copy = '<button class="soft grow" data-action="copy" title="복사 (Ctrl+C)">복사</button>'
   const paste = `<button class="soft grow" data-action="paste" title="붙여넣기 (Ctrl+V)" ${s.clipboard ? '' : 'disabled'}>붙여넣기</button>`
   const here = s.clipboard
     ? '<button class="soft grow" data-action="paste:here" title="제자리에 붙여넣기 (Ctrl+Shift+V)">제자리에 붙여넣기</button>'
     : ''
   if (!s.ids.size && !s.dividerSelection.length) return s.clipboard ? row(paste + here) : ''
-  const items = s.dividerSelection.length ? [] : selectedItems(s)
-  const gradient = items.some(canGradient) ? cmd('그라데이션', () => open('color'), 'soft grow') : ''
   const convert = items.some(isPen)
     ? '<button class="soft" data-action="penToDividers">중심선을 밑그림으로 복사</button>'
     : ''
   const transfer =
     '<button class="soft grow" data-action="transfer">' + icon('Layers', 15) + '다른 레이어로</button>'
   return (
-    '<div class="row selection-actions">' +
-    copy +
-    paste +
-    gradient +
-    '</div>' +
+    '<section class="selection-actions"><h3>복사 및 이동</h3>' +
+    row(copy + paste) +
     row(transfer + here) +
-    convert
+    convert +
+    '</section>'
   )
 }
 
-export function alignmentOptions(s) {
-  const count = selectionCount(s)
+function alignmentOptions(count) {
   if (count < 2) return ''
   const button = (action, label, disabled = false) =>
     `<button data-action="${action}" ${disabled ? 'disabled' : ''}>${label}</button>`
@@ -264,7 +271,7 @@ function dividerOptions(item, context, controls) {
         '밑그림 선 삭제</button>',
     ) +
     (s.mode === 'nodes'
-      ? nodeOptions(item, context, controls) + reduceOptions(item, context, controls)
+      ? nodeOptions(item, context, controls) + reduceOptions(s.dividerSelection, context, controls)
       : selectionCommands(context, controls))
   )
 }
@@ -274,30 +281,32 @@ function selectionScope({ state, preference }, { checkbox }) {
   return `<label class="line option" title="도형을 누르면 해당 레이어로 전환해요. 영역 선택과 Shift 선택은 현재 레이어에만 적용돼요.">모든 레이어에서 선택${check}</label>`
 }
 
-function transformSettings(context, controls) {
-  const { state: s, selected, paint, commit, input, btn } = context
+function transformSettings(context, controls, i, actions, count) {
+  const { state: s, paint, commit, input, btn } = context
   const { range, segment, row, ico, cmd, note, reopen } = controls
-  const i = selected()
+  const snap = () =>
+    cmd(
+      icon('Magnet', 16) + '격자 맞춤 · ' + (s.snap ? '켬' : '끔'),
+      () => {
+        s.snap = !s.snap
+        reopen()
+      },
+      s.snap ? 'active' : 'soft',
+    )
   if (s.ids.size > 1)
     return (
-      orderControls(s) +
-      alignmentOptions(s) +
+      actions +
+      alignmentOptions(count) +
+      snap() +
       note(
         '선택한 ' +
           s.ids.size +
           '개를 함께 옮기려면 선택 테두리 안을 드래그하세요. 빈 곳에서도 옮길 수 있어요. Shift를 누르고 클릭하면 선택을 추가하거나 해제할 수 있어요.',
-      ) +
-      cmd(
-        icon('Magnet', 16) + '격자 맞춤 · ' + (s.snap ? '켬' : '끔'),
-        () => {
-          s.snap = !s.snap
-          reopen()
-        },
-        s.snap ? 'active' : 'soft',
       )
     )
   if (!i)
     return (
+      actions +
       '<button class="soft" data-action="selectAll">전체 선택</button>' +
       '<button class="soft" data-action="parts">' +
       icon('PencilRuler', 16) +
@@ -312,50 +321,41 @@ function transformSettings(context, controls) {
         s.mode = k
         input.overlay()
       })
-  if (i) {
-    if (s.mode === 'nodes') return body + nodeOptions(i, context, controls) + orderControls(s)
-    body += orderControls(s)
-    if (isPen(i)) body += penSettings(context, controls, i)
-    if (i.stroke && i.stroke !== 'none')
-      body += range(
-        '윤곽선 굵기',
-        i.width,
-        (v) => {
-          i.width = v
-          paint()
-        },
-        0,
-        60,
-        ' px',
-        commit,
-      )
-    const flip = (axis) => {
-      const b = bounds(i),
-        x = b.x + b.w / 2,
-        y = b.y + b.h / 2
-      i.m = values(
-        matrix(i)
-          .translate(x, y)
-          .scale(axis === 'x' ? -1 : 1, axis === 'y' ? -1 : 1)
-          .translate(-x, -y),
-      )
-      commit()
-    }
-    body += row(
-      btn('duplicate', 'Copy', '복제') +
-        btn('delete', 'Trash2', '삭제', 'danger') +
-        ico('FlipHorizontal2', '좌우 반전', () => flip('x')) +
-        ico('FlipVertical2', '상하 반전', () => flip('y')),
+  if (s.mode === 'nodes') return body + nodeOptions(i, context, controls) + actions
+  body += actions
+  if (isPen(i)) body += penSettings(context, controls, i)
+  if (i.stroke && i.stroke !== 'none')
+    body += range(
+      '윤곽선 굵기',
+      i.width,
+      (v) => {
+        i.width = v
+        paint()
+      },
+      0,
+      60,
+      ' px',
+      commit,
     )
+  const flip = (axis) => {
+    const b = bounds(i),
+      x = b.x + b.w / 2,
+      y = b.y + b.h / 2
+    i.m = values(
+      matrix(i)
+        .translate(x, y)
+        .scale(axis === 'x' ? -1 : 1, axis === 'y' ? -1 : 1)
+        .translate(-x, -y),
+    )
+    commit()
   }
-  body += cmd(
-    icon('Magnet', 16) + '격자 맞춤 · ' + (s.snap ? '켬' : '끔'),
-    () => {
-      s.snap = !s.snap
-      reopen()
-    },
-    s.snap ? 'active' : 'soft',
+  body += row(
+    btn('duplicate', 'Copy', '복제') +
+      btn('delete', 'Trash2', '삭제', 'danger') +
+      ico('FlipHorizontal2', '좌우 반전', () => flip('x')) +
+      ico('FlipVertical2', '상하 반전', () => flip('y')),
   )
+  body += snap()
   body += note('모서리로 크기 조절, 위쪽 점으로 회전합니다. Shift를 누르면 가로세로를 따로 조절합니다.')
   return body
 }

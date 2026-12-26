@@ -1,6 +1,69 @@
 import { test, expect } from '@playwright/test'
 import { setup, save } from './canvas-helpers.js'
 
+test('insert shortcuts reach the same sources from the file menu and collapsed sketch panel', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto('/')
+  const panel = page.locator('#panel')
+  const jump = panel.getByRole('button', { name: '삽입', exact: true })
+  const sources = panel.getByRole('group', { name: '모형과 부품' })
+  const checkSources = async () => {
+    await jump.click()
+    await expect(sources.getByRole('button').first()).toBeFocused()
+    await expect(sources.getByRole('button')).toHaveText(['입체 모형 추가', '인체 모형 추가', '내 부품'])
+    await expect(sources).toBeInViewport({ ratio: 1 })
+    expect((await sources.boundingBox()).y).toBeGreaterThanOrEqual(
+      await panel.locator('.heading').evaluate((el) => el.getBoundingClientRect().bottom),
+    )
+    expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  }
+  await page.locator('#top .title').click()
+  await checkSources()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('b')
+  await page.locator('#quick-tool').click()
+  await expect(panel.getByRole('button', { name: '직선' })).toBeInViewport()
+  await panel.getByRole('button', { name: '도구 설정 접기' }).click()
+  await checkSources()
+  await sources.getByText('내 부품').click()
+  await expect(page.locator('#part-library')).toBeVisible()
+})
+
+test('Escape dismisses a menu without discarding selected paint targets', async ({ page }) => {
+  const { click } = await setup(page, '<rect width="500" height="400" fill="#123456"/>')
+  await click(100, 100)
+  await page.keyboard.press('f')
+  const indicator = await page.locator('#properties .selection-mode').elementHandle()
+  const menu = page.locator('#top .title')
+  await menu.press('Enter')
+  expect(await indicator.evaluate((el) => el.isConnected)).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeFocused()
+  await expect(page.locator('#properties .selection-mode')).toContainText('선택한 면 1개')
+  await expect(page.locator('[data-selected-paint]')).toHaveCount(1)
+})
+
+test('returning from each sidebar panel restores the active pen settings', async ({ page }) => {
+  await page.goto('/')
+  const pen = page.locator('#dock [data-action="tool:pen"]')
+  await pen.click()
+  const details = page.locator('#properties .pen-properties')
+  await details.locator('summary').click()
+  for (const selector of [
+    '#current-color',
+    '#side [data-action="panel:board"]',
+    '#dock .symmetry-tool',
+    '#side .layer-button',
+  ]) {
+    await page.locator(selector).click()
+    await page.getByRole('button', { name: /도구 속성으로 돌아가기.*펜/ }).click()
+    await expect(pen).toBeFocused()
+    await expect(details).toHaveJSProperty('open', true)
+  }
+})
+
 test('menu navigation keeps the selected object and restores keyboard focus', async ({ page }) => {
   const { click } = await setup(page, '<rect x="200" y="200" width="500" height="400"/>')
   await click(320, 300)

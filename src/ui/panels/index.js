@@ -6,6 +6,7 @@ import { layersPanel, bindLayerSheet } from './layers.js'
 import { boardPanel } from './board.js'
 import { colorPanel, bindColorInputs } from './color.js'
 import { bindTextPanel } from './text.js'
+import { bindGeometry } from './geometry.js'
 
 const panels = {
   file: {
@@ -17,12 +18,21 @@ const panels = {
   },
   export: { title: '내보내기', render: exportPanel },
   sound: { title: '소리', render: soundPanel },
-  tool: { title: '도구 설정', render: toolPanel, mount: bindTextPanel },
+  tool: {
+    title: '도구 설정',
+    render: toolPanel,
+    mount(context, controls) {
+      if (context.state.tool === 'transform') bindGeometry(context.panel, context)
+      bindTextPanel(context, controls)
+    },
+  },
   sym: { title: '대칭', render: symmetryPanel, position: 'right' },
   layers: { title: '레이어', render: layersPanel, mount: bindLayerSheet, position: 'layers' },
   board: { title: '그림판', render: boardPanel, position: 'right' },
   color: { title: '색상', render: colorPanel, mount: bindColorInputs, position: 'left' },
 }
+
+export const isPopover = (key) => ['file', 'export', 'sound'].includes(key)
 
 export function positionToolPanel(panel) {
   if (panel.hidden || !['tool', 'text'].includes(panel.dataset.pos)) return
@@ -52,18 +62,24 @@ export function showPanels(context) {
     key === 'tool' && (state.tool === 'text' || (state.tool === 'transform' && context.selected()?.text))
   const heading = isText ? '텍스트' : key === 'tool' ? tools[state.tool] : title
   const closeButton = controls.cmd(icon('X', 18), close, 'panel-close', '닫기')
+  const jump = (selector, symbol, label, target = 'button') =>
+    controls.cmd(
+      icon(symbol, 15) + label,
+      () => {
+        if (key === 'tool') collapse(false)
+        const section = panel.querySelector(selector)
+        section.scrollIntoView({ block: 'start' })
+        section.querySelector(target).focus({ preventScroll: true })
+      },
+      'settings-jump',
+    )
   const settingsJump =
     key === 'file'
-      ? controls.cmd(
-          icon('Settings2', 15) + '화면 설정',
-          () => {
-            const theme = panel.querySelector('.segment .active')
-            theme.closest('.menu-group').scrollIntoView({ block: 'start' })
-            theme.focus({ preventScroll: true })
-          },
-          'settings-jump',
-        )
-      : ''
+      ? jump('.menu-insert', 'Plus', '삽입') +
+        jump('.menu-settings', 'Settings2', '화면 설정', '.segment .active')
+      : key === 'tool' && state.tool === 'sketch'
+        ? jump('.sketch-insert', 'Plus', '삽입')
+        : ''
   const settingsKey = key === 'tool' ? `${state.tool}:${isText}` : ''
   const collapsed =
     !panel.hidden &&
@@ -82,7 +98,7 @@ export function showPanels(context) {
   panel.dataset.pos = isText ? 'text' : (position ?? key)
   panel.classList.toggle('compact-pen', compactPen)
   panel.classList.toggle('text-ready', isText && state.tool === 'text' && !context.input.text.active)
-  panel.classList.toggle('popover', ['file', 'export', 'sound'].includes(key))
+  panel.classList.toggle('popover', isPopover(key))
   panel.innerHTML = `<div class="heading"><h2 id="panel-title">${heading}</h2><div class="row panel-heading-actions">${toggle}${settingsJump}${closeButton}</div></div><div class="stack" id="panel-body">${body}</div>`
   function collapse(value) {
     panel.classList.toggle('settings-collapsed', value)

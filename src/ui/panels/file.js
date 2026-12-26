@@ -2,6 +2,7 @@ import { icon } from '../icons.js'
 import { sound } from '../../audio/sound.js'
 import { defaultSize, validSize, sameSize } from '../../shared/dimensions.js'
 import { fingerSettings } from './finger.js'
+import { sketchSources } from './sketch-sources.js'
 
 export function filePanel(context, controls) {
   const { state, preference } = context
@@ -21,19 +22,21 @@ export function filePanel(context, controls) {
     action('save', 'Save', 'Hydraw 파일 저장', 'Ctrl S') +
     action('panel:export', 'Download', '내보내기 <small>PNG, SVG, WebM</small>') +
     '</div><div class="menu-group"><h3>현재 그림</h3>' +
+    '<div class="menu-pair">' +
     (state.comicDraft ? '' : action('rename', 'FilePenLine', '이름 변경')) +
+    action('artLooks', 'Palette', '화풍 편집') +
+    '</div>' +
     action('resize', 'Scaling', `그림 크기 <small>${doc.width} × ${doc.height} px</small>`) +
     action('panel:board', 'PanelsTopLeft', '그림판 <small>재질과 배경색</small>') +
-    action('artLooks', 'Palette', '화풍 편집') +
-    action('addSolid', 'Box', '입체 모형 추가') +
-    action('addFigure', 'PersonStanding', '인체 모형 추가') +
-    action('parts', 'PencilRuler', '내 부품') +
+    '</div><div class="menu-group menu-insert"><h3>밑그림 및 파일 삽입</h3>' +
+    sketchSources +
     action('load:svg', 'FileCode2', '현재 그림에 SVG 추가') +
     action('load:vectorize', 'Scan', '이미지 변환 <small>도형 · 밑그림</small>') +
+    '<div class="menu-photo">' +
     action('load:image', 'Images', '사진 밑그림 추가') +
     '<label class="line option">사진을 작업용으로만 추가<input type="checkbox" id="photoWorkOnly" aria-describedby="photoWorkHint"></label>' +
-    '<p id="photoWorkHint" class="small">작업용 사진은 편집 화면과 Hydraw 파일에 포함돼요. PNG·SVG와 과정 영상에서 빠져요.</p>' +
-    '</div><div class="menu-group"><h3>작업 화면</h3>' +
+    '<p id="photoWorkHint" class="small">작업용 사진은 화면과 Hydraw 파일에만 남고, 내보낸 이미지와 영상에서는 빠져요.</p></div>' +
+    '</div><div class="menu-group menu-settings"><h3>작업 화면</h3>' +
     '<div role="group" aria-label="화면 테마">' +
     segment({ system: '시스템', light: '라이트', dark: '다크' }, state.theme, (v) =>
       preference('theme', v),

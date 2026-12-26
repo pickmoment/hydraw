@@ -7,11 +7,11 @@ import { isPen } from './source.js'
 
 // Store local patch indices, never references to the replaceable patch objects.
 // Index -1 denotes the underlying fill.
-export function paintFaces(s, all = false) {
+export function paintFaces(s, all = false, selection) {
   const layer = s.currentLayer
   if (!layerEditable(layer)) return []
   const filter = !all && s.faceSelection
-  const items = all || filter ? layer.items : selectedItems(s)
+  const items = all || filter ? layer.items : (selection ?? selectedItems(s))
   const result = []
   for (const item of items) {
     if (item.raster || isPen(item) || (filter && !filter.has(item.id))) continue

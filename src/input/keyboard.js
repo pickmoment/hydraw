@@ -78,6 +78,7 @@ export function bindKeyboard({
     if (
       e.key === 'Escape' &&
       (s.editingSelection || s.faceSelection) &&
+      !e.target.closest('#panel.popover') &&
       !s.picking &&
       !e.target.matches('input,select,textarea')
     ) {

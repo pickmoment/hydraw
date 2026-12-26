@@ -3,7 +3,6 @@ import { icon } from '../icons.js'
 import { createControls } from './controls.js'
 import { bindTextPanel } from './text.js'
 import { toolPanel, dividerSelectionControls } from './tools.js'
-import { selectedItems } from '../../scene/selection.js'
 import { geometryFields, bindGeometry } from './geometry.js'
 import { pickerHex } from '../../scene/gradient.js'
 import { fingerPreferences } from './finger.js'
@@ -190,10 +189,8 @@ export function createStudio(context, panels) {
     }
   })
 
-  function selectionOverview({ cmd, row, checkbox }) {
-    if (s.dividerSelection.length || s.faceSelection) return ''
+  function selectionOverview({ cmd, row, checkbox }, items) {
     const { width: w, height: h, bg } = s.doc
-    const items = selectedItems(s)
     const guides = `<label class="line option">스마트 안내선${checkbox(s.smartGuides, (v) => preference('smartGuides', v))}</label>`
     if (!items.length)
       return `<div class="document-info">
@@ -219,15 +216,13 @@ export function createStudio(context, panels) {
   function drawProperties(inline) {
     const controls = createControls(properties, render)
     const transform = s.tool === 'transform'
-    const overview = transform ? selectionOverview(controls) : ''
-    const settings = toolPanel(context, controls)
+    const settings = toolPanel(context, controls, selectionOverview)
     const headingButton = inline
       ? controls.cmd(icon('X', 17), close, 'panel-close', '닫기')
       : btn('panel:tool', 'Settings2', '세부 설정으로 이동', 'detail-button', 17)
     properties.innerHTML =
       `<div class="line properties-heading"><h2${inline ? ' id="panel-title"' : ''}>${tools[s.tool]}</h2>
       <div class="row"><kbd>${s.keys[s.tool]}</kbd>${headingButton}</div></div>` +
-      overview +
       settings +
       (transform ? dividerSelectionControls(s) : '')
     if (!inline && !properties.querySelector('.advanced-settings'))
@@ -248,9 +243,10 @@ export function createStudio(context, panels) {
     const sidebar = desktop.matches && !document.body.classList.contains('focus-mode')
     const inline = sidebar && s.panel === 'tool'
     const visible = sidebar && !detail
-    toolReturn.hidden = !sidebar || s.panel !== 'layers'
+    toolReturn.hidden = !sidebar || !detail
     if (!toolReturn.hidden)
-      toolReturn.innerHTML = icon('ChevronRight', 15) + '도구 속성<small>' + tools[s.tool] + '</small>'
+      toolReturn.innerHTML =
+        icon('ArrowLeft', 15) + '도구 속성으로 돌아가기<small>' + tools[s.tool] + '</small>'
     if (lastTool !== s.tool) {
       settingsScroll = 0
       properties.replaceChildren()

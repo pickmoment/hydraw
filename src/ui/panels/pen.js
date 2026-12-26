@@ -5,6 +5,8 @@ import { grainPattern, inkTexture } from '../../scene/pencil.js'
 import { refresh } from '../../scene/source.js'
 import { brushPresets } from './brush-presets.js'
 import { defaultPerspective } from '../../input/perspective.js'
+import { sketchSources } from './sketch-sources.js'
+import { icon } from '../icons.js'
 
 // Draw the samples with the same nib, pressure response, opacity and
 // grain used by the canvas. Cache the outlines across panel refreshes.
@@ -19,7 +21,6 @@ const spines = {
 }
 const samples = new Map()
 const bezierHelp = '점을 찍거나 드래그해 굽힙니다. 첫 점을 누르면 닫히고 Enter로 완료합니다.'
-const addParts = (cls = '') => `<button class="${cls}" data-action="parts">내 부품</button>`
 
 function sample(tip) {
   if (samples.has(tip)) return samples.get(tip)
@@ -97,10 +98,11 @@ export function sketchSettings(context, controls) {
     s.eraseDivider = erase
     input.overlay()
   }
-  let body = '<button class="soft" data-action="addSolid">입체 모형 추가</button>'
-  body += '<button class="soft" data-action="addFigure">인체 모형 추가</button>'
-  body += addParts('soft')
-  body += '<button class="soft" data-action="load:sketch">이미지로 밑그림 만들기</button>'
+  const insert =
+    '<section class="sketch-insert"><h3>밑그림 추가</h3>' +
+    sketchSources +
+    `<button class="soft" data-action="load:sketch">${icon('Scan', 16)}이미지로 밑그림 만들기</button></section>`
+  let body = ''
   if (!s.showDividers) body += '<button class="soft" data-action="toggleSketch">밑그림 선 표시</button>'
   body +=
     '<div class="segment">' +
@@ -139,16 +141,17 @@ export function sketchSettings(context, controls) {
         s.eraseSection
           ? '같은 레이어의 교차점 사이 또는 끝까지 지웁니다. 빨간 구간에서 손을 떼면 지워지고, 밖으로 끌면 취소됩니다.'
           : '점선을 짧게 누르면 한 획이 지워져요. 일부만 지우려면 그 부분을 문지르세요. 이미 칠한 색은 유지됩니다.',
-      )
+      ) +
+      insert
     )
   body += segment(modes, s.dividerMode, (k) => change(k))
   body += dividerSnapOption(context, controls)
   body += note(
     '현재 레이어에 점선을 그려요. 채우기에서 ‘밑그림’이나 ‘모두’를 고르면 점선이 채색 영역을 나눠요.',
   )
-  if (s.dividerMode === 'bezier') return body + note(bezierHelp)
+  if (s.dividerMode === 'bezier') body += note(bezierHelp)
   if (s.dividerMode === 'line') body += perspectiveSettings(context, controls)
-  return body
+  return body + insert
 }
 
 function traceOption(
@@ -171,7 +174,7 @@ function traceOption(
     },
     !available && !s.tracing,
   )
-  const add = available ? '' : addParts()
+  const add = available ? '' : '<button data-action="parts">내 부품</button>'
   const line = `<div class="line trace-option"><label class="row option">${toggle}따라 그리기</label>${add}</div>`
   if (!s.tracing) return line
   const scope = sel(

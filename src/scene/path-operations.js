@@ -47,11 +47,10 @@ function nodeReduction(item, source, strength) {
   }
 }
 
-export function previewNodeReduction(state) {
+export function previewNodeReduction(state, items = selectedItems(state)) {
   let before = 0,
     after = 0
   const edits = []
-  const items = selectedItems(state)
   const editingCut = state.mode === 'cuts'
   const cutIndex = editingCut ? state.cutIndex : undefined
   if (editingCut && (items.length !== 1 || cutIndex === undefined)) return { before, after, edits }

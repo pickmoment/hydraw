@@ -187,9 +187,21 @@ export function createToolbar({ state, session, tools, activeLayer }) {
       )
       .join('') +
     `<button class="symmetry-tool" data-action="panel:sym" tabindex="-1" aria-label="대칭" aria-controls="panel">${icon('FlipHorizontal2', 21)}<span>대칭</span></button>`
+  const toolButtons = [...bar.querySelectorAll('.tool')]
+  const sym = bar.querySelector('.symmetry-tool')
+  let dockKey
   function dock() {
     summary()
-    for (const button of bar.querySelectorAll('.tool')) {
+    const key = [
+      state.tool,
+      state.panel === 'tool',
+      state.panel === 'sym',
+      state.sym,
+      ...Object.values(state.keys),
+    ].join(':')
+    if (key === dockKey) return
+    dockKey = key
+    for (const button of toolButtons) {
       const k = button.dataset.action.slice(5)
       const active = k === state.tool
       button.tabIndex = active ? 0 : -1
@@ -206,7 +218,7 @@ export function createToolbar({ state, session, tools, activeLayer }) {
         button.removeAttribute('aria-expanded')
       }
     }
-    const sym = bar.querySelector('.symmetry-tool')
+    sym.tabIndex = -1
     sym.setAttribute('aria-pressed', state.sym)
     sym.setAttribute('aria-expanded', state.panel === 'sym')
     sym.title = '대칭 설정 · ' + (state.sym ? '켬' : '끔')
@@ -246,6 +258,7 @@ export function createToolbar({ state, session, tools, activeLayer }) {
     $('#zoom [data-action=hand]').setAttribute('aria-pressed', String(!!state.hand))
     const fullscreen = $('[data-action=canvasView]')
     const expanded = document.body.classList.contains('canvas-view')
+    if (fullscreen.getAttribute('aria-pressed') === String(expanded)) return
     fullscreen.setAttribute('aria-pressed', String(expanded))
     fullscreen.title = expanded ? '상단바 다시 표시' : '전체 보기 · 상단바 숨기기'
     fullscreen.innerHTML = icon(expanded ? 'Minimize2' : 'Maximize2', 17)

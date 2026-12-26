@@ -7,7 +7,7 @@ import { isPen } from '../../scene/source.js'
 import { edgeSettings } from './fill.js'
 import { applyShape } from './shapes.js'
 
-export function reduceOptions(item, { state, commit, notify }, { cmd, range, note, rule, reopen, $ }) {
+export function reduceOptions(items, { state, commit, notify }, { cmd, range, note, rule, reopen, $ }) {
   const describe = ({ before, after }) =>
     after < before ? `${before}개 → ${after}개` : before ? `현재 ${before}개` : '적용할 경로 없음'
   const help = ({ before, after }) => {
@@ -16,7 +16,7 @@ export function reduceOptions(item, { state, commit, notify }, { cmd, range, not
     if (state.mode === 'cuts') return '선택한 지우개 획의 경계를 단순화합니다.'
     return '현재 경로에 적용됩니다. 강도가 높을수록 모양이 더 달라질 수 있습니다.'
   }
-  const plan = previewNodeReduction(state)
+  const plan = previewNodeReduction(state, items)
   let frame
   function changeStrength(value) {
     state.simplify = value

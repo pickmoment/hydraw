@@ -11,6 +11,7 @@ import {
   transferSelection,
   editSelection,
   selectedItems,
+  objectSelection,
   orderDirections,
   oneGroup,
 } from '../src/scene/selection.js'
@@ -44,6 +45,22 @@ function useDOMMatrix(t) {
   }
   t.after(() => delete globalThis.DOMMatrix)
 }
+
+test('selection details count complete groups once and refresh after layer or membership changes', () => {
+  const s = scene()
+  const [layer, other] = s.doc.layers
+  const [a, b] = layer.items
+  s.pin = layer.id
+  s.ids = new Set([b.id, a.id])
+  assert.deepEqual(objectSelection(s), { items: [a, b], count: 2 })
+  a.groups = b.groups = ['pair']
+  assert.deepEqual(objectSelection(s), { items: [a, b], count: 1 })
+  s.ids.delete(b.id)
+  assert.deepEqual(objectSelection(s), { items: [], count: 0 })
+  s.ids.add(b.id)
+  s.pin = other.id
+  assert.deepEqual(objectSelection(s), { items: [], count: 0 })
+})
 
 test('moving selected guides keeps unselected guides and rebinds editing to the new layer', () => {
   const s = createState(scene().doc)

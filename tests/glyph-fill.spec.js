@@ -55,6 +55,8 @@ for (const offline of [false, true])
     const ring = ['pink', ...base.slice(1)]
     await expect.poll(colors).toEqual(base)
     await page.keyboard.press('f')
+    // Conversion leaves the first glyph selected. Paint by contour instead.
+    await button('새로 채우기').click()
     await page.locator('#colors .swatch').nth(1).click()
     await fill(0)
     await expect.poll(colors).toEqual(ring)
