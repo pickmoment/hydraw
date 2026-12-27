@@ -32,6 +32,16 @@ const doc = { width: 120, height: 100 }
 const p = { x: 30, y: 30 }
 const square = 'M10 10H90V90H10Z'
 
+test('a gap at the paper edge previews the same split as the repaired sketch', () => {
+  const dividers = ['M60 0V94']
+  const { d, gaps } = checkGaps(doc, dividers, p)
+  assert.equal(d, null)
+  assert.equal(gaps.length, 1)
+  assert.equal(gaps[0].size, 6000)
+  assert.equal(gaps[0].distance, 6)
+  assert.equal(gaps[0].d, traceFill({ ...doc, dividers: ['M60 0V100'] }, p.x, p.y).d)
+})
+
 test('independent trials exclude unrelated openings and unchanged areas', () => {
   const dividers = [square, 'M40 10V86', 'M60 10V86', 'M70 10V81', 'M100 10H110V90H100V14']
   const { gaps, size } = checkGaps(doc, dividers, p)

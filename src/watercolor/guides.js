@@ -8,13 +8,15 @@ import { guideAssist } from '../geometry/divider-section.js'
 // The overlay and the brush share one set of virtual joins. Never write them
 // into a layer, including when a gap spans two different visible layers.
 let boundary
-export function studioBoundary(layers, gap) {
+export function studioBoundary(layers, gap, paper) {
   const paths = layers.filter((l) => layerVisible(l) && l.dividers?.length).flatMap((l) => l.dividers)
   const same = boundary?.paths.length === paths.length && paths.every((d, i) => d === boundary.paths[i])
-  if (same && boundary.gap === gap) return boundary
+  const { width, height } = paper ?? {}
+  if (same && boundary.gap === gap && boundary.width === width && boundary.height === height)
+    return boundary
   const source = same ? boundary.paths : paths
-  const joins = Array.from(gapBridges(source, gap), (g) => g.bridge)
-  boundary = { paths: source, gap, joins, dividers: source.concat(joins) }
+  const joins = Array.from(gapBridges(source, gap, undefined, paper), (g) => g.bridge)
+  boundary = { paths: source, gap, width, height, joins, dividers: source.concat(joins) }
   return boundary
 }
 
@@ -127,7 +129,7 @@ export function studioGuides(state, paper, notify) {
           return null
         }
       } else {
-        const { dividers } = studioBoundary(layers, wash.guideGap)
+        const { dividers } = studioBoundary(layers, wash.guideGap, doc)
         area = traceFill({ width, height, dividers }, p.x, p.y)?.d
         if (!area) {
           notify('영역 안쪽에서 시작하세요. 선이 끊겼다면 틈새 허용치를 높이거나 밑그림을 이어 주세요.')
@@ -136,20 +138,38 @@ export function studioGuides(state, paper, notify) {
       }
     }
     if (!area && !strips.length) return { assist }
-    if (!cached || cached.area !== area) {
+    const bleed = area ? 12 * (1 - wash.guideGuard) : 0
+    if (!cached || cached.area !== area || cached.bleed !== bleed) {
       const buffer = bitmap(1, doc)
       const g = buffer.getContext('2d', { willReadFrequently: true })
       if (area) {
+        const path = new Path2D(area)
         g.fillRect(0, 0, width, height)
         g.globalCompositeOperation = 'destination-out'
-        g.fill(new Path2D(area), 'evenodd')
+        g.fill(path, 'evenodd')
+        // Successively narrower strokes remove equal amounts of protection.
+        // Only the outer fringe fades, leaving the selected cell at full strength.
+        if (bleed) {
+          g.lineJoin = 'round'
+          const steps = Math.ceil(bleed)
+          for (let i = steps; i > 0; i--) {
+            g.lineWidth = (2 * bleed * i) / steps
+            g.globalAlpha = 1 / (i + 1)
+            g.stroke(path)
+          }
+          g.globalAlpha = 1
+        }
         g.globalCompositeOperation = 'source-over'
       }
+      // Tape goes on last and always blocks the brush.
       for (const strip of strips) g.fill(shape(strip))
       const pixels = g.getImageData(0, 0, width, height).data
       const blocked = new Uint8Array(width * height)
-      for (let i = 0; i < blocked.length; i++) blocked[i] = pixels[4 * i + 3] >= 128 ? 1 : 0
-      cached = { area, mask: (x, y) => blocked[Math.floor(x) + Math.floor(y) * width] === 1 }
+      for (let i = 0; i < blocked.length; i++) {
+        const alpha = pixels[4 * i + 3]
+        blocked[i] = bleed ? alpha : alpha >= 128 ? 255 : 0
+      }
+      cached = { area, bleed, mask: (x, y) => blocked[Math.floor(x) + Math.floor(y) * width] / 255 }
     }
     return { assist, mask: cached.mask }
   }

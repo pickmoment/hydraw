@@ -52,6 +52,41 @@ function sheet(engine = createWash) {
   }
 }
 
+test('partial guide protection attenuates paint without changing the interior across media', () => {
+  for (const [medium, tip] of [
+    ['watercolor', 'round'],
+    ['oil', 'oilRound'],
+    ['ink', 'ink'],
+    ['pastel', 'pastel'],
+    ['acrylic', 'round'],
+    ['gouache', 'round'],
+    ['print', 'roller'],
+    ['spray', 'spray'],
+    ['mosaic', 'glass'],
+  ]) {
+    const normal = sheet(createStudioEngine)
+    const guided = sheet(createStudioEngine)
+    const options = { medium, tip, thickness: 0.6 }
+    normal.stroke(options)
+    guided.stroke({ ...options, mask: (x) => (x < 64 ? 0 : x < 72 ? 0.5 : 1) })
+    let full = 0,
+      partial = 0
+    for (let y = 0; y < 97; y++) {
+      for (let x = 0; x < 133; x++) {
+        const a = normal.pixel(x, y)[3]
+        const b = guided.pixel(x, y)[3]
+        if (x < 64) assert.equal(b, a, medium)
+        else if (x >= 72) assert.equal(b, 0, medium)
+        else {
+          full += a
+          partial += b
+        }
+      }
+    }
+    assert.ok(partial > 0 && partial < full, medium)
+  }
+})
+
 test('studio controls change future marks across media and preserve default watercolor pixels', () => {
   const tips = {
     watercolor: 'round',

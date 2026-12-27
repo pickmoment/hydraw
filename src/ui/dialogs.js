@@ -150,10 +150,11 @@ export function createDialogs({ state, modal, session, tools, defaultKeys, commi
       <button class="soft danger" data-action="drawingRemove:${encodeURIComponent(id)}">삭제</button></div></div>`,
     )
   }
+  const shortcutLabels = { ...tools, draw: '누르고 그리기' }
   function help() {
     const shortcuts = (items) =>
       `<dl>${items.map(([label, key]) => `<div class="line"><dt>${label}</dt><dd><kbd>${key}</kbd></dd></div>`).join('')}</dl>`
-    const toolKeys = Object.entries(tools).map(([id, label]) => [label, state.keys[id]])
+    const toolKeys = Object.entries(shortcutLabels).map(([id, label]) => [label, state.keys[id]])
     if (!Object.values(state.keys).includes('C')) toolKeys.push(['색상 패널', 'C'])
     if (!Object.values(state.keys).includes('L')) toolKeys.push(['레이어 목록', 'L'])
     toolKeys.push(['스포이트', 'I'])
@@ -166,10 +167,11 @@ export function createDialogs({ state, modal, session, tools, defaultKeys, commi
         <div class="row"><button class="primary grow" data-action="addSolid">입체 모형 추가</button><button class="soft grow" data-action="parts">내 부품</button></div>
         <div class="line"><h3>도구 단축키</h3><button data-action="keys" class="soft">도구 단축키 변경</button></div>
         ${shortcuts(toolKeys)}
+        <p class="small">캔버스 위에서 ${state.keys.draw} 키를 누른 채 마우스를 움직이면 클릭 없이 그려요. 키를 떼면 한 획을 마치고, 누른 채 Esc를 누르면 취소해요.</p>
         <p class="small">선택한 도구를 한 번 더 누르면 설정이 열립니다. 선택 도구로 대상을 두 번 누르면 노드나 텍스트를 편집할 수 있어요.</p>
         <p class="small">그림판 옆의 레이어 버튼을 누르고 작업할 레이어를 고르세요. 채우기와 따라 그리기에서는 참조 범위를 따로 고를 수 있어요.</p>
         <p class="small">채색 설정에서 ‘채우기’로 면에 재료를 입힌 뒤 ‘붓결’로 문질러 결을 바꿔 보세요. 화실에서는 ‘터치감’을 펼쳐 필압과 속도 반응, 질감, 손떨림 보정을 조절하세요.</p>
-        <p class="small">화실 버튼을 눌러 아홉 가지 재료 중 하나를 고르세요. 설정 제목의 재료 이름을 누르면 다른 재료로 바꿀 수 있어요. 밑그림을 불러와 ‘선 따라’로 점선을 따라 그리고 ‘영역 안’으로 닫힌 부분에만 색을 입힐 수 있어요. ‘틈새 허용치’로 작은 틈을 임시로 이으면 주황색 선이 보여요. 0px로 설정하면 원래 선만 사용해요.</p>
+        <p class="small">화실 버튼을 눌러 아홉 가지 재료 중 하나를 고르세요. 설정 제목의 재료 이름을 누르면 다른 재료로 바꿀 수 있어요. ‘선 따라’로 밑그림 점선을 따라 그려 보세요. ‘영역 안’은 밑그림과 캔버스 테두리가 나눈 칸 중 처음 누른 곳에 색을 입혀요. ‘경계 지킴’을 낮추면 선 너머로 조금씩 번져요. ‘틈새 허용치’로 작은 틈을 임시로 이으면 주황색 선이 보여요. 0px로 설정하면 원래 선만 사용해요.</p>
         <p class="small">밑색 위에 그림자와 빛을 따로 그릴 때는 각 레이어에서 ‘아래 레이어 영역에만 그리기’를 켜세요. 화살표가 이어진 레이어는 같은 밑색을 참조해요.</p>
         <p class="small">채우기의 채색 경계를 ‘밑그림’, ‘그림’, ‘모두’ 중에서 고르세요. 눈 버튼으로 숨긴 점선도 경계가 돼요. 점선을 제외하려면 ‘그림’을 고르거나 해당 레이어를 숨기세요.</p>
         <p class="small">도구 모음 끝의 대칭을 누르면 현재 도구를 유지하면서 대칭 축과 분할 수를 설정할 수 있어요.</p>
@@ -215,7 +217,7 @@ export function createDialogs({ state, modal, session, tools, defaultKeys, commi
   function shortcuts() {
     dialog(
       '도구 단축키',
-      `<form class="stack">${Object.entries(tools)
+      `<form class="stack">${Object.entries(shortcutLabels)
         .map(
           ([k, t]) =>
             `<label class="line">${t}<input style="width:64px;text-align:center;text-transform:uppercase" name="${k}" value="${state.keys[k]}" maxlength="1" required></label>`,

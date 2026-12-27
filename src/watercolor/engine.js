@@ -156,7 +156,8 @@ export function createWash(canvas) {
         // trailing half of the dab even when there are many pen samples.
         const strength = Math.fround(2.25 - d2)
         if (depth[i] >= strength) continue
-        if (current.mask?.(x, y)) continue
+        const allowed = 1 - (current.mask?.(x, y) ?? 0)
+        if (!allowed) continue
         depth[i] = strength
         const f = ((y - top) >> 1) * (side / 2) + ((x - left) >> 1)
         const damp = wet ? clamp((wet[f] - b.time) / dryingTime) : 0
@@ -167,7 +168,7 @@ export function createWash(canvas) {
         const fringe = (0.6 * pooling + 0.4 * tooth) * (0.035 + 0.09 * water + bleed) + grain * 0.016
         const d = Math.sqrt(d2) - fringe - bleed
         const soft = Math.min(0.46, 0.035 + 0.07 * water + 0.16 * damp + 0.65 / r)
-        const contact = clamp((1 + soft * 0.5 - d) / soft)
+        const contact = allowed * clamp((1 + soft * 0.5 - d) / soft)
         if (!contact) continue
         const j = i * 4
         const alpha = before[j + 3] / 255

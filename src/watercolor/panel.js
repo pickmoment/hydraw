@@ -186,13 +186,14 @@ function sketchControls({ state, input, toggleSketch }, { range, segment, checkb
     w.guide === 'line'
       ? '점선 가까이에서 시작해 선을 따라 움직이세요.'
       : w.guide === 'area'
-        ? '처음 누른 칸에만 칠해요. 주황색은 임시 연결선이에요.'
+        ? '경계 지킴을 낮추면 선 너머로 살짝 번져요. 주황색은 임시 연결선이에요.'
         : ''
   return `<div class="studio-aids">
     <div class="studio-guide">${advanced('studio-guide-settings', controls, '밑그림')}${mode}</div>
     ${
       w.guide === 'area'
-        ? range(
+        ? range('경계 지킴', w.guideGuard * 100, (n) => (w.guideGuard = n / 100)) +
+          range(
             '틈새 허용치',
             w.guideGap,
             (n) => {

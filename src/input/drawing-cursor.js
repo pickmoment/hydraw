@@ -409,7 +409,7 @@ export function createDrawingCursor({ state, stage, art, coords, isDrawing, susp
         update()
       }, 450)
     }
-    pointer = { clientX: e.clientX, clientY: e.clientY }
+    pointer = { clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType, buttons: e.buttons }
     update(false)
   }
 
@@ -435,5 +435,9 @@ export function createDrawingCursor({ state, stage, art, coords, isDrawing, susp
   stage.addEventListener('pointermove', move)
   stage.addEventListener('pointercancel', clear)
   window.addEventListener('blur', clear)
-  return { update, start, resume, touch }
+  function mousePosition() {
+    if (pointer?.pointerType !== 'mouse' || pointer.buttons) return
+    if (document.elementFromPoint(pointer.clientX, pointer.clientY) === art) return pointer
+  }
+  return { update, start, resume, touch, mousePosition }
 }

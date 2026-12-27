@@ -269,8 +269,10 @@ export function createOil(canvas) {
           ridge = texture * (0.63 * hairs + 0.37 * fibre(strand * 0.19, seed + 67))
           hairs *= texture
         }
-        const coverage = clamp(0.5 + (1 - d + 0.084 * ridge + 0.009 * tooth) * r * (blade ? 0.5 : 1))
-        if (!coverage || current.mask?.(x, y)) continue
+        const coverage =
+          clamp(0.5 + (1 - d + 0.084 * ridge + 0.009 * tooth) * r * (blade ? 0.5 : 1)) *
+          (1 - (current.mask?.(x, y) ?? 0))
+        if (!coverage) continue
         const j = i * 4
         const old = before ?? tile
         const alpha = old.base[j + 3] / 255

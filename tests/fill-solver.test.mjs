@@ -54,7 +54,11 @@ test('a large sketch and an empty artwork reference share the same non-mutating 
   const left = previewFill(doc, ref, destination, p, 5)
   assert.ok(left.d)
   assert.deepEqual(previewFill(doc, { ...ref, sources: [] }, destination, p, 0), left)
-  assert.match(previewFill(doc, ref, destination, { x: 300, y: 200 }, 5).warning, /영역 확인/)
+  const outside = previewFill(doc, ref, destination, { x: 300, y: 200 }, 5)
+  const background = new paper.CompoundPath({ pathData: outside.d, insert: false })
+  assert.ok(background.contains([0.5, 0.5]) && background.contains([4095.5, 4095.5]))
+  assert.ok(!background.contains([p.x, p.y]) && !background.contains([q.x, q.y]))
+  assert.deepEqual(previewFill(doc, ref, destination, { x: 4095, y: 0 }, 5), outside)
   assert.equal(destination.items.length, 0)
   const visited = new Set()
   const painted = []
@@ -78,6 +82,34 @@ test('a large sketch and an empty artwork reference share the same non-mutating 
   assert.ok(destination.items.every((i) => i.bucket && !i.underpaint))
   dividers.pop()
   assert.notEqual(previewFill(doc, { ...ref, sources: [] }, destination, p).d, left.d)
+})
+
+test('paper edges close divider cells in the sketch, mixed fill and gap preview', () => {
+  const doc = { width: 120, height: 100 }
+  const data = new Uint8ClampedArray(doc.width * doc.height * 4)
+  for (const [line, x, y, size] of [
+    ['M40 0V100', 70, 0, 4000],
+    ['M-10 30H140', 0, 80, 3600],
+    ['M0 40H50V0', 70, 80, 2000],
+    ['M0 20H40V80H0', 10, 50, 9600],
+  ]) {
+    const dividers = Object.freeze([line])
+    const mask = { ...doc, dividers }
+    const { d } = traceFill(mask, 0, 0)
+    const other = traceFill(mask, x, y).d
+    const area = new paper.CompoundPath({ pathData: d, insert: false })
+    assert.ok(area.contains([0.5, 0.5]) && !area.contains([x + 0.5, y + 0.5]))
+    assert.equal(traceFill({ ...mask, data }, 0, 0, 5).d, d)
+    assert.equal(traceFill({ ...mask, data }, x, y, 5).d, other)
+    const preview = checkGaps(doc, dividers, { x: 0, y: 0 })
+    assert.equal(preview.size, size)
+    assert.equal(preview.d, d)
+    assert.equal(checkGaps(doc, dividers, { x, y }).size, 12000 - size)
+  }
+  for (const dividers of [[], ['M50 0V99'], ['M20 20H80']]) {
+    assert.equal(traceFill({ ...doc, dividers }, 0, 0), null)
+    assert.equal(traceFill({ ...doc, dividers, data }, 0, 0), null)
+  }
 })
 
 test('grouped gap previews exclude unrelated loose ends and match the resulting fill', () => {

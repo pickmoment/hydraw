@@ -60,7 +60,9 @@ export function openSurface(canvas, mask, moisture) {
   }
 
   function deposit(x, y, color, opacity, score = 0, shade = 1, light = 0, lift = 0) {
-    if (x < 0 || x >= width || y < 0 || y >= height || mask?.(x, y)) return
+    if (x < 0 || x >= width || y < 0 || y >= height) return
+    const allowed = 1 - (mask?.(x, y) ?? 0)
+    if (!allowed) return
     const square = tile(x, y)
     const i = (x & 63) + (y & 63) * 64
     const j = i * 4
@@ -70,8 +72,8 @@ export function openSurface(canvas, mask, moisture) {
     }
     const data = square.image.data
     const base = score ? square.before : data
-    const alpha = clamp(opacity)
-    const under = (((1 - alpha) * base[j + 3]) / 255) * (1 - clamp(lift))
+    const alpha = allowed * clamp(opacity)
+    const under = (((1 - alpha) * base[j + 3]) / 255) * (1 - allowed * clamp(lift))
     const out = under + alpha
     if (!out && !data[j + 3]) return
     for (let c = 0; c < 3; c++) {

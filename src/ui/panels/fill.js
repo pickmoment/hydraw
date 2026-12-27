@@ -297,7 +297,7 @@ export function fillSettings(context, controls) {
     custom: `선택한 레이어 ${references.length}개`,
   }[mode]
   const description = {
-    sketch: '밑그림만 경계로 사용해요.',
+    sketch: '밑그림과 캔버스 테두리를 경계로 사용해요.',
     art: '선과 면만 경계로 사용해요. 밑그림은 무시해요.',
     both: '선과 면, 밑그림을 경계로 사용해요.',
   }

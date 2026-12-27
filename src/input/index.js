@@ -56,6 +56,7 @@ export function setupInput({
 
   let drag,
     pinch,
+    keyStroke,
     space = false
   const guides = createGuides({ state: s, guide, art, selected })
   const overlay = () => {
@@ -215,6 +216,7 @@ export function setupInput({
     const marker = e.target.closest('[data-origin]')
     if (e.button > 1 || (!marker && ![art, stage, paper].includes(e.target))) return
     e.preventDefault()
+    if (keyStroke) return
     // Dismissing a floating menu must not draw a dot or change the selection.
     if ($('#studio-media')?.matches(':popover-open')) return
     if ($('#panel.popover:not([hidden])')) {
@@ -412,6 +414,44 @@ export function setupInput({
     drag = drawing.begin(e, base, before)
     if (drag) paint()
   }
+  // Keyboard strokes share the tool lifecycle but never capture a pointer
+  // or join the touch/pinch map. Start the stroke clock at keydown.
+  function beginKeyStroke(key) {
+    if (
+      pointers.size ||
+      space ||
+      s.hand ||
+      s.picking ||
+      s.fillCheck ||
+      s.fillPick ||
+      s.editingProperties ||
+      controller.parts.armed ||
+      s.tool === 'transform' ||
+      s.tool === 'text' ||
+      $('#panel.popover:not([hidden])')
+    )
+      return
+    const mouse = drawingCursor.mousePosition()
+    if (!mouse) return
+    key.preventDefault()
+    art.focus({ preventScroll: true })
+    const e = { ...mouse, timeStamp: key.timeStamp, shiftKey: key.shiftKey }
+    beginTool(e, { p: coords(e), start: point(e), time: e.timeStamp })
+    if (!drag) return
+    keyStroke = e
+    drawingCursor.update()
+  }
+  function endKeyStroke(abort = false) {
+    if (!keyStroke) return false
+    const last = keyStroke
+    keyStroke = null
+    if (abort) cancel()
+    else {
+      finish(last)
+      drawingCursor.update()
+    }
+    return true
+  }
   function hoverGuides(p, hover, tolerance) {
     const studioLine =
       s.tool === 'wash' &&
@@ -461,6 +501,13 @@ export function setupInput({
         top: e.clientY + 'px',
       })
     } else cursor.style.display = 'none'
+    if (keyStroke) {
+      if (e.pointerType === 'mouse' && e.target === art) {
+        keyStroke = e
+        moveTool(e, p)
+      }
+      return
+    }
     if (controller.parts.armed && !space && !s.hand && !pinch && (!drag || drag.t === 'part')) {
       controller.parts.preview(e.target === art || drag ? p : null)
       return
@@ -500,6 +547,9 @@ export function setupInput({
       drag = selection.startTransform(base)
     }
     if (!drag) return
+    moveTool(e, p)
+  }
+  function moveTool(e, p) {
     const { t } = drag
     if (t === 'bezier') return curve.handle(p, drag.rawStart)
     if (t === 'origin') return moveOrigin(p)
@@ -547,6 +597,7 @@ export function setupInput({
     if (s.tool === 'transform') overlay()
   }
   function cancel() {
+    keyStroke = null
     touchCursor.clear()
     if (drag?.inspect) notify('')
     fill.hover(null)
@@ -589,6 +640,7 @@ export function setupInput({
     paint()
   }
   function up(e) {
+    if (keyStroke && e.type === 'pointercancel' && e.pointerType === 'mouse') return cancel()
     if (!pointers.delete(e.pointerId)) return
     if (!pointers.size) pinch = null
     if (e.type === 'pointercancel') return cancel()
@@ -702,7 +754,9 @@ export function setupInput({
       cancel()
     }
   })
-  art.addEventListener('pointerleave', () => {
+  art.addEventListener('blur', () => endKeyStroke(true))
+  art.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'mouse' && endKeyStroke()) drawingCursor.resume(e)
     if (finger.active) return
     if (!drag && controller.parts.armed) controller.parts.preview(null)
     if (!drag) fill.hover(null)
@@ -752,6 +806,7 @@ export function setupInput({
     (e) => {
       if (e.target.closest('#inspector, #rail, #zoom')) return
       e.preventDefault()
+      if (keyStroke) return
       if (finger.active || touchCursor.active) cancel()
       fill.hover(null)
       zoom(Math.exp(-e.deltaY * 0.0015), point(e))
@@ -766,6 +821,8 @@ export function setupInput({
     close,
     text,
     isDragging,
+    beginKeyStroke,
+    endKeyStroke,
     cancelFillPick: () => fill.pickStyle(s.fillPick),
     setSpace: (value) => {
       space = value
@@ -790,7 +847,7 @@ export function setupInput({
     else touchCursor.update()
   })
   window.addEventListener('resize', () => {
-    if (finger.active || touchCursor.active) interrupt()
+    if (keyStroke || finger.active || touchCursor.active) interrupt()
   })
   const controller = {
     coords: viewportCoords,

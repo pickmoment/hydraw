@@ -117,6 +117,68 @@ test('studio clips to the first enclosed sketch cell and locks the brush to the 
   await expect(page.locator('[data-divider]')).toHaveCount(0)
   await expect(page.locator('.studio-guide .segment button.active')).toHaveText('자유')
 })
+test('studio paints the connected background up to a guide joined to the paper edge', async ({
+  page,
+}) => {
+  const { drag } = await setup(page)
+  const { data } = await savedProject(page)
+  const dividers = ['M300 250H600V650H300Z', 'M800 0V895']
+  data.records[data.index].frame.layers[0].dividers = dividers
+  await openProjectFile(page, data)
+  await page.keyboard.press('w')
+  await medium(page, '아크릴화')
+  await choice(page, '영역 안')
+  await expect(page.locator('[data-studio-joins]')).toHaveAttribute('d', 'M800 895L800 900')
+  await drag(120, 450, 1050, 450)
+  await expect.poll(() => coverage(page, 700, 450)).toBeGreaterThan(20)
+  expect(await coverage(page, 210, 450)).toBeGreaterThan(20)
+  expect(await coverage(page, 450, 450)).toBe(0)
+  expect(await coverage(page, 960, 450)).toBe(0)
+  expect((await savedProject(page)).layers[0].dividers).toEqual(dividers)
+})
+
+test('boundary protection controls the fade outside the same cell on subsequent strokes', async ({
+  page,
+}) => {
+  const { drag } = await setup(page)
+  const { data } = await savedProject(page)
+  data.records[data.index].frame.layers[0].dividers = ['M600 0V900']
+  await openProjectFile(page, data)
+  await page.keyboard.press('w')
+  await medium(page, '아크릴화')
+  const guard = page.getByRole('slider', { name: '경계 지킴' })
+  await expect(guard).toBeHidden()
+  await choice(page, '영역 안')
+  await expect(guard).toHaveValue('100')
+  const red = (x, y) =>
+    page
+      .locator('#art')
+      .evaluate(
+        (c, [x, y]) =>
+          c.getContext('2d').getImageData((x * c.width) / 1200, (y * c.height) / 900, 1, 1).data[0],
+        [x, y],
+      )
+  for (const [n, y] of [
+    [100, 300],
+    [50, 400],
+    [0, 500],
+    [100, 600],
+  ]) {
+    await value(page, '경계 지킴', n)
+    await drag(430, y, 760, y)
+    await expect.poll(() => red(590, y)).toBeLessThan(100)
+    expect(await red(620, y)).toBe(255)
+    if (n === 100) expect(await red(603, y)).toBe(255)
+    else {
+      expect(await red(603, y)).toBeLessThan(230)
+      expect(await red(603, y)).toBeLessThan(await red(609, y))
+      if (n === 50) expect(await red(609, y)).toBe(255)
+      else expect(await red(609, y)).toBeLessThan(255)
+    }
+  }
+  await expect(page.getByRole('slider', { name: '틈새 허용치' })).toHaveValue('8')
+})
+
 test('studio shows temporary joins and lets the painter reopen a gap without editing the sketch', async ({
   page,
 }) => {

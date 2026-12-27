@@ -39,7 +39,7 @@ export async function setup(page, svg = '', offline = false) {
     await page.mouse.up()
   }
   const color = (i) => page.locator('#colors .swatch').nth(i).click()
-  return { click, drag, color }
+  return { xy, click, drag, color }
 }
 
 export async function downloadText(page, trigger) {

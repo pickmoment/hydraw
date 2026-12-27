@@ -208,6 +208,7 @@ export function createToolbar({ state, session, tools, activeLayer }) {
     ].join(':')
     if (key === dockKey) return
     dockKey = key
+    $('#art').setAttribute('aria-keyshortcuts', state.keys.draw)
     for (const button of toolButtons) {
       const k = button.dataset.action.slice(5)
       const active = k === state.tool || (k === 'fill' && state.tool === 'touch')

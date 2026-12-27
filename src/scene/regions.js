@@ -280,16 +280,32 @@ function solver(doc, reference, subject, gap) {
     same(previous.dividers, dividers)
   )
     return previous.solve
-  const box = windowFor(doc, views, subject, dividers, gap)
-  if (box.width <= 0 || box.height <= 0) return () => null
-  const ctx = bitmap(1, box).getContext('2d', { willReadFrequently: true })
-  ctx.translate(-box.ox, -box.oy)
-  const mask = boundaryMask(box, reference, subject, ctx)
-  if (dividers.length && (box.ox || box.oy)) {
-    const shift = new paper.Matrix().translate(-box.ox, -box.oy)
-    mask.dividers = targets(dividers).map((path) => path.getPathData(shift, 10))
+  function prepare(box) {
+    if (box.width <= 0 || box.height <= 0) return () => null
+    const ctx = bitmap(1, box).getContext('2d', { willReadFrequently: true })
+    ctx.translate(-box.ox, -box.oy)
+    const mask = boundaryMask(box, reference, subject, ctx)
+    mask.cropped = box.width !== width || box.height !== height
+    if (dividers.length && (box.ox || box.oy)) {
+      const shift = new paper.Matrix().translate(-box.ox, -box.oy)
+      mask.dividers = targets(dividers).map((path) => path.getPathData(shift, 10))
+    }
+    return prepareFill(mask, gap, subject ? 1 : 0)
   }
-  const solve = prepareFill(mask, gap, subject ? 1 : 0)
+  // Keep small interior fills cheap. Only expand once a sketch sample
+  // escapes the crop, then reuse the full mask for the rest of the drag.
+  const box = windowFor(doc, views, subject, dividers, gap)
+  const full = { width, height, ox: 0, oy: 0 }
+  const background = !subject && dividers.length
+  let expand = background && box.width * box.height < (width * height) / 2
+  let sample = prepare(background && !expand ? full : box)
+  function solve(x, y, reuse) {
+    const result = sample(x, y, reuse)
+    if (result || !expand) return result
+    expand = false
+    sample = prepare(full)
+    return sample(x, y, reuse)
+  }
   previous = { signature, views, dividers: dividers.slice(), solve }
   return solve
 }

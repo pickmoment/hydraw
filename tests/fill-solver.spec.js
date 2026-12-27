@@ -5,6 +5,41 @@ const rectangle = '<rect x="200" y="200" width="800" height="500" fill="#f3d2b1"
 const button = (page, name) =>
   page.locator('#properties').getByRole('button', { name, exact: true }).click()
 
+test('background fill reaches the real canvas edges and leaves closed sketch cells intact', async ({
+  page,
+}) => {
+  const { click, color } = await setup(page, '', true)
+  const { data } = await savedProject(page)
+  const dividers = ['M400 300H800V600H400Z']
+  data.records[data.index].frame.layers[0].dividers = dividers
+  await openProjectFile(page, data)
+  await page.keyboard.press('f')
+  await color(1)
+  await click(600, 450)
+  await color(3)
+  await click(90, 90)
+  const [inside, outside] = await save(page)
+  expect(inside.fill).toBe('#ff929d')
+  expect(outside.fill).toBe('#73c7f4')
+  const colors = () =>
+    page.locator('#art').evaluate((canvas) => {
+      const ctx = canvas.getContext('2d')
+      const pixel = (x, y) => Array.from(ctx.getImageData(x, y, 1, 1).data)
+      return [
+        pixel(1, 1),
+        pixel(canvas.width - 2, canvas.height - 2),
+        pixel(canvas.width / 2, canvas.height / 2),
+      ]
+    })
+  await expect.poll(colors).toEqual([
+    [115, 199, 244, 255],
+    [115, 199, 244, 255],
+    [255, 146, 157, 255],
+  ])
+  await page.keyboard.press('Control+z')
+  expect(await save(page)).toEqual([inside])
+})
+
 test('symmetry keeps the first gradient axis when both points share a face', async ({ page }) => {
   const { drag } = await setup(page, rectangle)
   await page.keyboard.press('f')

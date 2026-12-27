@@ -125,31 +125,64 @@ function components(w) {
   }
 }
 
+// One empty pixel outside the paper lets marching squares trace the frame
+// and any holes in the background without adding a guide to the drawing.
+export function sketchGrid(width, height, dividers) {
+  const w = width + 2,
+    h = height + 2
+  const frame = `M0 0H${width}V${height}H0Z`
+  const edges = dividerEdges([...dividers, frame], w, h, 1)
+  let scratch
+  return {
+    w,
+    index: (x, y) => (Math.floor(y) + 1) * w + Math.floor(x) + 1,
+    measure(seed, { spans, bridges } = {}) {
+      let cuts = edges
+      if (bridges) {
+        scratch ??= new Uint8Array(edges.length)
+        scratch.set(edges)
+        cuts = dividerEdges(bridges, w, h, 1, scratch)
+      }
+      const area = flood(null, w, h, seed, cuts, spans)
+      // A loose line that doesn't partition the paper still needs gap repair.
+      return area?.size === width * height ? null : area
+    },
+    coversFrame({ left, right, top, bottom, region }) {
+      if (left !== 1 || right !== width || top !== 1 || bottom !== height) return false
+      for (let x = 1; x <= width; x++) if (!region[w + x] || !region[height * w + x]) return false
+      for (let y = 1; y <= height; y++) if (!region[y * w + 1] || !region[y * w + width]) return false
+      return true
+    },
+    path: (area) => area && regionPath(area.region, w, h, 1, area),
+  }
+}
+
 // Hover, drag and symmetry probes often sample one sketch many times.
 let sketch
-function sketchFill(width, height, dividers, index) {
-  if (!dividers?.length) return null
+function sketchFill(width, height, dividers, x, y) {
+  if (!dividers?.length || !(x >= 0 && y >= 0 && x < width && y < height)) return null
   if (
     sketch?.width !== width ||
     sketch.height !== height ||
     sketch.paths.length !== dividers.length ||
     dividers.some((d, i) => sketch.paths[i] !== d)
   ) {
+    const grid = sketchGrid(width, height, dividers)
     sketch = {
       width,
       height,
       paths: dividers.slice(),
-      edges: dividerEdges(dividers, width, height, 0),
-      cells: components(width),
+      grid,
+      cells: components(grid.w),
     }
   }
-  let d = sketch.cells.get(index)
-  if (!d) {
+  const { grid, cells } = sketch
+  const index = grid.index(x, y)
+  let d = cells.get(index)
+  if (d === undefined) {
     const spans = []
-    const area = flood(null, width, height, index, sketch.edges, spans)
-    if (!area) return null
-    d = regionPath(area.region, width, height, 0, area)
-    sketch.cells.put(spans, d)
+    d = grid.path(grid.measure(index, { spans }))
+    cells.put(spans, d)
   }
   return d ? { d, wholeLabel: 0 } : null
 }
@@ -182,13 +215,17 @@ export function traceFill(mask, x, y, gap = 0, reuseWhole = false) {
 }
 
 // Repeated samples on the same boundary share the wall and divider planes.
-export function prepareFill({ width, height, data, labels, dividers, ox = 0, oy = 0 }, gap, label) {
+export function prepareFill(
+  { width, height, data, labels, dividers, ox = 0, oy = 0, cropped },
+  gap,
+  label,
+) {
   if (!data && !labels) {
-    return (x, y) => sketchFill(width, height, dividers, Math.floor(y) * width + Math.floor(x))
+    return (x, y) => sketchFill(width, height, dividers, x, y)
   }
-  // A shape may extend past the artboard. Close its visible portion at the
-  // edge while still rejecting unbounded fills on the surrounding paper.
-  const pad = label ? 1 : 0
+  // Only the real paper edge can close a sketch. An object label already
+  // bounds the selected surface, even in a cropped mask.
+  const pad = label || (!cropped && dividers?.length) ? 1 : 0
   const w = width + pad * 2,
     h = height + pad * 2
   const edges = dividerEdges(dividers, w, h, pad)
@@ -248,7 +285,7 @@ export function prepareFill({ width, height, data, labels, dividers, ox = 0, oy 
       area = flood(walls, w, h, seed, edges, spans)
       region = area?.region
     }
-    if (!region) return null
+    if (!region || (!label && edges && area.size === width * height)) return null
     // A single object can contain several disconnected islands. Only
     // recolor the original if every pixel of that object belongs to this region.
     const wholeLabel = undivided && area.size === labelSize ? label : 0

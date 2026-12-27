@@ -15,6 +15,7 @@ export const defaultKeys = {
   text: 'T',
   wash: 'W',
   eraser: 'E',
+  draw: 'D',
 }
 
 export function createState(doc) {
@@ -145,6 +146,7 @@ export function createState(doc) {
       guide: 'free',
       guideOpacity: 0.65,
       guideStrength: 1,
+      guideGuard: 1,
       guideGap: gapRadius,
     },
     touchStrength: 0.5,
@@ -187,8 +189,15 @@ export function createState(doc) {
       const used = Object.values(savedKeys)
       savedKeys.wash = [...'WASDGHJKMNOQUXYZ'].find((key) => !used.includes(key))
     }
-    if (savedKeys && Object.keys(tools).every((k) => /^[A-HJ-Z]$/.test(savedKeys[k])))
+    if (savedKeys && Object.keys(tools).every((k) => /^[A-HJ-Z]$/.test(savedKeys[k]))) {
       state.keys = Object.fromEntries(Object.keys(tools).map((k) => [k, savedKeys[k]]))
+      // Older bindings may already use D for a tool.
+      const used = Object.values(state.keys)
+      state.keys.draw =
+        /^[A-HJ-Z]$/.test(savedKeys.draw) && !used.includes(savedKeys.draw)
+          ? savedKeys.draw
+          : [...'DASGHJKMNOQUXYZ'].find((key) => !used.includes(key))
+    }
   } catch {}
   return state
 }

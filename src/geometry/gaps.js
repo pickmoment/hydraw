@@ -1,7 +1,6 @@
 import { length, pos } from './common.js'
 import { targets, nearest } from './divider-snap.js'
-import { dividerEdges } from './dividers.js'
-import { flood, regionPath } from './fill.js'
+import { sketchGrid } from './fill.js'
 
 // Document pixels, independent of the viewport zoom and the artwork gap slider.
 export const gapRadius = 8
@@ -9,7 +8,7 @@ const maxTrials = 8
 
 // The bucket checks the closest candidates first. Studio painting instead
 // needs the same temporary boundaries everywhere, regardless of stroke order.
-export function* gapBridges(dividers, radius, seed) {
+export function* gapBridges(dividers, radius, seed, paper) {
   if (!radius) return
   const paths = targets(dividers)
   const ends = []
@@ -48,7 +47,16 @@ export function* gapBridges(dividers, radius, seed) {
         else if (bounds.top <= y + reach && bounds.bottom >= y - reach) nearby.push(entry.path)
       }
     }
-    const b = nearest(nearby, a, reach, ordered ? nearby.indexOf(paths[index]) : index, side)
+    let b = nearest(nearby, a, reach, ordered ? nearby.indexOf(paths[index]) : index, side)
+    if (paper) {
+      const { width, height } = paper
+      const distance = Math.min(x, y, width - x, height - y)
+      if (distance <= 0) continue
+      if (distance <= reach && (!b || distance < length(a, b))) {
+        if (distance === x || distance === width - x) b = { x: distance === x ? 0 : width, y }
+        else b = { x, y: distance === y ? 0 : height }
+      }
+    }
     if (!b || length(a, b) < 0.001) continue
     const key = [pos(a), pos(b)].sort().join('L')
     if (seen.has(key)) continue
@@ -59,36 +67,27 @@ export function* gapBridges(dividers, radius, seed) {
 
 export function checkGaps({ width, height }, dividers, p) {
   if (!(p.x >= 0 && p.y >= 0 && p.x < width && p.y < height)) return
-  const seed = Math.floor(p.y) * width + Math.floor(p.x)
-  const edges = dividerEdges(dividers, width, height, 0)
-  const measure = (cuts) => flood(null, width, height, seed, cuts)
-  const before = measure(edges)
-  const d = before && regionPath(before.region, width, height, 0, before)
+  const grid = sketchGrid(width, height, dividers)
+  const seed = grid.index(p.x, p.y)
+  const before = grid.measure(seed)
+  const d = grid.path(before)
   const gaps = []
   const candidates = []
-  let scratch
   function trial(list) {
-    scratch ??= new Uint8Array(edges.length)
-    scratch.set(edges)
-    dividerEdges(
-      list.map((c) => c.bridge),
-      width,
-      height,
-      0,
-      scratch,
-    )
-    const after = measure(scratch)
-    return after && after.size !== before?.size ? after : null
+    const after = grid.measure(seed, { bridges: list.map((c) => c.bridge) })
+    // Closing an unrelated outline only punches a hole in the background.
+    // Offer a repair when it encloses the click or splits the paper edge.
+    return after && after.size !== before?.size && !grid.coversFrame(after) ? after : null
   }
   let trials = 0
-  for (const candidate of gapBridges(dividers, gapRadius, p)) {
+  for (const candidate of gapBridges(dividers, gapRadius, p, { width, height })) {
     if (++trials > maxTrials) break
     candidates.push(candidate)
     const after = trial([candidate])
     // A new edge can only remove pixels from a closed component. Equal counts
     // mean identical regions. An open component must become paintable.
     if (!after) continue
-    const path = regionPath(after.region, width, height, 0, after)
+    const path = grid.path(after)
     if (path && path !== d) gaps.push({ ...candidate, d: path, size: after.size })
   }
   const result = { d, size: before?.size, gaps, limited: trials > maxTrials }
@@ -103,7 +102,7 @@ export function checkGaps({ width, height }, dividers, p) {
         after = smaller
         candidates.splice(i, 1)
       }
-      const path = regionPath(after.region, width, height, 0, after)
+      const path = grid.path(after)
       if (path && path !== d) result.group = { bridges: candidates, size: after.size, d: path }
     }
   }

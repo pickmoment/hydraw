@@ -40,7 +40,7 @@ export function sketchGuide(s, px) {
     html += '</g>'
   }
   if (s.tool === 'wash' && s.showDividers && s.wash.guide === 'area') {
-    const { joins } = studioBoundary(s.doc.layers, s.wash.guideGap)
+    const { joins } = studioBoundary(s.doc.layers, s.wash.guideGap, s.doc)
     if (joins.length)
       html += `<path data-studio-joins="" d="${joins.join('')}" fill="none" stroke="#ea7918" stroke-width="${2.5 * px}" stroke-linecap="round" opacity="${s.wash.guideOpacity}"/>`
   }

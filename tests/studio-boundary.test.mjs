@@ -9,6 +9,18 @@ paper.setup([120, 100])
 const layer = (...dividers) => ({ visible: true, opacity: 1, dividers })
 const cell = ({ dividers }, x = 30) => traceFill({ width: 120, height: 100, dividers }, x, 50)?.d
 
+test('studio joins loose ends to the current paper edges within tolerance', () => {
+  const layers = [layer('M60 4V94')]
+  const doc = { width: 120, height: 100 }
+  assert.equal(cell(studioBoundary(layers, 5, doc)), undefined)
+  const joined = studioBoundary(layers, 6, doc)
+  assert.equal(joined.joins.length, 2)
+  assert.equal(cell(joined), cell(layer('M60 0V100')))
+  assert.notEqual(cell(joined), cell(joined, 80))
+  assert.equal(studioBoundary(layers, 6, { ...doc, height: 110 }).joins.length, 1)
+  assert.deepEqual(layers, [layer('M60 4V94')])
+})
+
 test('studio joins multiple small gaps across visible layers without changing the sketch', () => {
   const left = layer('M10 10H90V44')
   const right = layer('M90 52V90H10V14')

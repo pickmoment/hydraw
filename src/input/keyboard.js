@@ -19,12 +19,16 @@ function navigateButtons(e, buttons, toolbar = false, columns = 1) {
   return true
 }
 
+const keyName = (e) => (/^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key.toLowerCase())
+
 export function bindKeyboard({
   parts,
   state: s,
   close,
   text,
   isDragging,
+  beginKeyStroke,
+  endKeyStroke,
   cancelFillPick,
   setSpace,
   overlay,
@@ -33,6 +37,10 @@ export function bindKeyboard({
   tool,
 }) {
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && endKeyStroke?.(true)) {
+      e.preventDefault()
+      return
+    }
     if (
       document.querySelector('#modal').open ||
       isDragging() ||
@@ -116,6 +124,19 @@ export function bindKeyboard({
       )
         return
     }
+    // Allow a stroke directly after adjusting a brush slider. Text fields
+    // and selects still own their letters, even with the mouse over the art.
+    const k = keyName(e)
+    if (plain && !popover && s.keys.draw === k.toUpperCase()) {
+      if (
+        !e.repeat &&
+        !e.defaultPrevented &&
+        !e.target.isContentEditable &&
+        !e.target.matches('input:not([type=range],[type=checkbox]),select,textarea')
+      )
+        beginKeyStroke(e)
+      return
+    }
     // Space belongs to the checkbox. Keep drawing shortcuts available after a toggle.
     if (
       e.target.matches('.trace-option input, .layer-check input, .fill-options input[type=checkbox]')
@@ -155,7 +176,6 @@ export function bindKeyboard({
       action(e.key === 'Enter' ? 'curveFinish' : e.key === 'Escape' ? 'curveCancel' : 'undo')
       return
     }
-    const k = /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key.toLowerCase()
     const editingSelection =
       s.tool === 'transform' && !s.picking && (s.ids.size || s.dividerSelection?.length)
     if (command) {
@@ -248,6 +268,7 @@ export function bindKeyboard({
     }
   })
   window.addEventListener('keyup', (e) => {
+    if (keyName(e).toUpperCase() === s.keys.draw) endKeyStroke(false)
     if (e.key === ' ' && !text.active) {
       setSpace(false)
       overlay()

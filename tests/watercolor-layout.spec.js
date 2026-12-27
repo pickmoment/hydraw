@@ -47,6 +47,7 @@ test('the laptop studio fits the watercolor tray and canvas tools without scroll
   for (const selector of ['.studio-current', '.wash-mixer canvas', '.studio-extras'])
     await expect(panel.locator(selector)).toBeInViewport({ ratio: 1 })
   await panel.getByRole('button', { name: '영역 안' }).click()
+  await expect(panel.getByLabel('경계 지킴 값')).toBeInViewport({ ratio: 1 })
   await expect(panel.getByLabel('틈새 허용치 값')).toBeInViewport({ ratio: 1 })
   await expect(panel.locator('.wash-mixer canvas')).toBeInViewport({ ratio: 1 })
   await panel.getByRole('button', { name: '캔버스 회전' }).click()
