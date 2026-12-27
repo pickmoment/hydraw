@@ -771,7 +771,8 @@ export function setupInput({
     if (!drag && controller.parts.armed) controller.parts.preview(null)
     if (!drag) fill.hover(null)
     cursor.style.display = 'none'
-    if (!drag && (s.dividerSnapPoint || s.traceHit || s.rulerPoint)) {
+    if (!drag && (s.dividerSnapPoint || s.traceHit || s.rulerPoint || s.curve?.hover)) {
+      if (s.curve) s.curve.hover = null
       s.rulerPoint = null
       s.traceHit = null
       s.dividerSnapPoint = null

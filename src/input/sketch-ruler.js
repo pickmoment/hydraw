@@ -1,22 +1,33 @@
-import paper from 'paper'
+import { circularForm, rulerPaths } from '../geometry/ruler-forms.js'
 import { clamp, dist } from './coordinates.js'
 import { guideAssist } from '../geometry/divider-section.js'
 import { nearestDivider, targets } from '../geometry/divider-snap.js'
 import { guideTargets } from './smart-guides.js'
 
 export const rulerForms = {
-  triangle: { equal: '45° 삼각자', wide: '30° · 60° 삼각자', mirror: '30° · 60° 반전' },
+  triangle: {
+    equal: '45° 삼각자',
+    wide: '30° · 60° 삼각자',
+    mirror: '30° · 60° 반전',
+    equilateral: '정삼각형',
+    isosceles: '이등변삼각형',
+    custom: '자유 삼각형',
+  },
   shape: {
     circle: '원',
     ellipse: '타원',
+    custom: '자유 삼각형',
     rect: '사각형',
     round: '둥근 사각형',
+    diamond: '마름모',
+    trapezoid: '사다리꼴',
+    slant: '평행사변형',
     polygon: '정다각형',
     star: '별',
     heart: '하트',
     sector: '부채꼴',
   },
-  curve: { arch: '원호', wave: '물결', french: 'S자 곡선' },
+  curve: { arch: '원호', ellipseArc: '타원호', wave: '물결', french: 'S자 곡선' },
 }
 
 export const usingRuler = (s) =>
@@ -40,12 +51,22 @@ export function newRuler(s, kind = 'straight') {
     h: Math.max(1, Math.round(straight ? Math.min(70 / s.view.s, height * 0.24) : w * 0.65)),
     angle: 0,
     locked: false,
+    apex: 35,
+    corner: 20,
+    corners: [true, true, true, true],
+    topWidth: 60,
+    slant: 25,
     sides: 6,
+    tips: 5,
+    inner: 45,
+    notch: 14,
+    sweep: kind === 'curve' ? 180 : 90,
+    hole: 0,
+    waves: 1,
+    flip: false,
+    bend: 80,
   }
 }
-
-export const adjustableHeight = (r) =>
-  r.kind === 'curve' || ['ellipse', 'rect', 'round'].includes(r.form)
 
 const rad = Math.PI / 180
 function world(r, x, y) {
@@ -54,61 +75,19 @@ function world(r, x, y) {
   return { x: r.x + c * x - t * y, y: r.y + t * x + c * y }
 }
 
-function outline({ kind, form, sides, w, h }) {
-  const path = (d) => new paper.Path({ pathData: d, insert: false })
-  if (kind === 'triangle') {
-    const height = form === 'equal' ? w : w / Math.sqrt(3)
-    return path(`M0 0H${w}L${form === 'mirror' ? w : 0} ${-height}Z`)
-  }
-  if (form === 'polygon' || form === 'star') {
-    const star = form === 'star'
-    const n = star ? 10 : sides
-    const segments = Array.from({ length: n }, (_, j) => {
-      const a = (2 * Math.PI * j) / n
-      const radius = star && j % 2 ? 0.45 : 1
-      return [Math.sin(a) * radius, -Math.cos(a) * radius]
-    })
-    return new paper.Path({ segments, closed: true, insert: false })
-  }
-  if (form === 'circle' || form === 'ellipse')
-    return new paper.Path.Ellipse({ rectangle: [0, 0, w, form === 'circle' ? w : h], insert: false })
-  if (form === 'rect' || form === 'round')
-    return new paper.Path.Rectangle({
-      rectangle: [0, 0, w, h],
-      radius: form === 'round' ? Math.min(w, h) * 0.2 : 0,
-      insert: false,
-    })
-  return path(
-    {
-      arch: 'M0 50A50 50 0 0 1 100 50',
-      wave: 'M0 50C35 -65 65 165 100 50',
-      french: 'M0 100C-5 20 105 80 100 0',
-      heart: 'M50 94C42 84 0 57 0 28C0 0 35 -11 50 14C65 -11 100 0 100 28C100 57 58 84 50 94Z',
-      sector: 'M50 50L0 0A70.710678 70.710678 0 0 1 100 0Z',
-    }[form],
-  )
-}
-
-// Keep the displayed edge, hit testing, partial traces and full stamps on the
-// same Bézier path. Tool settings are replaced, never mutated, during a drag.
+// Overlay, hit testing, partial traces and stamps share the same paths.
+// Settings are replaced, never mutated, during a drag.
 const cache = new WeakMap()
 export function rulerGeometry(r) {
   if (cache.has(r)) return cache.get(r)
-  const { w, angle, x, y } = r
-  let h = r.h,
-    paths
-  if (r.kind === 'straight') {
-    paths = [-h / 2, h / 2].map(
-      (v) => new paper.Path.Line({ from: [-w / 2, v], to: [w / 2, v], insert: false }),
-    )
-  } else {
-    const path = outline(r)
-    const scale = w / path.bounds.width
-    path.scale(scale, adjustableHeight(r) ? h / path.bounds.height : scale)
-    path.position = [0, 0]
-    h = path.bounds.height
-    paths = [path]
-  }
+  const { angle, x, y } = r
+  const paths = rulerPaths(r)
+  const h =
+    r.kind === 'straight' || r.form === 'ellipseArc'
+      ? r.h
+      : circularForm(r.form)
+        ? r.w
+        : paths[0].bounds.height
   const edges = paths.map((path) => {
     path.rotate(angle, [0, 0])
     path.translate([x, y])
@@ -124,7 +103,8 @@ export function rulerHandles(r, px) {
   const a = r.w / 2,
     b = rulerGeometry(r).h / 2
   if (r.kind === 'straight') return { left: world(r, -a, 0), right: world(r, a, 0) }
-  const handles = { scale: world(r, a + 15 * px, b + 15 * px) }
+  const corner = circularForm(r.form) ? Math.SQRT1_2 : 1
+  const handles = { scale: world(r, a * corner + 15 * px, b * corner + 15 * px) }
   if (!r.locked) handles.rotate = world(r, 0, -b - 25 * px)
   return handles
 }
@@ -147,7 +127,7 @@ export function startRuler(s, drag) {
     if (s.smartGuides !== false) drag.targets = guideTargets(s.doc, [], { dividers: s.showDividers })
   } else {
     drag.project = guideAssist(rulerGeometry(r).edges, hit.edge, s.view.s, 1)
-    drag.project(drag.p)
+    drag.edgeStart = drag.project(drag.p)
   }
   drag.ruler = r
   return drag

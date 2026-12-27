@@ -4,6 +4,7 @@ import { id, values, transformDivider } from '../scene/model.js'
 import { layerEditable } from '../scene/hierarchy.js'
 import { grainPattern, inkTexture } from '../scene/pencil.js'
 import { dist } from './coordinates.js'
+import { guideTargets, nodeOverlay } from './smart-guides.js'
 import { escape as esc } from '../shared/escape.js'
 
 // The draft is not part of the document or its history. All copies share
@@ -44,6 +45,8 @@ export function createBezier(s, { activeLayer, matrices, overlay, panels, notify
   }
   function undo() {
     s.curve.nodes.pop()
+    s.dividerSnapPoint = null
+    s.curve.hover = s.curve.targets = s.curve.snapPaths = null
     if (!s.curve.nodes.length) return cancel()
     overlay()
   }
@@ -68,10 +71,12 @@ export function createBezier(s, { activeLayer, matrices, overlay, panels, notify
       return
     }
     c.nodes.push({ ...p, inX: p.x, inY: p.y, outX: p.x, outY: p.y })
+    c.targets = c.snapPaths = null
     overlay()
     return { ...base, t: 'bezier' }
   }
   function handle(p, rawStart) {
+    s.curve.snapPaths = null
     const n = s.curve.nodes.at(-1)
     if (rawStart) p = { x: n.x + p.x - rawStart.x, y: n.y + p.y - rawStart.y }
     if (dist(n, p) * s.view.s < 3) p = n
@@ -110,7 +115,13 @@ export function curveGuide(s, px) {
   html += s.curve.divider
     ? copies.map((m) => `<g transform="matrix(${m})">${line(spine, 4)}</g>`).join('')
     : line(spine)
-  if (hover) html += line(nodesPath([{ nodes: [n, hover] }]), 5)
+  if (hover) {
+    if (s.curve.divider && s.smartGuides !== false && dist(n, hover) > 2 * px) {
+      s.curve.targets ??= guideTargets(s.doc, [], { dividers: 'nodes', points: nodes })
+      html += nodeOverlay([hover], s.curve.targets, px, 18)
+    }
+    html += line(nodesPath([{ nodes: [n, hover] }]), 5)
+  }
   if (n.outX !== n.x || n.outY !== n.y) {
     html +=
       line(`M${n.inX} ${n.inY}L${n.outX} ${n.outY}`) + dot(n.inX, n.inY, 3) + dot(n.outX, n.outY, 3)

@@ -1,5 +1,6 @@
 import paper from 'paper'
 import { length } from './common.js'
+import { nodesPath } from './path-data.js'
 
 // Keep the original paths for a whole drag. Projecting against a moving
 // copy of the source would make the dragged point stick to itself.
@@ -81,7 +82,7 @@ export function nearestDivider(paths, point, radius) {
   return index < 0 ? null : { index, distance: radius }
 }
 
-export function nearest(paths, point, radius, index, side) {
+export function nearest(paths, point, radius, index, side, draft) {
   let anchor, line
   let anchorDistance = radius,
     lineDistance = radius
@@ -93,10 +94,17 @@ export function nearest(paths, point, radius, index, side) {
       }
       continue
     }
-    if (!inRange(path, point, radius)) continue
-    for (const segment of path.segments) consider(segment.point)
+    inspect(path, false)
+  }
+  if (draft) draft.forEach((path, i) => inspect(path, i === 0))
+  function inspect(path, active) {
+    if (!inRange(path, point, radius)) return
+    const tip = active && path.lastSegment
+    for (const segment of path.segments) if (segment !== tip) consider(segment.point)
     const loc = path.getNearestLocation([point.x, point.y])
     if (loc && loc.distance < lineDistance) {
+      // Don't snap a short new segment back to its own starting point.
+      if (tip && length(loc.point, tip.point) < radius) return
       line = loc.point
       lineDistance = loc.distance
     }
@@ -112,11 +120,27 @@ export function nearest(paths, point, radius, index, side) {
   return match && { x: match.x, y: match.y }
 }
 
+// Only placed nodes belong to the draft. The pointer preview is never a
+// target. Keep the draft separate from the immutable layer path cache.
+function draftPaths(curve) {
+  if (curve.snapPaths) return curve.snapPaths
+  const pathData = nodesPath([{ nodes: curve.nodes }])
+  curve.snapPaths = curve.copies.map((matrix) => {
+    const path = new paper.Path({ pathData, insert: false })
+    path.transform(new paper.Matrix(...matrix))
+    return path
+  })
+  return curve.snapPaths
+}
+
 export function snapPoint(s, p, index = -1, side = 0, paths = s.currentLayer.dividers) {
-  s.dividerSnapPoint =
-    s.snapDividers && s.showDividers && paths?.length
-      ? nearest(targets(paths), p, 9 / s.view.s, index, side)
-      : null
+  s.dividerSnapPoint = null
+  if (!s.snapDividers || !s.showDividers) return p
+  const curve = s.curve
+  const draft = index < 0 && curve?.divider && curve.nodes.length >= 2 ? draftPaths(curve) : null
+  if (paths?.length || draft)
+    s.dividerSnapPoint =
+      nearest(paths?.length ? targets(paths) : [], p, 9 / s.view.s, index, side, draft) ?? null
   return s.dividerSnapPoint ?? p
 }
 

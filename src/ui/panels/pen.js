@@ -151,9 +151,21 @@ export function sketchSettings(context, controls) {
       insert
     )
   body += segment(sketchModes, s.dividerMode, (k) => change(k))
+  const alignment =
+    '<label class="line option">스마트 안내선' +
+    controls.checkbox(s.smartGuides, (enabled) => {
+      context.preference('smartGuides', enabled)
+      input.overlay()
+    }) +
+    '</label>'
   if (s.dividerMode === 'ruler')
-    return body + rulerSettings(context, controls, () => perspectiveSettings(context, controls)) + insert
-  body += dividerSnapOption(context, controls)
+    return (
+      body +
+      rulerSettings(context, controls, () => perspectiveSettings(context, controls)) +
+      alignment +
+      insert
+    )
+  body += dividerSnapOption(context, controls) + alignment
   body += note(
     '현재 레이어에 점선을 그려요. 채우기에서 ‘밑그림’이나 ‘모두’를 고르면 점선이 채색 영역을 나눠요.',
   )

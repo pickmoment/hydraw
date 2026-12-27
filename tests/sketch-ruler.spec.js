@@ -22,7 +22,9 @@ test('straightedge draws parallel segments, moves without ink and locks rotation
     await expect(page.locator('[data-ruler-point]')).toHaveCount(1)
     await page.mouse.down()
     await page.mouse.move(x + width * 0.6, y + 40, { steps: 4 })
+    await expect(page.locator('[data-smart-guide=y]')).toHaveCount(1)
     await page.mouse.up()
+    await expect(page.locator('[data-smart-guide]')).toHaveCount(0)
   }
   await expect(lines).toHaveCount(2)
   for (const line of await lines.all()) await expect(line).toHaveAttribute('d', /h[\d.]+$/i)
@@ -101,4 +103,74 @@ test('small screen ruler controls switch between triangles, curves and perspecti
   await panel.getByTitle('닫기').click()
   await page.locator('#ruler-stamp').click()
   await expect(lines).toHaveCount(3)
+})
+
+test('custom ruler settings update the preview and stamp exactly the displayed curves', async ({
+  page,
+}) => {
+  await start(page)
+  const form = page.getByLabel('자 모양')
+  const control = (name, value) => page.getByLabel(name + ' 값', { exact: true }).fill(String(value))
+  const edge = page.locator('[data-ruler-edge]')
+  const lines = page.locator('[data-divider]')
+  async function stamp() {
+    const d = await edge.getAttribute('d')
+    await expect(page.locator('.ruler-sample path')).toHaveAttribute('d', d)
+    await button(page, '전체 그리기').click()
+    await expect(lines.last()).toHaveAttribute('d', d)
+  }
+  await button(page, '삼각자').click()
+  await form.selectOption('custom')
+  await control('너비', 300)
+  await control('높이', 120)
+  await control('꼭짓점 위치', 25)
+  await expect(edge).toHaveAttribute('d', /h300l-225,-120z/i)
+  await stamp()
+  await button(page, '도형자').click()
+  await form.selectOption('round')
+  await control('모서리 둥글기', 40)
+  await button(page, '왼쪽 위 모서리').click()
+  await expect(button(page, '왼쪽 위 모서리')).toHaveAttribute('aria-pressed', 'false')
+  await stamp()
+  await button(page, '곡선자').click()
+  await form.selectOption('wave')
+  await control('물결 수', 5)
+  await page.getByLabel('방향 반전').check()
+  expect((await edge.getAttribute('d')).match(/c/gi)).toHaveLength(10)
+  await stamp()
+  await expect(lines).toHaveCount(3)
+})
+
+test('reflex sectors and complete rings remain editable, with one undo for both outlines', async ({
+  page,
+}) => {
+  await start(page, true)
+  await button(page, '도형자').click()
+  await page.getByLabel('자 모양').selectOption('sector')
+  const lines = page.locator('[data-divider]')
+  await button(page, '중심각 270°').click()
+  await page.getByLabel('안쪽 반지름 값').fill('60')
+  await button(page, '전체 그리기').click()
+  await expect(lines).toHaveCount(1)
+  await expect(lines.first()).toHaveAttribute('d', /z$/i)
+  await button(page, '중심각 360°').click()
+  await expect(page.locator('[data-ruler-edge]')).toHaveCount(2)
+  await button(page, '전체 그리기').click()
+  await expect(lines).toHaveCount(3)
+  await page.keyboard.press('Control+z')
+  await expect(lines).toHaveCount(1)
+  await button(page, '자 초기화').click()
+  await expect(page.getByLabel('자 모양')).toHaveValue('sector')
+  await expect(page.getByLabel('중심각 값')).toHaveValue('90')
+})
+
+test('compact ruler controls fit the panel while changing the shape', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await start(page)
+  const panel = page.locator('#panel')
+  await button(panel, '도형자').click()
+  for (const form of ['star', 'round', 'sector', 'custom']) {
+    await panel.getByLabel('자 모양').selectOption(form)
+    expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  }
 })

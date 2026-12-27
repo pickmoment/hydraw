@@ -1,6 +1,51 @@
 import { test, expect } from '@playwright/test'
 import { setup, toolOptions } from './canvas-helpers.js'
 
+test('sketch hints track the line tip and visible divider points without changing the path', async ({
+  page,
+}) => {
+  const { xy } = await setup(page)
+  await page.keyboard.press('b')
+  await toolOptions(page)
+  const mode = (name) => page.getByRole('button', { name, exact: true }).click()
+  const lines = page.locator('#overlay [data-smart-guide]')
+  const paths = page.locator('#overlay [data-divider]')
+  await page.getByLabel('끝점 자동 맞춤').uncheck()
+  await page.mouse.move(...xy(200, 150))
+  await page.mouse.down()
+  await page.mouse.move(...xy(350, 151))
+  await expect(lines).toHaveAttribute('data-smart-guide', 'y')
+  await page.mouse.up()
+  await expect(lines).toHaveCount(0)
+  await mode('직선')
+  await page.mouse.move(...xy(460, 350))
+  await page.mouse.down()
+  await page.mouse.move(...xy(351, 351))
+  await expect(lines).toHaveCount(2)
+  await page.mouse.move(...xy(340, 330))
+  await expect(lines).toHaveCount(0)
+  await page.mouse.move(...xy(351, 351))
+  await page.mouse.up()
+  await expect(lines).toHaveCount(0)
+  const guided = await paths.last().getAttribute('d')
+  await page.keyboard.press('Control+z')
+  await page.getByLabel('스마트 안내선').uncheck()
+  await page.mouse.move(...xy(460, 350))
+  await page.mouse.down()
+  await page.mouse.move(...xy(351, 351))
+  await expect(lines).toHaveCount(0)
+  await page.mouse.up()
+  await expect(paths.last()).toHaveAttribute('d', guided)
+  await page.getByLabel('스마트 안내선').check()
+  await mode('베지어')
+  await page.mouse.click(...xy(260, 600))
+  await page.mouse.click(...xy(490, 700))
+  await page.mouse.move(...xy(260, 700))
+  await expect(lines).toHaveCount(2)
+  await page.keyboard.press('Enter')
+  await expect(lines).toHaveCount(0)
+})
+
 test('dragging a node shows alignment with stationary nodes until release or cancellation', async ({
   page,
 }) => {

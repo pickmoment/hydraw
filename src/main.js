@@ -514,6 +514,7 @@ function displayDoc(doc, nextTool = defaultTool, persist = true) {
   state.traceMode = false
   state.perspective = []
   state.ruler = null
+  state.rulerByKind = null
   if (state.dividerMode === 'ruler') state.dividerMode = 'free'
   input.fill.clear()
   input.sketch.clear()

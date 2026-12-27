@@ -1,5 +1,6 @@
 import { rulerGeometry, rulerHandles } from './sketch-ruler.js'
 import { alignmentOverlay } from './smart-guides.js'
+import { circularForm } from '../geometry/ruler-forms.js'
 
 // The divisions are document pixels. Thin the marks as the view zooms out.
 function ticks(width, height, px) {
@@ -31,19 +32,29 @@ export function rulerOverlay(s, px) {
   const a = w / 2,
     b = h / 2
   const straight = kind === 'straight'
+  const circular = circularForm(r.form)
+  const corner = circular ? Math.SQRT1_2 : 1
   const body = straight
     ? `<rect x="${-a}" y="${-b}" width="${w}" height="${h}" rx="${4 * px}" fill="#34c6c2" fill-opacity=".18" stroke="currentColor" stroke-width="${px}"/>` +
       ticks(w, h, px)
     : ''
   const handles = rulerHandles(r, px)
-  const dimensions = Math.round(w) + (straight ? '' : ' × ' + Math.round(h)) + ' px'
+  const dimensions = circular
+    ? `중심각 ${r.sweep}°`
+    : Math.round(w) + (straight ? '' : ' × ' + Math.round(h)) + ' px'
   const label = (r.locked ? '▣ ' : '') + angle + '°' + '  ·  ' + dimensions
   const badgeWidth = 18 + 6.3 * label.length
-  const shape = kind === 'curve' ? 'none' : '#34c6c2'
+  const fill =
+    straight || kind === 'curve'
+      ? ''
+      : `<path d="${edges.join(' ')}" fill-rule="evenodd" fill="#34c6c2" fill-opacity=".13"/>`
+  const frame = circular
+    ? `<ellipse rx="${a}" ry="${b}"/>`
+    : `<rect x="${-a}" y="${-b}" width="${w}" height="${h}"/>`
   const contours = edges
     .map(
       (d, i) =>
-        `<path data-ruler-edge="${i}" d="${d}" fill="${straight ? 'none' : shape}" fill-opacity=".13" stroke="currentColor" stroke-width="${1.6 * px}"/>`,
+        `<path data-ruler-edge="${i}" d="${d}" fill="none" stroke="currentColor" stroke-width="${1.6 * px}"/>`,
     )
     .join('')
   let html = `<g data-ruler="${kind}" color="#087c79" stroke-linecap="round" stroke-linejoin="round">
@@ -52,11 +63,11 @@ export function rulerOverlay(s, px) {
       ${handles.rotate ? `<path d="M0 ${-b}v${-25 * px}" stroke="currentColor" stroke-width="${1.2 * px}"/>` : ''}
       ${
         !straight
-          ? `<rect x="${-a}" y="${-b}" width="${w}" height="${h}" fill="none" stroke="currentColor" stroke-opacity=".36" stroke-width="${px}" stroke-dasharray="${4 * px} ${4 * px}"/>
-        <path d="M${a} ${b}l${15 * px} ${15 * px}M${-5 * px} 0H${5 * px}M0 ${-5 * px}V${5 * px}" stroke="currentColor" stroke-width="${px}"/>`
+          ? `<g fill="none" stroke="currentColor" stroke-opacity=".36" stroke-width="${px}" stroke-dasharray="${4 * px} ${4 * px}">${frame}</g>
+        <path d="M${a * corner} ${b * corner}l${15 * px} ${15 * px}M${-5 * px} 0H${5 * px}M0 ${-5 * px}V${5 * px}" stroke="currentColor" stroke-width="${px}"/>`
           : ''
       }
-    </g>${contours}`
+    </g>${fill}${contours}`
   if (s.rulerTargets && s.smartGuides !== false)
     html += alignmentOverlay(
       [bounds.left, bounds.right],
@@ -68,7 +79,9 @@ export function rulerOverlay(s, px) {
   const inside = straight && w > (badgeWidth + 56) * px && h > 50 * px
   const position = inside
     ? `translate(${x} ${y}) rotate(${angle > 90 ? angle - 180 : angle < -90 ? angle + 180 : angle})`
-    : `translate(${bounds.center.x} ${bounds.bottom + 24 * px})`
+    : circular
+      ? `translate(${x} ${y + Math.max(a, b) + 24 * px})`
+      : `translate(${bounds.center.x} ${bounds.bottom + 24 * px})`
   html += `<g transform="${position} scale(${px})">
       <rect x="${-badgeWidth / 2}" y="-10" width="${badgeWidth}" height="20" rx="6" fill="#075e5f" stroke="#fff" stroke-opacity=".8"/>
       <text y="4" font-size="11" font-weight="600" text-anchor="middle" fill="white">${label}</text>

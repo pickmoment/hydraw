@@ -5,6 +5,44 @@ import { alignEndpoints, nearestDivider, snapPoint } from '../src/geometry/divid
 import { editablePath } from '../src/geometry/curves.js'
 paper.setup([1200, 900])
 
+test('an unfinished sketch snaps to its own cubic and anchors but leaves the active tip free', () => {
+  const s = {
+    view: { s: 1 },
+    currentLayer: {},
+    showDividers: true,
+    snapDividers: true,
+    curve: {
+      divider: true,
+      copies: [
+        [1, 0, 0, 1, 0, 0],
+        [1, 0, 0, 1, 250, 0],
+      ],
+      nodes: [
+        { x: 0, y: 0, outX: 0, outY: 100 },
+        { x: 100, y: 0, inX: 100, inY: 100 },
+      ],
+    },
+  }
+  const tip = { x: 106, y: 2 }
+  assert.equal(snapPoint(s, tip), tip)
+  assert.equal(s.dividerSnapPoint, null)
+  assert.deepEqual(snapPoint(s, { x: 3, y: 2 }), { x: 0, y: 0 })
+  const q = { x: 50, y: 82 }
+  assert.ok(Math.abs(snapPoint(s, q).y - 75) < 1e-6)
+  assert.ok(Math.abs(snapPoint(s, { x: 300, y: 82 }).y - 75) < 1e-6)
+  s.currentLayer.dividers = ['M10 81H90']
+  assert.equal(snapPoint(s, q).y, 81)
+  delete s.currentLayer.dividers
+  s.view.s = 2
+  assert.equal(snapPoint(s, q), q)
+  s.view.s = 1
+  s.snapDividers = false
+  assert.equal(snapPoint(s, q), q)
+  s.snapDividers = true
+  s.curve.divider = false
+  assert.equal(snapPoint(s, q), q)
+})
+
 test('snap radius is in screen pixels and hidden dividers never attract input', () => {
   const p = { x: 50, y: 8 }
   const s = {

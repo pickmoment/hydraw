@@ -13,7 +13,7 @@ const anchors = ([start, end]) => [(start + end) / 2, start, end]
 
 // Each drag builds an index once. Coincident edges share one guide spanning
 // all matching objects. Locked artwork can be used as a visual reference.
-export function guideTargets(doc, originals, { edit, dividers } = {}) {
+export function guideTargets(doc, originals, { edit, dividers, points, exclude } = {}) {
   const moving = new Set(originals.map(([item]) => item))
   const x = new Map(),
     y = new Map()
@@ -28,23 +28,30 @@ export function guideTargets(doc, originals, { edit, dividers } = {}) {
     for (const at of anchors(horizontal)) add(x, at, ...vertical)
     for (const at of anchors(vertical)) add(y, at, ...horizontal)
   }
+  function addPoint(p) {
+    add(x, p.x, p.y, p.y)
+    add(y, p.y, p.x, p.x)
+  }
   include([0, doc.width], [0, doc.height])
+  if (points) for (const point of points) addPoint(point)
   // Only stationary anchors on the edited path are stable alignment targets.
   if (edit) {
     const m = matrix(edit.item)
     for (const { nodes } of edit.contours)
       for (const node of nodes) {
         if (edit.selected.has(node)) continue
-        const p = m.transformPoint(node)
-        add(x, p.x, p.y, p.y)
-        add(y, p.y, p.x, p.x)
+        addPoint(m.transformPoint(node))
       }
   }
   for (const layer of doc.layers) {
     if (!layerVisible(layer)) continue
     if (dividers && layer.dividers)
-      for (const { bounds } of targets(layer.dividers))
+      for (const [i, path] of targets(layer.dividers).entries()) {
+        if (layer === exclude?.layer && i === exclude.index) continue
+        const { bounds } = path
         include([bounds.left, bounds.right], [bounds.top, bounds.bottom])
+        if (dividers === 'nodes') for (const segment of path.segments) addPoint(segment.point)
+      }
     for (const item of layer.items) {
       if (moving.has(item) || !item.d || item.opacity === 0) continue
       const points = corners(item)
@@ -83,16 +90,16 @@ function nearest(index, values, tolerance) {
   return match
 }
 
-function guide(axis, match, span, px) {
+function guide(axis, match, span, px, extension = 5) {
   if (!match) return ''
   const { at, start, end } = match.target
-  const from = Math.min(start, span[0]) - 5 * px
-  const to = Math.max(end, span[1]) + 5 * px
+  const from = Math.min(start, span[0]) - extension * px
+  const to = Math.max(end, span[1]) + extension * px
   const path = axis === 'x' ? `M${at} ${from}V${to}` : `M${from} ${at}H${to}`
   return `<path data-smart-guide="${axis}" d="${path}" stroke="#df3982" stroke-width="${1.3 * px}" fill="none"/>`
 }
 
-export function nodeOverlay(points, targets, px) {
+export function nodeOverlay(points, targets, px, extension) {
   function line(axis, other) {
     const match = nearest(
       targets[axis],
@@ -101,7 +108,7 @@ export function nodeOverlay(points, targets, px) {
     )
     if (!match) return ''
     const at = points[match.k][other]
-    return guide(axis, match, [at, at], px)
+    return guide(axis, match, [at, at], px, extension)
   }
   return line('x', 'y') + line('y', 'x')
 }

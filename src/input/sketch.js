@@ -9,6 +9,7 @@ import { dist } from './coordinates.js'
 import { ruledLine, rulerActive } from './perspective.js'
 import { usingRuler, rulerGeometry, startRuler, adjustRuler } from './sketch-ruler.js'
 import { rulerOverlay } from './ruler-overlay.js'
+import { guideTargets, nodeOverlay } from './smart-guides.js'
 import { dividerSection } from '../geometry/divider-section.js'
 import { studioBoundary } from '../watercolor/guides.js'
 import { connectedDividers, endpoint, snapPoint, nearestDivider } from '../geometry/divider-snap.js'
@@ -50,7 +51,13 @@ export function sketchGuide(s, px) {
     html += `<path data-divider-section="" d="${esc(s.traceHit.section.d)}" fill="none" stroke="${s.eraseDivider ? '#e44e36' : '#3847e5'}" stroke-width="${3.6 * px}" stroke-linecap="round"/>`
   if (s.dividerTip)
     html += `<circle cx="${s.dividerTip.x}" cy="${s.dividerTip.y}" r="${dividerRadius * px}" stroke="#3847e5" stroke-width="${px}" fill="#3847e51a"/>`
-  if (s.dividerDraft) html += divider(s.dividerDraft)
+  if (s.dividerDraft) {
+    if (s.smartGuides !== false && s.sketchAlignment) {
+      const { point, targets } = s.sketchAlignment
+      html += nodeOverlay([point], targets, px, 18)
+    }
+    html += divider(s.dividerDraft)
+  }
   if (s.dividerEdit)
     for (const n of s.dividerEdit.contour.nodes)
       html += `<circle data-sketch-node="" cx="${n.x}" cy="${n.y}" r="${px * 5}" fill="white" stroke="#3356cc" stroke-width="${px * 1.6}"/>`
@@ -122,19 +129,38 @@ export function createSketch(
   }
   function clear() {
     s.traceHit = null
+    s.sketchAlignment = null
     s.rulerPoint = s.rulerPreview = s.rulerTargets = null
     s.dividerSnapPoint = s.dividerEdit = s.dividerDraft = s.dividerCuts = s.dividerTip = null
   }
-  function addPaths(d) {
+  // Index the fixed geometry once. Use the displayed tip after any endpoint
+  // snap, angle constraint or ruler projection, never the raw pointer.
+  function align(drag, point) {
+    if (s.smartGuides === false || dist(drag.rawStart, point) * s.view.s < 2) {
+      s.sketchAlignment = null
+      return
+    }
+    if (!drag.targets) {
+      const points = drag.node
+        ? s.dividerEdit.contour.nodes.filter((n) => n !== drag.node)
+        : [drag.edgeStart ?? drag.p]
+      const exclude = drag.node ? { layer: s.currentLayer, index: s.dividerEdit.index } : null
+      drag.targets = guideTargets(s.doc, [], { dividers: 'nodes', points, exclude })
+    }
+    s.sketchAlignment = { point, targets: drag.targets }
+  }
+  function addPaths(...paths) {
     const layer = s.currentLayer
-    const copies = drawing.matrices().map((m) => transformDivider(d, m))
+    const copies = drawing.matrices().flatMap((m) => paths.map((d) => transformDivider(d, m)))
     layer.dividers = [...(layer.dividers ?? []), ...copies]
   }
   function stampRuler() {
     if (!usingRuler(s)) return
     if (!layerEditable(s.currentLayer)) return notify('현재 레이어를 표시하고 잠금을 해제하세요.')
     ensureSketchVisible()
-    addPaths(rulerGeometry(s.ruler).edges[0])
+    const { edges } = rulerGeometry(s.ruler)
+    if (s.ruler.kind === 'straight') addPaths(edges[0])
+    else addPaths(...edges)
     commit()
   }
   function onSection(drag, p) {
@@ -189,6 +215,7 @@ export function createSketch(
       if (drag.project) {
         s.rulerPoint = drag.project(p)
         s.dividerDraft = drag.project.spine()
+        align(drag, s.rulerPoint)
       } else {
         s.rulerPreview = adjustRuler(drag, p, shift, s.doc)
         s.rulerTargets = drag.targets
@@ -221,12 +248,14 @@ export function createSketch(
           outY: n.outY + dy,
         })
         s.dividerDraft = nodesPath([s.dividerEdit.contour])
+        align(drag, drag.node)
       } else if (s.dividerMode === 'line' || s.dividerMode === 'ruler') {
         const q = ruledLine(s, drag.p, p, shift)
         const ruled = rulerActive(s)
         const end = ruled ? q : snapPoint(s, q)
         if (ruled) s.dividerSnapPoint = null
         drag.end = end
+        align(drag, end)
         s.dividerDraft = nodesPath([{ nodes: [drag.p, end] }])
       } else {
         if (dist(p, drag.points.at(-1)) * s.view.s >= 1) drag.points.push(p)
@@ -237,6 +266,7 @@ export function createSketch(
         const simple = reducePoints(points, 1 / s.view.s)
         if (closed && simple.length > 3) simple.pop()
         s.dividerDraft = nodesPath([{ nodes: smoothNodes(simple, 0.8, closed), closed }])
+        align(drag, closed ? drag.p : points.at(-1))
       }
     } else {
       const start = drag.last ?? drag.p
@@ -250,6 +280,7 @@ export function createSketch(
   }
   function up(drag, p, shift) {
     move(drag, p, shift)
+    s.sketchAlignment = null
     if (drag.ruler) {
       const moved = dist(drag.p, p) * s.view.s >= 2
       const d = s.dividerDraft

@@ -63,6 +63,16 @@ dialog {
 .menu-photo .small {
   margin: 0 8px 8px;
 }
+.ruler-sample {
+  color: var(--blue);
+  background: var(--soft);
+  border-radius: 7px;
+  padding: 3px 8px;
+}
+.ruler-sample svg {
+  width: 42px;
+  height: 38px;
+}
 .ruler-kinds {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
