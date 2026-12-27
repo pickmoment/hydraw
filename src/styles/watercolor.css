@@ -1,0 +1,476 @@
+/* Pigment belongs to the brush, independently of the document's vector palette. */
+#studio-tape {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.studio-media:popover-open,
+.studio-aids,
+.studio-tools,
+.studio-sources,
+.studio-guide {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.studio-current {
+  padding: 0 6px;
+  min-height: 32px;
+  gap: 7px;
+  font: inherit;
+  white-space: nowrap;
+}
+body:has(.studio-media[data-from='title']:popover-open) .studio-current,
+body:has(.studio-media[data-from='dock']:popover-open) #dock [data-action='tool:wash'] {
+  color: var(--blue);
+  background: var(--pale);
+}
+body:has(.studio-media[data-from='title']:popover-open) .studio-current svg {
+  transform: rotate(180deg);
+}
+.studio-media {
+  width: min(292px, calc(100vw - 16px));
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 6px 24px #18203426;
+  padding: 8px;
+  grid-template-columns: repeat(3, 1fr);
+}
+@supports (position-area: bottom) {
+  .studio-media {
+    inset: auto;
+    position-area: bottom;
+    position-try-fallbacks: flip-block;
+    margin: 6px;
+  }
+  .studio-media[data-from='dock'] {
+    position-area: top;
+  }
+  @media (min-width: 900px) and (min-height: 600px) {
+    .studio-media[data-from='dock'] {
+      position-area: right;
+      position-try-fallbacks: flip-inline;
+    }
+  }
+}
+.studio-media button,
+.studio-tools button,
+.studio-sources button {
+  gap: 4px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  min-width: 0;
+  padding: 3px 2px;
+  min-height: 30px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.studio-media button {
+  min-height: 38px;
+}
+.studio-media .active,
+.studio-tools .active {
+  background: var(--pale);
+  border-color: var(--blue);
+  color: var(--blue);
+  font-weight: 700;
+}
+.studio-media i,
+.studio-current i {
+  width: 13px;
+  height: 13px;
+  border-radius: 40% 60% 44% 33%;
+  transform: rotate(-13deg);
+  box-shadow: inset 0 0 0 1px #18232a12;
+}
+.material-watercolor {
+  background: radial-gradient(#a1d8ea, #4985bc);
+}
+.material-oil {
+  background: repeating-linear-gradient(22deg, #ce4921, #f5a740 2px, #d5552d 4px);
+}
+.material-ink {
+  background: linear-gradient(120deg, #1c2530 35%, #c6cacb);
+}
+.material-pastel {
+  background: linear-gradient(90deg, #d890c3 50%, #77638f 50%);
+}
+.material-acrylic {
+  background: #148777;
+}
+.material-gouache {
+  background: #f1ae28;
+}
+.material-print {
+  background: repeating-linear-gradient(120deg, #1a4352 0 2px, #e3c496 2px 3px);
+}
+.material-spray {
+  background: radial-gradient(#df3c75 1px, transparent 1.6px) 0 0 / 3px 3px;
+}
+.material-mosaic {
+  background: conic-gradient(#288177 25%, #ff9670 25% 50%, #e7bc54 50% 75%, #335a81 75%);
+}
+.studio-canvas {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+.studio-feel.advanced-settings,
+.studio-guide-settings.advanced-settings {
+  padding: 0;
+  border: 0;
+}
+.studio-guide {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+}
+.studio-guide .studio-guide-settings[open] {
+  grid-column: 1/-1;
+}
+.studio-guide:has(details[open]) .segment {
+  grid-column: 1/-1;
+}
+.studio-guide-settings summary {
+  font-size: 12px;
+  font-weight: 650;
+  padding: 6px 4px;
+  cursor: pointer;
+}
+.studio-feel.advanced-settings .stack,
+.studio-guide-settings.advanced-settings .stack {
+  margin-top: 0;
+  gap: 4px;
+  padding-bottom: 4px;
+}
+.studio-guide .segment button {
+  min-width: 0;
+  font-size: 12px;
+  min-height: 28px;
+  padding-inline: 3px;
+  white-space: nowrap;
+}
+.studio-tools {
+  grid-template-columns: 1fr 0.8fr 1.2fr 1fr;
+}
+.studio-sources {
+  grid-template-columns: repeat(3, 1fr);
+}
+.studio-turn:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+}
+.studio-description,
+.studio-aids small {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--gray);
+}
+.wash-panel .wash-settings .line {
+  min-height: 25px;
+}
+.wash-panel .wash-settings select {
+  width: 55%;
+}
+.wash-panel .wash-settings .fill-well {
+  flex-direction: row;
+  justify-content: space-between;
+}
+.wash-brushes .i {
+  max-width: 29px;
+}
+#stage:has(#dock .active[data-action='tool:wash'])
+  #workspace-controls
+  :is(.color-heading, #colors, #recent-colors) {
+  display: none;
+}
+@media (min-width: 900px) and (min-height: 600px) {
+  #stage:has(#dock .active[data-action='tool:wash']) #workspace-controls {
+    display: none;
+  }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  #stage:has(#dock .active[data-action='tool:wash']) {
+    --phone-controls: 50px;
+  }
+  #stage:has(#dock .active[data-action='tool:wash']) #workspace-controls {
+    grid-template-areas: 'tool options';
+  }
+}
+.wash-panel,
+.wash-brushes,
+.wash-actions,
+.wash-settings,
+.wash-paints,
+.wash-mixer {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+.wash-panel {
+  font-size: 12px;
+}
+.wash-brushes,
+.wash-actions {
+  gap: 4px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.wash-brushes button,
+.wash-actions button {
+  min-width: 0;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  gap: 2px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.wash-brushes button {
+  flex-direction: column;
+  padding: 2px 0 4px;
+  background: var(--soft);
+}
+.wash-brushes button:hover {
+  background: var(--hover);
+}
+.wash-brushes button.active,
+.wash-actions button.active {
+  border-color: var(--blue);
+  color: var(--blue);
+  background: var(--pale);
+  font-weight: 650;
+}
+.wash-brushes svg {
+  width: 100%;
+  height: 30px;
+}
+.wash-settings {
+  gap: 3px;
+}
+#properties .wash-panel .range-control {
+  grid-template-columns: 5em minmax(0, 1fr) 62px;
+}
+#properties .wash-panel .range-control h3 {
+  font-size: 12px;
+}
+#properties .wash-panel .range-control input[type='range'] {
+  grid-area: auto;
+  height: 28px;
+  padding-block: 12px;
+}
+.wash-palette {
+  container-type: inline-size;
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+}
+.wash-palette .line {
+  gap: 4px;
+  justify-content: flex-start;
+}
+.wash-hex {
+  color: var(--gray);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.wash-palette .fill-well {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.wash-palette button {
+  min-width: 30px;
+  min-height: 30px;
+}
+.wash-palette button.soft {
+  padding: 0;
+}
+.wash-auto {
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+  margin-left: auto;
+  cursor: pointer;
+  gap: 4px;
+  white-space: nowrap;
+}
+@container (max-width: 320px) {
+  .wash-palette:has(button.soft) .wash-hex {
+    display: none;
+  }
+}
+.wash-paints {
+  grid-template-columns: repeat(6, 1fr);
+  gap: 2px;
+  padding: 3px;
+  background: var(--soft);
+  border-radius: 12px;
+  margin-top: 3px;
+}
+.wash-paints button {
+  min-width: 0;
+  padding: 3px;
+  border-radius: 9px;
+}
+.wash-paints button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--blue);
+  background: var(--surface);
+}
+.wash-paints i {
+  display: block;
+  width: 100%;
+  height: 24px;
+  border-radius: 24% 34% 27% 36% / 38% 31% 35% 27%;
+  background:
+    radial-gradient(ellipse at 23% 19%, #ffffff45 4%, transparent 23%),
+    radial-gradient(ellipse at 56% 68%, #ffffff18, transparent 56%), var(--paint);
+  box-shadow:
+    inset 1px 1px 2px #29252429,
+    inset -2px -3px 3px #31141438;
+}
+.wash-paints button:nth-child(even) i {
+  border-radius: 28% 37% 20% 31% / 26% 20% 35% 41%;
+}
+.wash-mixer {
+  gap: 2px;
+}
+.wash-mixer .line {
+  gap: 4px;
+}
+.wash-mixer h3 {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.wash-mixer button {
+  min-height: 26px;
+  padding-inline: 6px;
+  color: var(--gray);
+  gap: 5px;
+}
+.wash-mixer canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid #b3ae9e77;
+  box-shadow: inset 0 2px 6px #8e7c6226;
+  background:
+    radial-gradient(#aea29342 0.75px, transparent 1px) 0 0 / 9px 9px,
+    #fbf9f4;
+  cursor: crosshair;
+  touch-action: none;
+}
+.wash-mixer canvas:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+.wash-mixer small {
+  color: var(--gray);
+  font-size: 11px;
+  text-align: center;
+}
+@media (max-width: 899px), (max-height: 599px) {
+  #panel[data-pos='tool']:has(.wash-panel) {
+    max-height: min(64%, calc(100% - var(--control-bottom) - var(--phone-controls, 54px) - 16px));
+    scroll-padding-top: 52px;
+  }
+  /* Keep the swatches beside the brushes even for media with extra sliders. */
+  .wash-panel {
+    gap: 4px;
+    reading-flow: grid-rows;
+  }
+  .studio-aids:not(.studio-canvas),
+  .wash-brushes {
+    order: -2;
+  }
+  .wash-palette {
+    order: -1;
+  }
+  .wash-paints i {
+    height: 28px;
+  }
+  .wash-mixer button,
+  .wash-palette button {
+    min-height: 34px;
+  }
+  .wash-brushes svg {
+    height: 26px;
+  }
+  .wash-mixer canvas {
+    max-height: 90px;
+  }
+}
+@media (min-width: 568px) and (max-height: 599px) and (orientation: landscape) {
+  #panel[data-pos='tool']:has(.wash-panel) {
+    --compact-panel-width: min(624px, calc(100% - 20px));
+    max-height: calc(100% - var(--control-bottom) - 56px);
+    padding-inline: 10px;
+  }
+  .wash-panel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'guide brushes'
+      'actions palette'
+      'settings palette'
+      'canvas mixer'
+      'extras mixer'
+      'description description';
+    align-items: start;
+    column-gap: 12px;
+  }
+  .studio-aids {
+    grid-area: guide;
+  }
+  .wash-brushes {
+    grid-area: brushes;
+  }
+  .wash-actions {
+    grid-area: actions;
+  }
+  .wash-settings {
+    grid-area: settings;
+  }
+  .wash-palette {
+    grid-area: palette;
+  }
+  .wash-mixer {
+    grid-area: mixer;
+  }
+  .studio-canvas {
+    grid-area: canvas;
+  }
+  .studio-extras {
+    grid-area: extras;
+  }
+  .studio-description {
+    grid-area: description;
+  }
+}
+@media (min-width: 900px) and (min-height: 600px) {
+  #properties:has(.wash-panel) {
+    padding: 9px 12px;
+    gap: 6px;
+  }
+  .wash-actions button,
+  .studio-extras button {
+    min-height: 28px;
+  }
+  .wash-paints button {
+    min-height: 30px;
+  }
+  .wash-mixer canvas {
+    max-height: 94px;
+  }
+}
+@media (min-width: 900px) and (min-height: 600px) and (max-height: 720px) {
+  .wash-panel {
+    gap: 4px;
+  }
+  .wash-brushes svg {
+    height: 24px;
+  }
+  .wash-mixer canvas {
+    max-height: 68px;
+  }
+}

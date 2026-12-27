@@ -1,6 +1,8 @@
 import { ink } from '../scene/index.js'
 import { layerEditable, layerVisible } from '../scene/hierarchy.js'
 import { presetPen, penDefaults } from '../geometry/pen-style.js'
+import { gapRadius } from '../geometry/gaps.js'
+import { defaultFeel } from '../watercolor/feel.js'
 import { tools } from '../ui/tool-labels.js'
 export { tools }
 export const defaultTool = 'transform'
@@ -11,6 +13,7 @@ export const defaultKeys = {
   fill: 'F',
   touch: 'R',
   text: 'T',
+  wash: 'W',
   eraser: 'E',
 }
 
@@ -123,6 +126,27 @@ export function createState(doc) {
     showDividers: true,
     snapDividers: true,
     touchSize: 84,
+    wash: {
+      feel: { ...defaultFeel },
+      medium: 'watercolor',
+      tip: 'round',
+      size: 64,
+      water: 0.62,
+      load: 0.86,
+      auto: true,
+      color: '#2368b4',
+      thickness: 0.75,
+      light: 315,
+      particles: 0.6,
+      stencil: 'none',
+      tileSize: 18,
+      grout: 0.18,
+      groutColor: '#ddd5c6',
+      guide: 'free',
+      guideOpacity: 0.65,
+      guideStrength: 1,
+      guideGap: gapRadius,
+    },
     touchStrength: 0.5,
     fillStyle: {
       protectLines: false,
@@ -152,13 +176,17 @@ export function createState(doc) {
     },
     eraseMode: 'stroke',
     snap: false,
-    view: { x: 0, y: 0, s: 1 },
+    view: { x: 0, y: 0, s: 1, rotation: 0 },
     picking: false,
     hand: false,
   }
   state.keys = { ...defaultKeys }
   try {
     const savedKeys = JSON.parse(localStorage.getItem('hydraw-shortcuts'))
+    if (savedKeys && !savedKeys.wash) {
+      const used = Object.values(savedKeys)
+      savedKeys.wash = [...'WASDGHJKMNOQUXYZ'].find((key) => !used.includes(key))
+    }
     if (savedKeys && Object.keys(tools).every((k) => /^[A-HJ-Z]$/.test(savedKeys[k])))
       state.keys = Object.fromEntries(Object.keys(tools).map((k) => [k, savedKeys[k]]))
   } catch {}

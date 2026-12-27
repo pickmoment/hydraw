@@ -53,7 +53,7 @@ export function createFiles({
         backup ? 'Hydraw-' + new Date().toISOString().slice(0, 10) : state.doc.name,
       )
       const includesPhotos = (backup ? data.drawings : [data]).some(({ records }) =>
-        records.some(({ items }) => items.some(([, item]) => item.raster)),
+        records.some(({ items }) => items.some(([, item]) => item.raster && !item.wash)),
       )
       if (includesPhotos) {
         notify(

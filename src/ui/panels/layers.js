@@ -228,7 +228,7 @@ export function layersPanel(context, controls) {
     if (selected.length > 1) body += moveControls(selected, change, context.notify, controls)
     return body
   }
-  const photos = l.items.filter((item) => item.raster)
+  const photos = l.items.filter((item) => item.raster && !item.wash)
   if (photos.length) {
     const workOnly = photos.every((photo) => photo.workOnly)
     body +=

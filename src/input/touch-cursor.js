@@ -1,4 +1,4 @@
-import { drawModes, fillModes, tools } from '../ui/tool-labels.js'
+import { drawModes, fillModes, tools, brushName, studioDetail } from '../ui/tool-labels.js'
 import { toolArt } from '../ui/icons.js'
 import { penPresets } from '../geometry/pen-style.js'
 import { pickerHex } from '../scene/gradient.js'
@@ -32,6 +32,11 @@ function describe(s, fillSettings) {
         ? '구간 지우기'
         : '선 지우기'
       : join(drawModes[s.dividerMode], s.snapDividers && '자동 맞춤')
+  } else if (tool === 'wash') {
+    result.name = brushName(s.wash)
+    result.diameter = s.wash.size
+    result.color = s.wash.color
+    result.mode = join(s.wash.size + ' px', studioDetail[s.wash.medium] + ' ' + percent(s.wash.water))
   } else if (tool === 'touch') {
     result.diameter = s.touchSize
     result.mode = join(s.touchSize + ' px', '강도 ' + percent(s.touchStrength))
@@ -248,7 +253,7 @@ export function createTouchCursor({ state: s, stage, navigating, fillSettings })
     })
     const brush = s.tool === 'touch'
     const eraser = s.tool === 'eraser'
-    ring.hidden = aim || !(brush || eraser) || !info.radius
+    ring.hidden = aim || !(brush || eraser || s.tool === 'wash') || !info.radius
     if (!ring.hidden) {
       ring.style.width = ring.style.height = 2 * info.radius + 'px'
       ring.style.left = x + 'px'

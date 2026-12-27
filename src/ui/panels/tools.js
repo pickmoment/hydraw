@@ -3,6 +3,7 @@ import { icon } from '../icons.js'
 import { layerEditable } from '../../scene/hierarchy.js'
 import { bounds, values, matrix } from '../../scene/index.js'
 import { touchSettings } from './touch.js'
+import { washPanel } from '../../watercolor/panel.js'
 import { fillSettings } from './fill.js'
 import { textSettings, textTransform } from './text.js'
 import { isPen } from '../../scene/source.js'
@@ -90,7 +91,20 @@ export function symmetryPanel(
 }
 
 export function toolPanel(context, controls, selectionOverview) {
-  if (context.state.editingSelection) return selectionTool(context, controls)
+  const { tool, editingSelection, keys } = context.state
+  if (tool === 'fill' || tool === 'touch') {
+    const mode = (id, symbol, label) =>
+      `<button data-action="paintMode:${id}" class="${tool === id ? 'active' : ''}" aria-pressed="${tool === id}" title="${label} (${keys[id]})">${icon(symbol, 16)}${label}</button>`
+    const settings = editingSelection ? selectionTool : tool === 'fill' ? fillSettings : touchSettings
+    return (
+      '<div class="segment" role="group" aria-label="채색 도구">' +
+      mode('fill', 'PaintBucket', '채우기') +
+      mode('touch', 'Brush', '붓결') +
+      '</div>' +
+      settings(context, controls)
+    )
+  }
+  if (editingSelection) return selectionTool(context, controls)
   switch (context.state.tool) {
     case 'pen':
       return penSettings(context, controls)
@@ -98,10 +112,8 @@ export function toolPanel(context, controls, selectionOverview) {
       return eraserSettings(context, controls)
     case 'sketch':
       return sketchSettings(context, controls) + dividerSelectionControls(context.state)
-    case 'fill':
-      return fillSettings(context, controls)
-    case 'touch':
-      return touchSettings(context, controls)
+    case 'wash':
+      return washPanel(context, controls)
     case 'text':
       return textSettings(context, controls)
     default:
@@ -316,7 +328,11 @@ function transformSettings(context, controls, i, actions, count) {
       )
     )
   let body = i.raster
-    ? note('밑그림의 위치, 크기와 회전을 조절할 수 있어요.')
+    ? note(
+        i.wash
+          ? '화실에서 칠한 그림의 위치, 크기와 회전을 조절할 수 있어요.'
+          : '밑그림의 위치, 크기와 회전을 조절할 수 있어요.',
+      )
     : segment({ move: '이동', nodes: '노드 편집' }, s.mode, (k) => {
         s.mode = k
         input.overlay()

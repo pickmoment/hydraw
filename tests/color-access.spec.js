@@ -90,12 +90,12 @@ test('palette stays visible while scrolling fill settings and the eyedropper kee
   await page.getByRole('button', { name: '스포이트', exact: true }).click()
   await click(400, 400)
   await expect(page.locator('#current-color')).toHaveText('#556677')
-  await expect(page.locator('#dock .active')).toHaveText('채우기')
+  await expect(page.locator('#dock .active')).toHaveText('채색')
   await page.keyboard.press('c')
   await expect(page.locator('#hex')).toHaveValue('#556677')
   await page.keyboard.press('Escape')
   await expect(page.locator('#panel')).toBeHidden()
-  await expect(page.locator('#dock .active')).toHaveText('채우기')
+  await expect(page.locator('#dock .active')).toHaveText('채색')
 })
 
 test('mobile wheel exposes all swatches, recent colors and a two-dimensional picker', async ({

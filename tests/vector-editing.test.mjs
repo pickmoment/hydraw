@@ -197,6 +197,7 @@ test('deletion keys edit only explicit selections or the active Bezier curve', (
   globalThis.document = {
     addEventListener: (_, callback) => (down = callback),
     querySelector: () => ({ open: false }),
+    getElementById: () => null,
   }
   globalThis.window = { addEventListener() {} }
   t.after(() => {

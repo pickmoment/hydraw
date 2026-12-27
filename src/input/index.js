@@ -3,6 +3,7 @@ import { sound } from '../audio/sound.js'
 import { point, mid, dist, clamp } from './coordinates.js'
 import { createGuides } from './guides.js'
 import { createDrawing } from './drawing.js'
+import { createWatercolor } from '../watercolor/studio.js'
 import { createFill } from './fill.js'
 import { createSketch } from './sketch.js'
 import { createSelection } from './selection.js'
@@ -60,6 +61,7 @@ export function setupInput({
   const overlay = () => {
     if (drag?.t !== 'touch' && (s.tool !== 'eraser' || s.eraseMode === 'object'))
       cursor.style.display = 'none'
+    wash.guides.update()
     guides.overlay(space)
     text.layout()
     drawingCursor.update()
@@ -84,6 +86,7 @@ export function setupInput({
     layout,
     zoomScale,
     reflow,
+    rotate,
   } = createViewport({
     stage,
     paper,
@@ -110,6 +113,18 @@ export function setupInput({
   })
   const { coords } = finger
   const drawing = createDrawing({ state: s, stage, activeLayer, commit, notify, coords })
+  const wash = createWatercolor({
+    state: s,
+    coords,
+    paper,
+    paint,
+    commit,
+    notify,
+    rails,
+    panels,
+    action,
+    overlay,
+  })
   const curve = createBezier(s, {
     activeLayer,
     matrices: drawing.matrices,
@@ -201,6 +216,7 @@ export function setupInput({
     if (e.button > 1 || (!marker && ![art, stage, paper].includes(e.target))) return
     e.preventDefault()
     // Dismissing a floating menu must not draw a dot or change the selection.
+    if ($('#studio-media')?.matches(':popover-open')) return
     if ($('#panel.popover:not([hidden])')) {
       close()
       return
@@ -343,6 +359,10 @@ export function setupInput({
       drag = { ...base, t: 'text' }
       return
     }
+    if (s.tool === 'wash') {
+      drag = wash.begin(e, p)
+      return
+    }
     if (s.tool === 'touch') {
       drag = startTouch(s, p, notify)
       return
@@ -393,9 +413,14 @@ export function setupInput({
     if (drag) paint()
   }
   function hoverGuides(p, hover, tolerance) {
-    if (s.tracing || (s.sketching && s.eraseDivider && s.eraseSection)) {
+    const studioLine =
+      s.tool === 'wash' &&
+      s.wash.guide === 'line' &&
+      s.showDividers &&
+      !['tape', 'peel'].includes(s.wash.tip)
+    if (s.tracing || studioLine || (s.sketching && s.eraseDivider && s.eraseSection)) {
       const found = hover
-        ? sketch.traceAt(p, s.tracing && s.traceStyle === 'assist' ? 24 : tolerance)
+        ? sketch.traceAt(p, studioLine || (s.tracing && s.traceStyle === 'assist') ? 24 : tolerance)
         : null
       if (
         s.traceHit?.layer !== found?.layer ||
@@ -492,6 +517,7 @@ export function setupInput({
       layout()
       return
     }
+    if (t === 'wash') return wash.move(drag, e, p)
     if (t === 'touch') {
       moveTouch(drag, p)
       paint()
@@ -544,6 +570,7 @@ export function setupInput({
       panels()
     }
     if (drag?.t === 'text') text.clearPreview()
+    if (drag?.t === 'wash') wash.cancel(drag)
     if (drag?.t === 'part') controller.parts.preview(null)
     if (drag?.before && drag.before === s.doc) {
       s.doc = restoreGesture()
@@ -628,6 +655,7 @@ export function setupInput({
       if (text.active && finger.active) finger.reset()
     } else if (drag.t === 'sketch') sketch.up(drag, coords(e), e.shiftKey)
     else if (drag.t === 'fill') fill.up(drag, coords(e))
+    else if (drag.t === 'wash') wash.finish(drag, e, coords(e))
     else if (drag.t === 'touch') {
       cursor.style.display = 'none'
       moveTouch(drag, coords(e))
@@ -664,7 +692,7 @@ export function setupInput({
   stage.addEventListener('pointerup', drawingCursor.resume)
   stage.addEventListener('pointercancel', up)
   stage.addEventListener('lostpointercapture', (e) => {
-    if (pointers.has(e.pointerId) && (finger.aiming(e) || touchCursor.direct(e))) {
+    if (pointers.has(e.pointerId) && (drag?.t === 'wash' || finger.aiming(e) || touchCursor.direct(e))) {
       pointers.delete(e.pointerId)
       cancel()
     }
@@ -772,8 +800,10 @@ export function setupInput({
     text,
     curve,
     fill,
+    wash,
     sketch,
     reflow,
+    rotate,
     updateDrawingCursor: drawingCursor.update,
   }
   return controller

@@ -29,7 +29,8 @@ export function createPainter(state, art) {
             })),
           }
         : state.doc
-      render(doc, art, { s, keep: true, eraser: state.eraserPreview, penLayer: pen?.layer })
+      const preview = state.washPreview?.(doc) ?? doc
+      render(preview, art, { s, keep: true, eraser: state.eraserPreview, penLayer: pen?.layer })
     })
   }
 

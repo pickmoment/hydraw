@@ -7,22 +7,48 @@ import { flood, regionPath } from './fill.js'
 export const gapRadius = 8
 const maxTrials = 8
 
-function* bridges(dividers, seed) {
+// The bucket checks the closest candidates first. Studio painting instead
+// needs the same temporary boundaries everywhere, regardless of stroke order.
+export function* gapBridges(dividers, radius, seed) {
+  if (!radius) return
   const paths = targets(dividers)
   const ends = []
   for (const [index, path] of paths.entries()) {
     if (path.closed || path.segments.length < 2) continue
     for (const side of [0, -1]) {
       const { x, y } = path.segments.at(side).point
-      ends.push({ x, y, index, side, distance: length({ x, y }, seed) })
+      ends.push({ x, y, index, side, distance: seed ? length({ x, y }, seed) : 0 })
     }
   }
   // Use the same corner preference as endpoint snapping. A pair of loose
   // ends may find each other from both directions, so test it only once.
   const seen = new Set()
-  for (const { x, y, index, side } of ends.sort((l, r) => l.distance - r.distance)) {
+  // For a full drawing sweep left to right, so a photo sketch with thousands
+  // of short strokes only compares ends with paths inside the search strip.
+  const ordered =
+    !seed && ends.length
+      ? paths
+          .map((path) => ({ path, bounds: path.bounds }))
+          .sort((a, b) => a.bounds.left - b.bounds.left)
+      : null
+  let cursor = 0
+  const active = new Set()
+  ends.sort(seed ? (l, r) => l.distance - r.distance : (l, r) => l.x - r.x)
+  const reach = radius + 1e-6
+  for (const { x, y, index, side } of ends) {
     const a = { x, y }
-    const b = nearest(paths, a, gapRadius + 1e-6, index, side)
+    let nearby = paths
+    if (ordered) {
+      while (cursor < ordered.length && ordered[cursor].bounds.left <= x + reach)
+        active.add(ordered[cursor++])
+      nearby = []
+      for (const entry of active) {
+        const { bounds } = entry
+        if (bounds.right < x - reach) active.delete(entry)
+        else if (bounds.top <= y + reach && bounds.bottom >= y - reach) nearby.push(entry.path)
+      }
+    }
+    const b = nearest(nearby, a, reach, ordered ? nearby.indexOf(paths[index]) : index, side)
     if (!b || length(a, b) < 0.001) continue
     const key = [pos(a), pos(b)].sort().join('L')
     if (seen.has(key)) continue
@@ -55,7 +81,7 @@ export function checkGaps({ width, height }, dividers, p) {
     return after && after.size !== before?.size ? after : null
   }
   let trials = 0
-  for (const candidate of bridges(dividers, p)) {
+  for (const candidate of gapBridges(dividers, gapRadius, p)) {
     if (++trials > maxTrials) break
     candidates.push(candidate)
     const after = trial([candidate])

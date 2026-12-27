@@ -1,3 +1,4 @@
+import { toolTitle } from '../tool-labels.js'
 import { icon } from '../icons.js'
 import { createControls } from './controls.js'
 import { filePanel, exportPanel, soundPanel } from './file.js'
@@ -7,6 +8,7 @@ import { boardPanel } from './board.js'
 import { colorPanel, bindColorInputs } from './color.js'
 import { bindTextPanel } from './text.js'
 import { bindGeometry } from './geometry.js'
+import { studioTitle } from '../../watercolor/panel.js'
 
 const panels = {
   file: {
@@ -45,7 +47,7 @@ export function positionToolPanel(panel) {
 }
 
 export function showPanels(context) {
-  const { state, panel, tools, open, close } = context
+  const { state, panel, open, close } = context
   const key = state.panel
   panel.style.translate = ''
   if (key !== 'layers' || panel.hidden || panel.dataset.pos !== 'layers') {
@@ -60,7 +62,14 @@ export function showPanels(context) {
     (key === 'tool' && state.tool === 'transform' ? dividerSelectionControls(state) : '')
   const isText =
     key === 'tool' && (state.tool === 'text' || (state.tool === 'transform' && context.selected()?.text))
-  const heading = isText ? '텍스트' : key === 'tool' ? tools[state.tool] : title
+  const wash = key === 'tool' && state.tool === 'wash'
+  const heading = wash
+    ? studioTitle(state.wash)
+    : isText
+      ? '텍스트'
+      : key === 'tool'
+        ? toolTitle(state.tool)
+        : title
   const closeButton = controls.cmd(icon('X', 18), close, 'panel-close', '닫기')
   const jump = (selector, symbol, label, target = 'button') =>
     controls.cmd(
@@ -79,7 +88,9 @@ export function showPanels(context) {
         jump('.menu-settings', 'Settings2', '화면 설정', '.segment .active')
       : key === 'tool' && state.tool === 'sketch'
         ? jump('.sketch-insert', 'Plus', '삽입')
-        : ''
+        : wash
+          ? jump('.wash-mixer', 'Palette', '혼색판', 'canvas')
+          : ''
   const settingsKey = key === 'tool' ? `${state.tool}:${isText}` : ''
   const collapsed =
     !panel.hidden &&

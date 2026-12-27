@@ -2,6 +2,7 @@ import { local } from './model.js'
 import { bitmap, path, paintPath } from './canvas.js'
 import { evaluate } from './object.js'
 import { geometry } from './geometry.js'
+import { rasterImage } from './raster.js'
 import { clippingBaseBelow, layerEditable, layerVisible } from './hierarchy.js'
 
 export const bounds = (item) => geometry(item).bounds
@@ -12,6 +13,16 @@ let scratch
 function pick(i, q, margin, textBox) {
   const view = evaluate(i)
   const { x, y } = q
+  if (i.wash) {
+    if (x < 0 || y < 0 || x >= i.rasterWidth || y >= i.rasterHeight) return
+    const entry = rasterImage(i)
+    if (!entry.ready) return
+    // The square is only a storage boundary. Transparent paper should let
+    // the pointer reach the drawing underneath it.
+    scratch.clearRect(0, 0, 1, 1)
+    scratch.drawImage(entry.image, Math.floor(x), Math.floor(y), 1, 1, 0, 0, 1, 1)
+    if (!scratch.getImageData(0, 0, 1, 1).data[3]) return
+  }
   const inside = (shape) => scratch.isPointInPath(paintPath(shape), x, y, shape.rule)
   if (view.geometry.hardCuts.some((d) => scratch.isPointInPath(path(d), x, y, 'evenodd'))) return
   // The fringe and any partially erased center are still selectable.

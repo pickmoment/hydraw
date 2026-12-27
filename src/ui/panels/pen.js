@@ -102,7 +102,7 @@ export function sketchSettings(context, controls) {
     '<section class="sketch-insert"><h3>밑그림 추가</h3>' +
     sketchSources +
     `<button class="soft" data-action="load:sketch">${icon('Scan', 16)}이미지로 밑그림 만들기</button></section>`
-  let body = ''
+  let body = s.fromStudio ? '<button class="soft" data-action="tool:wash">화실로 돌아가기</button>' : ''
   if (!s.showDividers) body += '<button class="soft" data-action="toggleSketch">밑그림 선 표시</button>'
   body +=
     '<div class="segment">' +

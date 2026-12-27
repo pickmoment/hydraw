@@ -22,6 +22,7 @@ export function featureChunk(id) {
   if (source.startsWith('shared/')) return 'scene'
   if (source.startsWith('figure/')) return 'figure'
   if (source.startsWith('solid/')) return 'solid'
+  if (source.startsWith('watercolor/')) return 'watercolor'
   const domain = source.split('/')[0]
   return ['geometry', 'scene', 'effects', 'audio', 'ui', 'input', 'artwork', 'storage'].includes(domain)
     ? domain

@@ -101,9 +101,6 @@
     width: 20px;
     height: 20px;
   }
-  #dock [data-action='tool:touch'] {
-    flex-grow: 1.25;
-  }
   #zoom {
     top: 10px;
     left: 10px;

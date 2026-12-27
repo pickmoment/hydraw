@@ -8,7 +8,18 @@ export function createViewport({ stage, paper, view, getDoc, paint, overlay }) {
     const { left, top } = stage.getBoundingClientRect()
     return { x: (p.x - left - view.x) / view.s, y: (p.y - top - view.y) / view.s }
   }
-  const coords = (e) => screen(point(e))
+  function rotated(p, angle) {
+    if (!angle) return p
+    const { width, height } = getDoc()
+    const radians = (angle * Math.PI) / 180
+    const x = p.x - width / 2,
+      y = p.y - height / 2
+    return {
+      x: width / 2 + x * Math.cos(radians) - y * Math.sin(radians),
+      y: height / 2 + x * Math.sin(radians) + y * Math.cos(radians),
+    }
+  }
+  const coords = (e) => rotated(screen(point(e)), -view.rotation)
   let minScale = 0.08,
     maxScale = 6,
     fitted = true,
@@ -26,6 +37,7 @@ export function createViewport({ stage, paper, view, getDoc, paint, overlay }) {
       height: height * view.s + 'px',
       top: view.y + 'px',
       left: view.x + 'px',
+      rotate: view.rotation ? view.rotation + 'deg' : '',
     })
     const percent = document.querySelector('.pct')
     percent.textContent = Math.round(view.s * 100) + '%'
@@ -60,7 +72,13 @@ export function createViewport({ stage, paper, view, getDoc, paint, overlay }) {
   }
   function fit(area = workspace()) {
     const { width, height } = getDoc()
-    view.s = Math.min(Math.max(1, area.w - area.margin * 2) / width, area.h / height)
+    const radians = ((view.rotation || 0) * Math.PI) / 180
+    const cos = Math.abs(Math.cos(radians)),
+      sin = Math.abs(Math.sin(radians))
+    view.s = Math.min(
+      Math.max(1, area.w - area.margin * 2) / (width * cos + height * sin),
+      area.h / (height * cos + width * sin),
+    )
     minScale = Math.min(0.08, view.s / 6)
     maxScale = Math.max(6, view.s * 6)
     view.x = area.x + (area.w - width * view.s) / 2
@@ -76,7 +94,8 @@ export function createViewport({ stage, paper, view, getDoc, paint, overlay }) {
       top = Infinity,
       right = -Infinity,
       bottom = -Infinity
-    for (const { x, y } of points) {
+    for (const pt of points) {
+      const { x, y } = rotated(pt, view.rotation)
       left = Math.min(x, left)
       top = Math.min(y, top)
       right = Math.max(x, right)
@@ -112,5 +131,10 @@ export function createViewport({ stage, paper, view, getDoc, paint, overlay }) {
     draw(area)
   }
 
-  return { layout, coords, fit, fitPoints, zoom, zoomScale, reflow }
+  function rotate(angle) {
+    view.rotation = angle
+    if (fitted) return fit()
+    draw()
+  }
+  return { layout, coords, fit, fitPoints, zoom, zoomScale, reflow, rotate }
 }

@@ -8,6 +8,7 @@ import { escape as esc } from '../shared/escape.js'
 import { dist } from './coordinates.js'
 import { ruledLine, rulerActive } from './perspective.js'
 import { dividerSection } from '../geometry/divider-section.js'
+import { studioBoundary } from '../watercolor/guides.js'
 import { connectedDividers, endpoint, snapPoint, nearestDivider } from '../geometry/divider-snap.js'
 
 export const dividerRadius = 9
@@ -24,7 +25,7 @@ export function sketchGuide(s, px) {
     if (!s.showDividers || !layerVisible(layer) || !layer.dividers?.length) continue
     const current = layer === s.currentLayer
     const hit = s.traceHit?.layer === layer ? s.traceHit : null
-    html += `<g opacity="${layer.opacity}">`
+    html += `<g opacity="${layer.opacity * (s.tool === 'wash' ? s.wash.guideOpacity : 1)}">`
     for (const [j, d] of layer.dividers.entries()) {
       if (current && s.dividerDraft && s.dividerEdit?.index === j) continue
       const pieces = current && s.dividerCuts?.get(j)
@@ -37,6 +38,11 @@ export function sketchGuide(s, px) {
         )
     }
     html += '</g>'
+  }
+  if (s.tool === 'wash' && s.showDividers && s.wash.guide === 'area') {
+    const { joins } = studioBoundary(s.doc.layers, s.wash.guideGap)
+    if (joins.length)
+      html += `<path data-studio-joins="" d="${joins.join('')}" fill="none" stroke="#ea7918" stroke-width="${2.5 * px}" stroke-linecap="round" opacity="${s.wash.guideOpacity}"/>`
   }
   if (s.traceHit?.section)
     html += `<path data-divider-section="" d="${esc(s.traceHit.section.d)}" fill="none" stroke="${s.eraseDivider ? '#e44e36' : '#3847e5'}" stroke-width="${3.6 * px}" stroke-linecap="round"/>`
@@ -88,7 +94,12 @@ export function createSketch(
     if (!s.showDividers || (erase && !layerEditable(s.currentLayer))) return null
     let found = null
     let radius = tolerance / s.view.s
-    for (const layer of erase ? [s.currentLayer] : s.traceLayers) {
+    const studio = s.tool === 'wash'
+    for (const layer of erase
+      ? [s.currentLayer]
+      : studio
+        ? s.doc.layers.filter(layerVisible)
+        : s.traceLayers) {
       if (!layer.dividers?.length) continue
       const match = nearestDivider(layer.dividers, p, radius)
       if (match) {
@@ -96,6 +107,7 @@ export function createSketch(
         found = { layer, index: match.index }
       }
     }
+    if (studio) return found
     if (found && (erase || s.traceStyle === 'section')) {
       found.section = dividerSection(found.layer.dividers, found.index, p, 2 / s.view.s, {
         allowWhole: !erase,

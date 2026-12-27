@@ -18,6 +18,7 @@ import { showLayerTransfer } from '../ui/dialogs.js'
 import { showSaveSketchElement } from '../ui/sketches.js'
 import { alignEndpoints } from '../geometry/divider-snap.js'
 import { createDrawingActions } from './drawing-actions.js'
+import { chooseMedium } from '../watercolor/panel.js'
 
 export function createActions(context) {
   const {
@@ -60,6 +61,12 @@ export function createActions(context) {
     const start = layer.dividers?.length ?? 0
     layer.dividers = [...(layer.dividers ?? []), ...paths]
     if (!state.showDividers) toggleSketch()
+    if (state.tool === 'wash') {
+      commit()
+      panels()
+      document.querySelector('#art').focus({ preventScroll: true })
+      return
+    }
     tool('transform')
     selectDividers(
       state,
@@ -80,7 +87,11 @@ export function createActions(context) {
     const paths = placeDividers(dividers, doc, ratio, size)
     if (view?.perspective) state.perspective = solidRuler(view, size, doc)
     addGuides(paths)
-    notify('추가한 점선을 끌어 옮기거나 모서리로 크기를 조절하세요.')
+    notify(
+      state.tool === 'wash'
+        ? '밑그림을 추가했어요. 선 따라 또는 영역 안으로 칠해 보세요.'
+        : '추가한 점선을 끌어 옮기거나 모서리로 크기를 조절하세요.',
+    )
   }
 
   return async function action(key) {
@@ -185,8 +196,23 @@ export function createActions(context) {
         order?.querySelector('button:enabled')?.focus({ preventScroll: true })
         break
       }
+      case 'studio': {
+        chooseMedium(state.wash, v)
+        tool('wash')
+        if (!document.querySelector('#inspector').offsetWidth) open('tool')
+        const title = document.querySelector('.studio-current')
+        title?.scrollIntoView({ block: 'nearest' })
+        title?.focus({ preventScroll: true })
+        break
+      }
+      case 'paintMode':
+        if (state.tool !== v) {
+          tool(v, false, state.panel === 'tool')
+          document.querySelector(`[data-action="paintMode:${v}"]`)?.focus({ preventScroll: true })
+        }
+        break
       case 'tool':
-        tool(v, true)
+        tool(v === 'fill' && state.tool === 'touch' ? 'touch' : v, true)
         break
       case 'color':
         color(v)

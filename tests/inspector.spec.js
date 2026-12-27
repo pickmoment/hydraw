@@ -8,9 +8,9 @@ test('sketch tool label fits the toolbar and opens the matching options', async 
     '선택',
     '밑그림',
     '펜',
-    '채우기',
-    '붓결',
+    '채색',
     '텍스트',
+    '화실',
     '지우개',
   ])
   await sketch.click()
@@ -22,6 +22,23 @@ test('sketch tool label fits the toolbar and opens the matching options', async 
   }
   await sketch.click()
   await expect(page.locator('#panel h2')).toHaveText('밑그림')
+})
+
+test('coloring groups fill and grain while keeping both shortcuts', async ({ page }) => {
+  await setup(page)
+  const mode = page.getByRole('group', { name: '채색 도구' })
+  const dock = page.locator('#dock .tool.active')
+  await page.keyboard.press('r')
+  await expect(dock).toHaveText('채색')
+  await expect(page.locator('#properties h2')).toHaveText('채색')
+  await expect(mode.locator('.active')).toHaveText('붓결')
+  await mode.getByRole('button', { name: '채우기' }).click()
+  await expect(mode.locator('.active')).toHaveText('채우기')
+  await mode.getByRole('button', { name: '붓결' }).click()
+  await expect(page.locator('.touch-preview')).toBeVisible()
+  await page.keyboard.press('f')
+  await expect(mode.locator('.active')).toHaveText('채우기')
+  await expect(dock).toHaveText('채색')
 })
 
 test('the docked rail spans the workspace and the adjacent gutter supports panning', async ({
@@ -75,7 +92,8 @@ test('narrow desktop settings keep controls inside the available width', async (
   await page.goto('/')
   const panel = page.locator('#panel')
   for (const tool of ['pen', 'sketch', 'transform', 'fill', 'touch', 'eraser', 'text']) {
-    await page.locator('[data-action="tool:' + tool + '"]').click()
+    if (tool === 'touch') await panel.locator('[data-action="paintMode:touch"]').click()
+    else await page.locator('[data-action="tool:' + tool + '"]').click()
     await toolOptions(page)
     if (tool === 'text') {
       await page.locator('.font-picker summary').click()

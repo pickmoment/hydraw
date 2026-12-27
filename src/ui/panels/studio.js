@@ -2,11 +2,13 @@ import { $, btn } from '../dom.js'
 import { icon } from '../icons.js'
 import { createControls } from './controls.js'
 import { bindTextPanel } from './text.js'
+import { toolTitle } from '../tool-labels.js'
 import { toolPanel, dividerSelectionControls } from './tools.js'
 import { geometryFields, bindGeometry } from './geometry.js'
 import { pickerHex } from '../../scene/gradient.js'
 import { fingerPreferences } from './finger.js'
 import { fillCursorModes, fillCursorPositions } from './fill.js'
+import { studioTitle } from '../../watercolor/panel.js'
 
 const storageKey = 'hydraw-studio-view'
 const desktop = matchMedia('(min-width: 900px) and (min-height: 600px)')
@@ -73,6 +75,7 @@ export function createStudio(context, panels) {
     if (!s.showDividers) {
       input.sketch.clear()
       s.traceMode = false
+      s.wash.guide = 'free'
       s.eraseDivider = false
       if (s.picking === 'dividers') s.picking = false
       if (s.dividerSelection.length) {
@@ -83,7 +86,7 @@ export function createStudio(context, panels) {
     sketchStatus()
     save()
     input.overlay()
-    if (s.sketching || s.tool === 'pen' || s.tool === 'transform' || s.tool === 'fill') panels()
+    if (s.sketching || ['pen', 'transform', 'fill', 'wash'].includes(s.tool)) panels()
   }
   function save() {
     try {
@@ -221,7 +224,7 @@ export function createStudio(context, panels) {
       ? controls.cmd(icon('X', 17), close, 'panel-close', '닫기')
       : btn('panel:tool', 'Settings2', '세부 설정으로 이동', 'detail-button', 17)
     properties.innerHTML =
-      `<div class="line properties-heading"><h2${inline ? ' id="panel-title"' : ''}>${tools[s.tool]}</h2>
+      `<div class="line properties-heading"><h2${inline ? ' id="panel-title"' : ''}>${s.tool === 'wash' ? studioTitle(s.wash) : toolTitle(s.tool)}</h2>
       <div class="row"><kbd>${s.keys[s.tool]}</kbd>${headingButton}</div></div>` +
       settings +
       (transform ? dividerSelectionControls(s) : '')

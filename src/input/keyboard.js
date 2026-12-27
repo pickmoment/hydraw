@@ -1,10 +1,10 @@
-function navigateButtons(e, buttons, toolbar = false) {
+function navigateButtons(e, buttons, toolbar = false, columns = 1) {
   const index = buttons.indexOf(e.target)
   const next = {
     Home: 0,
     End: buttons.length - 1,
-    ArrowUp: index - 1,
-    ArrowDown: index + 1,
+    ArrowUp: index - columns,
+    ArrowDown: index + columns,
     ArrowLeft: index - 1,
     ArrowRight: index + 1,
   }[e.key]
@@ -41,6 +41,12 @@ export function bindKeyboard({
       e.altKey
     )
       return
+    // Leave Escape and activation to the native popover, even over a tool panel.
+    const media = document.getElementById('studio-media')
+    if (media?.matches(':popover-open')) {
+      navigateButtons(e, [...media.querySelectorAll('button')], false, 3)
+      return
+    }
     if (e.key === 'Enter' && e.target.id === 'art' && parts?.().armed) {
       e.preventDefault()
       if (!e.repeat) parts().place({ x: s.doc.width / 2, y: s.doc.height / 2 })

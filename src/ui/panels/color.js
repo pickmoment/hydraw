@@ -141,7 +141,7 @@ export function colorPanel(context, controls) {
   const gradient = gradientSettings(items, context, controls)
   if (items.some((item) => item.gradient)) return gradient
   const doc = s.doc
-  const hex = pickerHex(s.color)
+  const hex = pickerHex(s.tool === 'wash' ? s.wash.color : s.color)
   const vals = hsv(hex)
   let body =
     gradient +
@@ -178,7 +178,7 @@ export function colorPanel(context, controls) {
             esc(c) +
             ';border:1px solid #2030471a;border-radius:50%;width:26px;height:26px"></i>',
           () => {
-            doc.palette[doc.palette.length - 1 - j] = s.color
+            doc.palette[doc.palette.length - 1 - j] = s.tool === 'wash' ? s.wash.color : s.color
             commit()
             reopen()
           },
@@ -213,7 +213,7 @@ export function bindColorInputs({ state, color, colors, commit }, { $, reopen, s
   }
   if (!$('#hex')) return
   colors()
-  previewColor($, pickerValues($), pickerHex(state.color))
+  previewColor($, pickerValues($), pickerHex(state.tool === 'wash' ? state.wash.color : state.color))
   const field = $('.color-field')
   const [, saturation, brightness] = $('.color-picker').querySelectorAll('[data-range]')
   function move(e) {

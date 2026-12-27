@@ -17,6 +17,7 @@ export function icon(name, s = 20) {
 const symbols = {
   transform: 'MousePointer2',
   pen: 'PenTool',
+  wash: 'Paintbrush',
   sketch: 'PencilRuler',
   fill: 'PaintBucket',
   touch: 'Brush',

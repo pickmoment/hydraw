@@ -36,11 +36,13 @@ export function createFingerInput({
     dy = -Math.cos(radians) * distance
     top = stage.offsetTop
     const diameter =
-      state.tool === 'touch'
-        ? state.touchSize
-        : state.tool === 'eraser' && state.eraseMode === 'stroke'
-          ? state.eraser
-          : 0
+      state.tool === 'wash'
+        ? state.wash.size
+        : state.tool === 'touch'
+          ? state.touchSize
+          : state.tool === 'eraser' && state.eraseMode === 'stroke'
+            ? state.eraser
+            : 0
     tip.classList.toggle('brush', !!diameter)
     if (diameter) tip.style.setProperty('--diameter', diameter * state.view.s + 'px')
   }

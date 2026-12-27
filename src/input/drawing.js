@@ -106,6 +106,10 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
   }
   function removeAt(p) {
     const target = hit(s.doc, p, s.pin)
+    if (target?.i.wash) {
+      notify('화실에서 칠한 부분은 부분 지우개나 수채화의 휴지로 지워 주세요.')
+      return
+    }
     if (target && (!s.editingSelection || s.ids.has(target.i.id)))
       target.l.items.splice(target.l.items.indexOf(target.i), 1)
   }

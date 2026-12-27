@@ -22,7 +22,7 @@
   position: relative;
   flex-direction: column;
   width: 100%;
-  height: clamp(48px, 7vh, 58px);
+  height: clamp(46px, 7vh, 58px);
   gap: 3px;
   border-radius: 9px;
   font-size: 12px;
@@ -89,9 +89,6 @@
 }
 #dock button[aria-expanded='true'] .tool-settings-hint svg {
   transform: rotate(180deg);
-}
-#dock [data-action='tool:touch'] span {
-  font-size: 0.9em;
 }
 #dock .tool[data-action='tool:transform'] > svg {
   fill: currentColor;

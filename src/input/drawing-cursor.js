@@ -1,4 +1,12 @@
-import { drawModes, fillModes, fillScopes, fillBoundaries, tools } from '../ui/tool-labels.js'
+import {
+  drawModes,
+  fillModes,
+  fillScopes,
+  fillBoundaries,
+  tools,
+  brushName,
+  studioDetail,
+} from '../ui/tool-labels.js'
 import { resolveFillReference } from '../scene/fill-reference.js'
 import { looks, media } from '../effects/materials.js'
 import { pickerHex } from '../scene/gradient.js'
@@ -98,7 +106,7 @@ export function createDrawingCursor({ state, stage, art, coords, isDrawing, susp
       pointerIcon.innerHTML = pen ? icon('Pencil', pointerSize) : toolArt(tool, pointerSize)
       stamp.style.display = pen ? '' : 'none'
       marker.setAttribute('display', pen ? 'none' : 'inline')
-      cursor.classList.toggle('brush', tool === 'touch')
+      cursor.classList.toggle('brush', tool === 'touch' || tool === 'wash')
       fillInfo.hidden = tool !== 'fill'
       if (tool !== 'fill') {
         label.hidden = false
@@ -204,6 +212,22 @@ export function createDrawingCursor({ state, stage, art, coords, isDrawing, susp
   }
 
   function updateMarker(refresh) {
+    if (state.tool === 'wash') {
+      const { size, color, tip, water } = state.wash
+      const diameter = size * state.view.s
+      if (refresh || lastTool !== 'wash') {
+        cursor.style.setProperty('--brush-size', diameter + 'px')
+        marker.setAttribute('r', 3)
+        marker.setAttribute('stroke', 'white')
+        marker.setAttribute('fill', tip === 'water' ? '#67bed9' : tip === 'tissue' ? '#888' : color)
+        updateTool(
+          'wash',
+          brushName(state.wash),
+          size + ' px · ' + studioDetail[state.wash.medium] + ' ' + percent(water),
+        )
+      }
+      return Math.min(diameter / Math.SQRT2 / 2, 90)
+    }
     if (state.tool === 'touch') {
       const size = state.touchSize * state.view.s
       if (refresh || lastTool !== 'touch') {
@@ -279,7 +303,7 @@ export function createDrawingCursor({ state, stage, art, coords, isDrawing, susp
     if (
       !pointer ||
       state.editingProperties ||
-      (!pen && !state.sketching && state.tool !== 'fill' && state.tool !== 'touch') ||
+      (!pen && !state.sketching && !['fill', 'touch', 'wash'].includes(state.tool)) ||
       suspended()
     ) {
       show(false)

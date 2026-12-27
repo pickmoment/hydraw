@@ -24,6 +24,8 @@ import { initFonts } from './text/fonts.js'
 import { selectedItems } from './scene/selection.js'
 import { paintFaces, changeFaces, tintSelection } from './scene/selected-paint.js'
 import { isPen } from './scene/source.js'
+import { pickerHex } from './scene/gradient.js'
+import { createStudioMenu, loadPigment } from './watercolor/panel.js'
 
 const installButton = createInstallButton()
 const state = createState(project(templates[0]))
@@ -125,6 +127,7 @@ const input = setupInput({
 })
 const context = {
   state,
+  dialog,
   installButton,
   getFrame: () => drawings.history.frame,
   panel,
@@ -147,6 +150,7 @@ const context = {
   summary,
 }
 const studio = createStudio(context, panels)
+createStudioMenu(state)
 context.toggleSketch = studio.toggleSketch
 context.preference = studio.preference
 $('#inspector').addEventListener('input', summary)
@@ -358,7 +362,7 @@ function resetTool() {
   state.selected = null
   tool(defaultTool)
 }
-function tool(t, explicit = false) {
+function tool(t, explicit = false, keepSettings = false) {
   if ((t !== 'transform' || explicit) && parts.isOpen()) parts.close()
   if (state.dividerSelection.length && t !== state.tool) notify('')
   if (state.curve && t !== state.tool) input.curve.finish()
@@ -385,16 +389,26 @@ function tool(t, explicit = false) {
     (t !== 'fill' || (!selected()?.text && paintFaces(state).length > 0))
   if (t !== 'transform' && !edit) state.selected = null
   state.editingSelection = !!edit
+  state.fromStudio = t === 'sketch' && state.tool === 'wash'
   state.tool = t
+  if (t !== 'wash' && state.view.rotation) input.rotate(0)
   state.mode = 'move'
   state.picking = false
-  if (t === 'text' || (state.editingProperties && !$('#inspector').offsetWidth)) open('tool')
+  if (keepSettings || t === 'text' || (state.editingProperties && !$('#inspector').offsetWidth))
+    open('tool')
   else close()
   if (explicit && !state.panel && !$('#inspector').offsetWidth)
     hintOnce('settings', '선택한 도구를 한 번 더 누르면 설정이 열려요.')
   input.overlay()
 }
 function color(c) {
+  if (state.tool === 'wash') {
+    loadPigment(state.wash, pickerHex(c))
+    if (state.panel !== 'color') panels()
+    input.overlay()
+    dock()
+    return
+  }
   rememberColor(state.color)
   rememberColor(c)
   state.color = c
@@ -502,6 +516,7 @@ function displayDoc(doc, nextTool = defaultTool, persist = true) {
   input.fill.clear()
   input.sketch.clear()
   state.doc = doc
+  state.wash.guide = 'free'
   state.color = ink
   state.sym = false
   state.symOrigin = null
@@ -548,7 +563,7 @@ document.addEventListener('click', (e) => {
     !panel.hidden && panel.classList.contains('popover') && !e.composedPath().includes(panel)
   const previous = state.panel
   const b = e.target.closest('[data-action]')
-  if (b && !b.disabled) {
+  if (b && !b.disabled && !b.hasAttribute('popovertarget')) {
     input.cancelFinger()
     action(b.dataset.action)
     if (e.detail && b.dataset.action.startsWith('tool:') && !input.text.active)

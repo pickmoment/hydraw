@@ -14,6 +14,7 @@ export {
   MousePointer2,
   PenTool,
   PaintBucket,
+  Paintbrush,
   Brush,
   Eraser,
   Ellipsis,

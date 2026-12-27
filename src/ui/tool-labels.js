@@ -9,5 +9,62 @@ export const tools = {
   fill: '채우기',
   touch: '붓결',
   text: '텍스트',
+  wash: '화실',
   eraser: '지우개',
+}
+export function toolTitle(tool) {
+  return tool === 'fill' || tool === 'touch' ? '채색' : tools[tool]
+}
+export const washTips = {
+  round: '둥근붓',
+  flat: '납작붓',
+  fine: '세필붓',
+  dry: '마른붓',
+  water: '물붓',
+  tissue: '휴지',
+  oilRound: '둥근붓',
+  oilFlat: '납작붓',
+  knife: '나이프',
+  scrape: '긁기',
+  tube: '튜브',
+  ink: '먹붓',
+  pastel: '파스텔',
+  charcoal: '목탄',
+  smudge: '손가락',
+  roller: '롤러',
+  carve: '조각도',
+  stamp: '찍기',
+  spray: '분사',
+  drip: '흘림',
+  glass: '유리',
+  ceramic: '도자기',
+  stone: '돌',
+  tape: '테이프',
+  peel: '떼기',
+}
+
+export const studios = {
+  watercolor: '수채화',
+  oil: '유화',
+  ink: '동양화',
+  pastel: '파스텔·목탄',
+  acrylic: '아크릴화',
+  gouache: '과슈',
+  print: '판화',
+  spray: '스프레이',
+  mosaic: '모자이크',
+}
+export const studioDetail = {
+  watercolor: '물기',
+  oil: '혼색',
+  ink: '번짐',
+  pastel: '거칠기',
+  acrylic: '캔버스 결',
+  gouache: '물기',
+  print: '잉크 얼룩',
+  spray: '분사 거리',
+  mosaic: '색 변화',
+}
+export function brushName({ medium, tip }) {
+  return medium === 'ink' && tip === 'dry' ? '갈필' : washTips[tip]
 }

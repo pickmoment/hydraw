@@ -117,6 +117,10 @@ function validItem(i) {
     i.erase === undefined &&
     validSource(i) &&
     optional(i.bucket, bool) &&
+    (i.wash === undefined || (i.wash === true && !!i.raster)) &&
+    (i.relief === undefined ||
+      (i.wash && string(i.relief) && /^data:image\/png;base64,[a-z0-9+/]+=*$/i.test(i.relief))) &&
+    (i.light === undefined || (i.wash && Number.isFinite(i.light) && i.light >= 0 && i.light <= 360)) &&
     string(i.d) &&
     optionalPaint(i.fill) &&
     optionalPaint(i.stroke) &&

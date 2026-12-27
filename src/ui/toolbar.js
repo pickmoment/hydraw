@@ -1,4 +1,5 @@
 import { icon, toolArt } from './icons.js'
+import { brushName, toolTitle } from './tool-labels.js'
 import { $, btn } from './dom.js'
 import { escape as esc } from '../shared/escape.js'
 import { sound } from '../audio/sound.js'
@@ -148,6 +149,7 @@ export function createToolbar({ state, session, tools, activeLayer }) {
     const t = state.tool
     const size = {
       pen: state.pen.size,
+      wash: state.wash.tip === 'stamp' ? null : state.wash.size,
       sketch: state.pen.size,
       touch: state.touchSize,
       eraser: state.eraseMode === 'stroke' ? state.eraser : null,
@@ -156,9 +158,11 @@ export function createToolbar({ state, session, tools, activeLayer }) {
     const label =
       t === 'pen'
         ? penPresets[state.pen.tip]?.label
-        : t === 'eraser' && state.eraseMode === 'object'
-          ? '도형 지우기'
-          : tools[t]
+        : t === 'wash'
+          ? brushName(state.wash)
+          : t === 'eraser' && state.eraseMode === 'object'
+            ? '도형 지우기'
+            : tools[t]
     const value = state.editingSelection
       ? tools[t] + ' · 선택 편집'
       : state.faceSelection
@@ -172,6 +176,7 @@ export function createToolbar({ state, session, tools, activeLayer }) {
       if (!button.childElementCount)
         button.innerHTML = icon('SlidersHorizontal', 15) + '<span></span>' + icon('ChevronDown', 13)
       if (button.children[1].textContent !== value) button.children[1].textContent = value
+      button.firstElementChild.style.color = t === 'wash' ? state.wash.color : ''
       button.title = tools[t] + ' 설정'
       button.setAttribute('aria-label', value === tools[t] ? button.title : value + ' · ' + button.title)
       button.setAttribute('aria-controls', 'panel')
@@ -181,13 +186,15 @@ export function createToolbar({ state, session, tools, activeLayer }) {
   const bar = $('#dock')
   bar.innerHTML =
     Object.keys(tools)
+      .filter((k) => k !== 'touch')
       .map(
         (k) =>
-          `<button class="tool" data-action="tool:${k}">${toolArt(k)}<span>${tools[k]}</span><i class="tool-settings-hint" aria-hidden="true">${icon('ChevronDown', 11)}</i></button>`,
+          `<button class="tool" data-action="tool:${k}">${toolArt(k)}<span>${toolTitle(k)}</span><i class="tool-settings-hint" aria-hidden="true">${icon('ChevronDown', 11)}</i></button>`,
       )
       .join('') +
     `<button class="symmetry-tool" data-action="panel:sym" tabindex="-1" aria-label="대칭" aria-controls="panel">${icon('FlipHorizontal2', 21)}<span>대칭</span></button>`
   const toolButtons = [...bar.querySelectorAll('.tool')]
+  bar.querySelector('[data-action="tool:wash"]').setAttribute('popovertarget', 'studio-media')
   const sym = bar.querySelector('.symmetry-tool')
   let dockKey
   function dock() {
@@ -203,13 +210,24 @@ export function createToolbar({ state, session, tools, activeLayer }) {
     dockKey = key
     for (const button of toolButtons) {
       const k = button.dataset.action.slice(5)
-      const active = k === state.tool
+      const active = k === state.tool || (k === 'fill' && state.tool === 'touch')
       button.tabIndex = active ? 0 : -1
       button.classList.toggle('active', active)
       button.querySelector('.tool-settings-hint').hidden = !active
-      button.setAttribute('aria-keyshortcuts', state.keys[k])
+      button.setAttribute(
+        'aria-keyshortcuts',
+        k === 'fill' ? `${state.keys.fill} ${state.keys.touch}` : state.keys[k],
+      )
       button.setAttribute('aria-pressed', active)
-      button.title = `${tools[k]} (${state.keys[k]}) · 한 번 더 눌러 설정`
+      if (k === 'wash') {
+        button.title = `화실 (${state.keys[k]}) · 재료 선택`
+        button.setAttribute('aria-controls', 'studio-media')
+        continue
+      }
+      button.title =
+        k === 'fill'
+          ? `채색 · 채우기 (${state.keys.fill}) · 붓결 (${state.keys.touch}) · 한 번 더 눌러 설정`
+          : `${tools[k]} (${state.keys[k]}) · 한 번 더 눌러 설정`
       if (active) {
         button.setAttribute('aria-controls', 'panel')
         button.setAttribute('aria-expanded', state.panel === 'tool')

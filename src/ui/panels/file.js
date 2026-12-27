@@ -104,6 +104,6 @@ export function soundPanel({ rails }, { range, cmd, note, reopen }) {
       },
       'soft',
     ) +
-    note('펜의 속도에 맞춘 연필 소리와 채우기 효과음을 들을 수 있어요.')
+    note('재료와 속도에 따라 달라지는 붓질 소리와 붓 씻기, 채우기 효과음을 들을 수 있어요.')
   )
 }
