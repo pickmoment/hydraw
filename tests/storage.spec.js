@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import { setup, save } from './canvas-helpers.js'
+import { expectDamageSaved, setup, save } from './canvas-helpers.js'
 
 const saved = (page) => expect(page.locator('#status')).toHaveAttribute('title', /저장됨/)
 const list = (page) => page.locator('[data-action=drawingList]').first().click()
@@ -148,6 +148,7 @@ test('a damaged drawing stays downloadable while intact drawings remain editable
   await dot(page, 190)
   await expect(page.locator('#status')).toHaveAttribute('title', /복구/)
   const edited = await save(page)
+  await expectDamageSaved(page, original.drawings[0].id)
   await page.reload()
   await expect(title(page)).toHaveText('해안의 오후')
   expect(await save(page)).toEqual(edited)

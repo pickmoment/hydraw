@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import { save, setup } from './canvas-helpers.js'
+import { expectDamageSaved, save, setup } from './canvas-helpers.js'
 
 const saved = (page) => expect(page.locator('#status')).toHaveAttribute('title', /저장됨/)
 
@@ -88,7 +88,10 @@ test('a damaged inactive drawing is quarantined on first use and survives later 
   await page.keyboard.press('p')
   await page.locator('#art').click()
   await expect(page.locator('[data-action=undo]')).toBeEnabled()
+  await expectDamageSaved(page, id)
   await page.reload()
+  await expect(page.locator('#status')).toHaveAttribute('title', /복구/)
+  expect(await save(page)).toHaveLength(1)
   await page.locator('#status button').click()
   const [download] = await Promise.all([
     page.waitForEvent('download'),

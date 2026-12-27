@@ -70,6 +70,26 @@ export async function save(page) {
   return layers.flatMap((l) => l.items)
 }
 
+// The recovery warning hides the autosave status. Check the committed directory before reloading.
+export async function expectDamageSaved(page, id) {
+  const damaged = () =>
+    page.evaluate(async () => {
+      const read = (req) =>
+        new Promise((resolve, reject) => {
+          req.onsuccess = () => resolve(req.result)
+          req.onerror = () => reject(req.error)
+        })
+      const db = await read(indexedDB.open('hydraw-studio', 1))
+      try {
+        const store = db.transaction('local').objectStore('local')
+        return (await read(store.get('workspace'))).damaged
+      } finally {
+        db.close()
+      }
+    })
+  await expect.poll(damaged).toContain(id)
+}
+
 export async function openProjectFile(page, data) {
   await page.locator('#file').setInputFiles({
     name: 'drawing.hydraw',

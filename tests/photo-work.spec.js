@@ -131,6 +131,7 @@ test('photo-work import option and layer setting are usable offline on a narrow 
   expect(layers[0].items[0].workOnly).toBe(true)
   expect(await saveSVG(page)).not.toContain('<image ')
 
+  await expect(page.locator('#status')).toHaveAttribute('title', /저장됨/)
   await page.reload()
   await expect.poll(() => center(page.locator('#art'))).toEqual(red)
   await page.locator('#side .layer-button').click()
