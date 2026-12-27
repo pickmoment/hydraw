@@ -137,6 +137,11 @@ export function createActions(context) {
       case 'panel':
         open(state.panel === v ? '' : v)
         break
+      case 'finishWarp':
+        state.mode = 'move'
+        input.overlay()
+        panels()
+        break
       case 'selectionOrder': {
         open('tool')
         const order = document.querySelector('#panel .order-controls')

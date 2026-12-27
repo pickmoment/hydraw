@@ -28,7 +28,13 @@ export function transform(s, drag, p, e) {
   }
   const dx = p.x - drag.p.x,
     dy = p.y - drag.p.y
-  if (t === 'move') {
+  if (t === 'warp') {
+    if (!drag.moved && dist(drag.p, p) * s.view.s < 2) return
+    drag.moved = true
+    const delta = { x: h.origin.x + dx, y: h.origin.y + dy }
+    const paths = h.warp.apply(h.index, delta, drag.dividerPaths)
+    if (paths) s.currentLayer.dividers = paths
+  } else if (t === 'move') {
     const tx = s.snap ? Math.round(dx / 10) * 10 : dx,
       ty = s.snap ? Math.round(dy / 10) * 10 : dy
     apply(new DOMMatrix().translate(tx, ty))

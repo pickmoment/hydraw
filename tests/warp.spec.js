@@ -1,0 +1,95 @@
+import { test, expect } from '@playwright/test'
+import { setup, save, savedProject, openProjectFile, toolOptions } from './canvas-helpers.js'
+import { editablePath } from '../src/geometry/curves.js'
+
+const rect = '<rect x="300" y="250" width="600" height="400" fill="#ff0000"/>'
+const button = (page, name) => page.getByRole('button', { name, exact: true })
+
+test('warp has exclusive handles, keeps the cage across drags and commits one undo per drag', async ({
+  page,
+}) => {
+  const { click, drag } = await setup(page, rect, true)
+  await click(600, 450)
+  const scale = page.locator('[data-handle=scale]')
+  const warp = page.locator('[data-handle=warp]')
+  await expect(scale).toHaveCount(4)
+  await expect(warp).toHaveCount(0)
+  const [before] = await save(page)
+  await button(page, '뒤틀기').click()
+  await expect(warp).toHaveCount(8)
+  await expect(page.locator('[data-handle=rotate], [data-handle=scale]')).toHaveCount(0)
+  await expect(page.locator('[data-geometry]')).toHaveCount(0)
+  await drag(300, 250, 420, 320)
+  const [first] = await save(page)
+  expect(first.m).toEqual(before.m)
+  const corners = editablePath(first.d)[0].nodes
+  expect(corners).toHaveLength(4)
+  const original = editablePath(before.d)[0].nodes
+  const index = original.findIndex((p) => p.x === 300 && p.y === 250)
+  expect(corners[index].x).toBeCloseTo(420, -1)
+  expect(corners[index].y).toBeCloseTo(320, -1)
+  expect(corners.with(index, original[index])).toEqual(original)
+  await drag(660, 285, 660, 165)
+  const [second] = await save(page)
+  expect(second.d).toContain('C')
+  expect(editablePath(second.d)[0].nodes[index].x).toBe(corners[index].x)
+  await page.locator('[data-action=finishWarp]').click()
+  await expect(warp).toHaveCount(0)
+  await expect(scale).toHaveCount(4)
+  await expect(page.locator('[data-handle=rotate]')).toHaveCount(1)
+  await expect(page.locator('[data-geometry=W]')).toBeEnabled()
+  await drag(900, 650, 1000, 740)
+  const [resized] = await save(page)
+  expect(resized.d).toBe(second.d)
+  expect(resized.m).not.toEqual(second.m)
+  await page.keyboard.press('Control+z')
+  expect(await save(page)).toEqual([second])
+  await page.keyboard.press('Control+z')
+  expect(await save(page)).toEqual([first])
+  await page.keyboard.press('Control+y')
+  const { data } = await savedProject(page)
+  await openProjectFile(page, data)
+  expect(await save(page)).toEqual([second])
+})
+
+test('group warp shares one frame and preserves group membership', async ({ page }) => {
+  const { drag } = await setup(
+    page,
+    rect + '<rect x="300" y="250" width="300" height="200" fill="#00ff00"/>',
+  )
+  await page.keyboard.press('Control+a')
+  await page.keyboard.press('Control+g')
+  await button(page, '뒤틀기').click()
+  await drag(300, 250, 420, 330)
+  const [a, b] = await save(page)
+  expect(a.groups).toHaveLength(1)
+  expect(b.groups).toEqual(a.groups)
+  const p = editablePath(b.d)[0].nodes.find((p) => p.x > 600 && p.y > 450)
+  expect(p.x).toBeCloseTo(630, -1)
+  expect(p.y).toBeCloseTo(470, -1)
+})
+
+test('a flat sketch line bends on mobile and returns to node editing', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  const { click, drag } = await setup(page)
+  await page.keyboard.press('b')
+  await toolOptions(page)
+  await button(page, '직선').click()
+  await page.keyboard.press('Escape')
+  await drag(200, 450, 1000, 450)
+  await page.keyboard.press('v')
+  await click(600, 450)
+  await toolOptions(page)
+  await button(page, '뒤틀기').click()
+  await page.keyboard.press('Escape')
+  const grip = await page.locator('[data-handle=warp]').nth(4).boundingBox()
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(grip.x + grip.width / 2, grip.y - 55, { steps: 4 })
+  await page.mouse.up()
+  await expect(page.locator('[data-divider]')).toHaveAttribute('d', /C/)
+  await toolOptions(page)
+  await button(page, '노드 편집').click()
+  await expect(page.locator('[data-handle=warp]')).toHaveCount(0)
+  await expect(page.locator('[data-handle=node]')).toHaveCount(2)
+})

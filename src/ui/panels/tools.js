@@ -13,6 +13,7 @@ import { shapeActions } from './shapes.js'
 import { penSettings, dividerSnapOption, sketchSettings } from './pen.js'
 import { penPresets } from '../../geometry/pen-style.js'
 import { orderDirections, objectSelection } from '../../scene/selection.js'
+import { canWarp } from '../../scene/warp.js'
 import { geometryFields } from './geometry.js'
 import { selectionOptions, selectionTool } from './selected-paint.js'
 
@@ -122,6 +123,7 @@ export function toolPanel(context, controls, selectionOverview) {
       if (s.dividerSelection.length) return dividerOptions(item, context, controls)
       if (s.faceSelection) return selectionOptions(context, controls, [])
       const { items, count } = objectSelection(s)
+      if (s.mode === 'warp') return transformModes(items, context, controls)
       const overview = selectionOverview
         ? selectionOverview(controls, items)
         : items.length && s.mode === 'move'
@@ -150,7 +152,9 @@ export function toolPanel(context, controls, selectionOverview) {
       const order = orderControls(s, items)
       const actions = scope + commands + order
       if (item?.text) return overview + actions + editCut + textTransform(context, controls)
-      const settings = transformSettings(context, controls, item, actions, count)
+      const settings =
+        transformModes(items, context, controls) +
+        transformSettings(context, controls, item, actions, count)
       if ((item && s.mode === 'nodes') || s.ids.size > 1)
         return overview + settings + reduceOptions(items, context, controls)
       return (
@@ -225,24 +229,43 @@ export function dividerSelectionControls(s) {
   )
 }
 
+function transformModes(items, { state: s, input }, { segment, note }) {
+  if (!items.length || items.some((i) => i.raster || i.text)) return ''
+  const modes = { move: '이동' }
+  if (canWarp(items)) modes.warp = '뒤틀기'
+  if (items.length === 1) modes.nodes = '노드 편집'
+  const buttons = segment(modes, s.mode, (mode) => {
+    s.mode = mode
+    s.picking = s.hand = false
+    input.overlay()
+  })
+  return (
+    buttons +
+    (s.mode === 'warp'
+      ? note(
+          '네모를 끌면 모서리가 움직이고, 동그라미를 끌면 변이 휘어요. 크기 조절과 회전은 이동 모드에서 할 수 있어요.',
+        )
+      : '')
+  )
+}
+
 function dividerOptions(item, context, controls) {
-  const { state: s, input } = context
-  const { segment, note, row } = controls
+  const { state: s } = context
+  const { note, row } = controls
   const group = partAt(s.currentLayer, s.dividerSelection[0].index)
   const whole =
     group &&
     group.indices.length === s.dividerSelection.length &&
     s.dividerSelection.every((i) => group.indices.includes(i.index))
   const name = whole && '내 부품'
-  return (
+  const heading =
     (item
-      ? `<h3>${name || '밑그림 선 ' + (item.index + 1)}</h3>` +
-        segment({ move: '이동', nodes: '노드 편집' }, s.mode, (mode) => {
-          s.mode = mode
-          s.picking = false
-          input.overlay()
-        })
+      ? `<h3>${name || '밑그림 선 ' + (item.index + 1)}</h3>`
       : `<h3>${name ? name + ' · ' : ''}밑그림 선 ${s.dividerSelection.length}개 선택</h3>`) +
+    transformModes(s.dividerSelection, context, controls)
+  if (s.mode === 'warp') return heading
+  return (
+    heading +
     note(
       s.mode === 'move'
         ? '선택 테두리 안의 빈 곳을 끌어도 선이 함께 움직여요. 모서리로 크기를, 위쪽 점으로 회전을 조절하세요.'
@@ -294,8 +317,8 @@ function selectionScope({ state, preference }, { checkbox }) {
 }
 
 function transformSettings(context, controls, i, actions, count) {
-  const { state: s, paint, commit, input, btn } = context
-  const { range, segment, row, ico, cmd, note, reopen } = controls
+  const { state: s, paint, commit, btn } = context
+  const { range, row, ico, cmd, note, reopen } = controls
   const snap = () =>
     cmd(
       icon('Magnet', 16) + '격자 맞춤 · ' + (s.snap ? '켬' : '끔'),
@@ -333,10 +356,7 @@ function transformSettings(context, controls, i, actions, count) {
           ? '화실에서 칠한 그림의 위치, 크기와 회전을 조절할 수 있어요.'
           : '밑그림의 위치, 크기와 회전을 조절할 수 있어요.',
       )
-    : segment({ move: '이동', nodes: '노드 편집' }, s.mode, (k) => {
-        s.mode = k
-        input.overlay()
-      })
+    : ''
   if (s.mode === 'nodes') return body + nodeOptions(i, context, controls) + actions
   body += actions
   if (isPen(i)) body += penSettings(context, controls, i)

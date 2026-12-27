@@ -11,11 +11,59 @@ import { sketchGuide } from './sketch.js'
 import { perspectiveGuide } from './perspective.js'
 import { nodeOverlay, transformOverlay } from './smart-guides.js'
 import { frame, selectedItems, objectSelection, corners as itemCorners } from '../scene/selection.js'
+import { canWarp, createWarp } from '../scene/warp.js'
+
+// Keep the eight targets apart on thin lines, including rotated pen strokes.
+function warpCorners(items, px) {
+  const single = items.length === 1 ? items[0] : null
+  const corners = single ? itemCorners(single) : frame(items)
+  const { a, b, c, d } = matrix(single)
+  const padX = Math.max(0, 16 * px - dist(corners[0], corners[1]) / 2) / Math.hypot(a, b)
+  const padY = Math.max(0, 16 * px - dist(corners[0], corners[3]) / 2) / Math.hypot(c, d)
+  return corners.map((p, k) => {
+    const x = k === 0 || k === 3 ? -padX : padX
+    const y = k < 2 ? -padY : padY
+    return { x: p.x + a * x + c * y, y: p.y + b * x + d * y }
+  })
+}
+
+function warpOverlay(warp, px, handles) {
+  const { point, offsets } = warp
+  const corners = [point(0, 0), point(1, 0), point(1, 1), point(0, 1)]
+  const edges = [point(0.5, 0), point(1, 0.5), point(0.5, 1), point(0, 0.5)]
+  const pos = (p) => p.x + ' ' + p.y
+  // A line of constant u or v is quadratic. Pass through the actual
+  // midpoint of the deformed edge, not the Bézier control point.
+  const curve = (a, b, m) =>
+    'Q' + (2 * m.x - (a.x + b.x) / 2) + ' ' + (2 * m.y - (a.y + b.y) / 2) + ' ' + pos(b)
+  let border = 'M' + pos(corners[0])
+  let grid = ''
+  for (let k = 0; k < 4; k++) {
+    border += curve(corners[k], corners[(k + 1) % 4], edges[k])
+  }
+  for (const t of [1 / 3, 2 / 3]) {
+    grid += 'M' + pos(point(t, 0)) + curve(point(t, 0), point(t, 1), point(t, 0.5))
+    grid += 'M' + pos(point(0, t)) + curve(point(0, t), point(1, t), point(0.5, t))
+  }
+  let html = `<g stroke="#8544db" stroke-width="${1.6 * px}" fill="none">
+    <path data-warp-frame d="${border}Z"/>
+    <path d="${grid}" stroke-width="${px}" stroke-dasharray="${4 * px} ${3 * px}" opacity=".8"/>`
+  for (const [index, p] of corners.concat(edges).entries()) {
+    handles.push({ p, t: 'warp', warp, index, origin: offsets[index] })
+    html +=
+      index < 4
+        ? `<rect data-handle="warp" x="${p.x - 5.5 * px}" y="${p.y - 5.5 * px}" width="${11 * px}" height="${11 * px}" rx="${2 * px}" stroke="white" fill="#8544db"/>`
+        : `<circle data-handle="warp" cx="${p.x}" cy="${p.y}" r="${5 * px}" fill="white"/>`
+  }
+  return html + '</g>'
+}
+
 export function createGuides({ state: s, guide, art, selected }) {
   const view = s.view
   let handles = []
   let lastOverlay
   let moveFrame
+  let warp
   function handleAt(p, pointerType) {
     let closest
     let radius = (pointerType === 'touch' ? 17 : 10) / view.s
@@ -38,6 +86,10 @@ export function createGuides({ state: s, guide, art, selected }) {
   }
 
   function hover(p, shift) {
+    if (warp) {
+      art.style.setProperty('--art-cursor', handleAt(p) ? 'grab' : 'default')
+      return
+    }
     if (!moveFrame) return
     const move = !shift && insideFrame(p) && !handleAt(p)
     art.style.setProperty('--art-cursor', move ? 'move' : 'default')
@@ -94,17 +146,26 @@ export function createGuides({ state: s, guide, art, selected }) {
     const selection = s.tool === 'transform' && s.ids.size > 1 ? objectSelection(s) : null
     const items = guides ? s.dividerSelection : selection?.items
     const multi = items?.length > 1 ? items : null
+    if (s.mode === 'warp' && !canWarp(items ?? (i ? [i] : []))) s.mode = 'move'
+    if (s.mode !== 'warp') warp = null
+    const warping = s.mode === 'warp'
     const singleShape = !!i && !guides && s.mode === 'move' && !s.picking && !s.hand
     // A tapped guide starts in node mode. Until a node is picked, actions target the whole line.
     bar.hidden =
       !!s.marquee ||
-      (guides ? !!(s.picking || s.hand || s.nodeEdit?.selected.size) : !multi && !singleShape)
+      (warping
+        ? !!(s.picking || s.hand)
+        : guides
+          ? !!(s.picking || s.hand || s.nodeEdit?.selected.size)
+          : !multi && !singleShape)
     if (!bar.hidden) {
       const grouped = !!multi && selection?.count === 1
       bar.classList.toggle('single', singleShape)
-      bar.classList.toggle('guides', guides)
-      bar.querySelector('span').textContent =
-        (guides ? '밑그림 선 ' : '') + (multi?.length ?? 1) + '개 선택'
+      bar.classList.toggle('guides', guides && !warping)
+      bar.classList.toggle('warping', warping)
+      bar.querySelector('span').textContent = warping
+        ? '뒤틀기'
+        : (guides ? '밑그림 선 ' : '') + (multi?.length ?? 1) + '개 선택'
       bar.querySelector('[data-action="panel:tool"]').hidden = !guides
       bar.querySelector('[data-action=selectionOrder]').hidden = !singleShape
       bar.querySelector('[data-action=group]').hidden = singleShape || guides || grouped
@@ -152,7 +213,15 @@ export function createGuides({ state: s, guide, art, selected }) {
     if (s.tool === 'transform' && (i?.d || multi)) {
       const m = matrix(i),
         map = (p) => m.transformPoint(p)
-      if (multi || s.mode === 'move') {
+      if (warping) {
+        const targets = multi || [i]
+        if (!warp?.matches(targets)) warp = createWarp(targets, warpCorners(targets, px))
+        if (warp) html += warpOverlay(warp, px, handles)
+        bar.classList.toggle(
+          'lower',
+          handles.some(({ p }) => view.y + p.y * view.s < 120),
+        )
+      } else if (multi || s.mode === 'move') {
         const corners = multi ? frame(multi) : itemCorners(i)
         // Leave a grip on a horizontal or vertical guide, even at low zoom.
         if (s.dividerSelection.length) {

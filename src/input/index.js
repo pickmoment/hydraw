@@ -780,6 +780,7 @@ export function setupInput({
     }
   })
   stage.addEventListener('dblclick', (e) => {
+    if (s.mode === 'warp') return
     if (
       s.tool === 'transform' &&
       !space &&

@@ -66,6 +66,7 @@ export function createSelection(
     if (drag.canOffer && !s.ids.size && !s.dividerSelection.length) layerSelection.offer(drag.p)
   }
   function startTransform(base, handle) {
+    if (s.mode === 'warp' && !handle) return
     const items = selectedItems(s)
     const i = items[0]
     if (!i) return

@@ -304,6 +304,13 @@
   color: var(--blue);
   font-weight: 650;
 }
+#selection:not(.warping) [data-action='finishWarp'],
+#selection.warping button:not([data-action='finishWarp']) {
+  display: none;
+}
+#selection.warping span {
+  color: #8544db;
+}
 #selection [data-action='group'],
 #selection [data-action='ungroup'],
 #selection [data-action='panel:tool'],
