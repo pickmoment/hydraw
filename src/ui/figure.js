@@ -1,3 +1,4 @@
+import '../styles/figure.css'
 import {
   createRig,
   getDepth,

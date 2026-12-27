@@ -1,3 +1,5 @@
+import '../styles/solid.css'
+import { solidRuler } from '../solid/ruler.js'
 import { escape as esc } from '../shared/escape.js'
 import { createSolidSnap, solidGuides } from '../solid/alignment.js'
 import { mergeClay } from '../solid/clay.js'
@@ -383,7 +385,7 @@ function updateSliders(sliders, item, view, active, sameType) {
   }
 }
 
-export function openSolid({ modal, dialog, onApply, smartGuides = true }) {
+export function openSolid({ modal, dialog, doc, onApply, smartGuides = true }) {
   dialog('입체 모형', workspace())
   const editor = modal.querySelector('.solid-editor')
   const find = (selector) => editor.querySelector(selector)
@@ -829,7 +831,8 @@ export function openSolid({ modal, dialog, onApply, smartGuides = true }) {
     }
     if (!paths.length) return
     const result = { dividers: paths, size }
-    if (field('alignRuler').checked && scene.view.perspective) result.view = scene.view
+    if (field('alignRuler').checked && scene.view.perspective)
+      result.perspective = solidRuler(scene.view, size, doc)
     onApply(result)
   }
 

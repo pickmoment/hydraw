@@ -5,19 +5,15 @@ import {
   transferSelection,
   pasteSelection,
   selectDividers,
-  selectedItems,
 } from '../scene/selection.js'
 import { copyParts } from '../scene/part-groups.js'
-import { placeDividers } from '../scene/model.js'
 import { layerEditable } from '../scene/hierarchy.js'
-import { captureSketchElement, penDividers } from '../scene/sketch-elements.js'
-import { openFigure } from '../ui/figure.js'
-import { openSolid } from '../ui/solid.js'
-import { solidRuler } from '../solid/ruler.js'
+import { captureSketchElement } from '../scene/sketch-elements.js'
 import { showLayerTransfer } from '../ui/dialogs.js'
 import { showSaveSketchElement } from '../ui/sketches.js'
 import { alignEndpoints } from '../geometry/divider-snap.js'
 import { createDrawingActions } from './drawing-actions.js'
+import { createGuideActions } from './guide-actions.js'
 import { chooseMedium } from '../watercolor/panel.js'
 
 export function createActions(context) {
@@ -42,57 +38,8 @@ export function createActions(context) {
     help,
     shortcuts,
   } = context
+  const { openModel, copyPenGuides } = createGuideActions(context)
   const drawingAction = createDrawingActions({ ...context, openSolid: () => openModel('addSolid') })
-
-  function openModel(action) {
-    close()
-    if (context.parts.isOpen()) context.parts.close()
-    const solid = action === 'addSolid'
-    if (!layerEditable(state.currentLayer)) {
-      notify((solid ? '입체' : '인체') + ' 모형을 추가하려면 현재 레이어를 표시하고 잠금을 해제하세요.')
-      return
-    }
-    const show = solid ? openSolid : openFigure
-    show({ modal, dialog, onApply: insertGuides, smartGuides: state.smartGuides })
-  }
-
-  function addGuides(paths) {
-    const layer = state.currentLayer
-    const start = layer.dividers?.length ?? 0
-    layer.dividers = [...(layer.dividers ?? []), ...paths]
-    if (!state.showDividers) toggleSketch()
-    if (state.tool === 'wash') {
-      commit()
-      panels()
-      document.querySelector('#art').focus({ preventScroll: true })
-      return
-    }
-    tool('transform')
-    selectDividers(
-      state,
-      paths.map((_, i) => start + i),
-    )
-    commit()
-    panels()
-    document.querySelector('#art').focus({ preventScroll: true })
-  }
-
-  function insertGuides({ dividers, size, view }, ratio = 1) {
-    const { doc, currentLayer: layer } = state
-    modal.close()
-    if (!layerEditable(layer)) {
-      notify('밑그림을 추가하려면 현재 레이어를 표시하고 잠금을 해제하세요.')
-      return
-    }
-    const paths = placeDividers(dividers, doc, ratio, size)
-    if (view?.perspective) state.perspective = solidRuler(view, size, doc)
-    addGuides(paths)
-    notify(
-      state.tool === 'wash'
-        ? '밑그림을 추가했어요. 선 따라 또는 영역 안으로 칠해 보세요.'
-        : '추가한 점선을 끌어 옮기거나 모서리로 크기를 조절하세요.',
-    )
-  }
 
   return async function action(key) {
     const [a, v] = key.split(':')
@@ -252,8 +199,7 @@ export function createActions(context) {
         break
       case 'addFigure':
       case 'addSolid':
-        openModel(a)
-        break
+        return openModel(a)
       case 'parts':
         context.parts.open()
         break
@@ -274,17 +220,8 @@ export function createActions(context) {
         } else notify('저장할 수 있는 밑그림 선이 없어요.')
         break
       }
-      case 'penToDividers': {
-        if (!layerEditable(state.currentLayer)) break
-        const paths = penDividers(selectedItems(state))
-        if (!paths.length) {
-          notify('복사할 수 있는 펜 중심선이 없어요.')
-          break
-        }
-        addGuides(paths)
-        notify(`펜 중심선 ${paths.length}개를 밑그림으로 복사했어요.`)
-        break
-      }
+      case 'penToDividers':
+        return copyPenGuides()
       case 'help':
         close()
         help()

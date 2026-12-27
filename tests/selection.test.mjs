@@ -62,6 +62,31 @@ test('selection details count complete groups once and refresh after layer or me
   assert.deepEqual(objectSelection(s), { items: [], count: 0 })
 })
 
+test('ungrouped selection respects paint order, stale IDs, visibility and locks on each read', () => {
+  const s = scene()
+  const [layer, other] = s.doc.layers
+  const [a, b] = layer.items
+  layer.items.push({ id: 'c', groups: ['pair'] }, { id: 'd', groups: ['pair'] })
+  s.pin = layer.id
+  s.ids = new Set([b.id, a.id])
+  assert.deepEqual(selectedItems(s), [a, b])
+  layer.items.reverse()
+  assert.deepEqual(objectSelection(s), { items: [b, a], count: 2 })
+  s.ids.add(other.items[0].id)
+  assert.deepEqual(selectedItems(s), [])
+  s.ids.delete(other.items[0].id)
+  layer.locked = true
+  assert.deepEqual(selectedItems(s), [])
+  layer.locked = false
+  layer.opacity = 0
+  assert.deepEqual(selectedItems(s), [])
+  layer.opacity = 1
+  s.ids.add('c')
+  assert.deepEqual(objectSelection(s), { items: [b, a], count: 2 })
+  s.ids.add('d')
+  assert.equal(objectSelection(s).count, 3)
+})
+
 test('moving selected guides keeps unselected guides and rebinds editing to the new layer', () => {
   const s = createState(scene().doc)
   const [source, target] = s.doc.layers

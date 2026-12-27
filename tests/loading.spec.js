@@ -1,4 +1,5 @@
 import { test, expect, chromium } from '@playwright/test'
+import { setup, toolOptions } from './canvas-helpers.js'
 
 test('Chrome recognizes the studio as an installable app', async ({ baseURL }) => {
   // Chrome disables app installation in Playwright's default incognito context.
@@ -48,6 +49,50 @@ test('the drawing menu uses each install prompt once and hides it after installa
   await expect(install).toBeVisible()
   await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')))
   await expect(install).toBeHidden()
+})
+
+test('model editors load their own scripts and styles on first use', async ({ page }) => {
+  const assets = []
+  page.on('request', (request) => {
+    const match = new URL(request.url()).pathname.match(/^\/assets\/(js|css)\/(figure|solid)-/)
+    if (match) assets.push(match[2] + '.' + match[1])
+  })
+  await setup(page)
+  await page.locator('#dock [data-action="tool:sketch"]').click()
+  await toolOptions(page)
+  expect(assets).toEqual([])
+  await page.getByRole('button', { name: '인체 모형 추가' }).click()
+  await expect(page.locator('.figure-editor')).toBeVisible()
+  expect(assets.sort()).toEqual(['figure.css', 'figure.js'])
+  await page.keyboard.press('Escape')
+  await toolOptions(page)
+  await page.getByRole('button', { name: '입체 모형 추가' }).click()
+  await expect(page.locator('.solid-editor')).toBeVisible()
+  expect(assets.sort()).toEqual(['figure.css', 'figure.js', 'solid.css', 'solid.js'])
+})
+
+test('closing a loading model editor cancels its pending dialog', async ({ page }) => {
+  const gate = Promise.withResolvers()
+  await page.route('**/assets/js/solid-*.js', async (route) => {
+    await gate.promise
+    await route.continue()
+  })
+  await setup(page)
+  await page.locator('#dock [data-action="tool:sketch"]').click()
+  await toolOptions(page)
+  const request = page.waitForRequest('**/assets/js/solid-*.js')
+  await page.getByRole('button', { name: '입체 모형 추가' }).click()
+  const url = (await request).url()
+  await expect(page.locator('#modal [role=status]')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await toolOptions(page)
+  await page.getByRole('button', { name: '인체 모형 추가' }).click()
+  await expect(page.locator('.figure-editor')).toBeVisible()
+  gate.resolve()
+  await page.evaluate(async (url) => {
+    await import(url)
+  }, url)
+  await expect(page.locator('.figure-editor')).toBeVisible()
 })
 
 test('production studio loads the SVG and movie modules only when needed', async ({ page }) => {

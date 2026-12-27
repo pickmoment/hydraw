@@ -41,11 +41,7 @@ function selectedNodes(hierarchy, ids) {
 }
 
 export const selectedItems = (s) =>
-  s.dividerSelection?.length
-    ? s.dividerSelection
-    : s.ids.size
-      ? selectedNodes(hierarchyOf(s), s.ids).map(({ item }) => item)
-      : []
+  s.dividerSelection?.length ? s.dividerSelection : objectSelection(s).items
 
 // Node tools edit paths on the current layer without adding painted objects.
 export function selectDividers(s, indices, mode = 'move') {
@@ -64,9 +60,18 @@ export function selectDividers(s, indices, mode = 'move') {
 
 const rootsOf = (nodes) => [...new Set(nodes.map((node) => node.root))]
 
-// Share one hierarchy within a render. Never reuse it across edits or layer changes.
+// A transform redraw reads this on every move. Ungrouped objects on the active
+// layer only need a painter-order scan, even if other objects belong to groups.
 export function objectSelection(s) {
   if (!s.ids.size || s.dividerSelection?.length) return { items: [], count: 0 }
+  const pin = s.pin
+  if (pin) {
+    const layer = s.doc.layers.find((layer) => layer.id === pin)
+    if (!layer || !layerEditable(layer)) return { items: [], count: 0 }
+    const items = layer.items.filter((item) => s.ids.has(item.id))
+    if (items.length !== s.ids.size) return { items: [], count: 0 }
+    if (!items.some((item) => item.groups?.length)) return { items, count: items.length }
+  }
   const nodes = selectedNodes(hierarchyOf(s), s.ids)
   return { items: nodes.map(({ item }) => item), count: rootsOf(nodes).length }
 }

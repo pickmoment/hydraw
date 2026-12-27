@@ -158,7 +158,7 @@ export function createDrawingActions({
         if (!size) return
         modal.close()
         displayDoc(drawings.create(project(templates[Number(v) - 1], size)))
-        if (v === 'solid') openSolid()
+        if (v === 'solid') return openSolid()
         if (v === '0') hintOnce('blank', '선을 그리려면 펜을 선택하세요.')
         break
       }
