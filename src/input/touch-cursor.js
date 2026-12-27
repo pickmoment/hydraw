@@ -1,4 +1,11 @@
-import { drawModes, fillModes, tools, brushName, studioDetail } from '../ui/tool-labels.js'
+import {
+  drawModes,
+  sketchModeLabel,
+  fillModes,
+  tools,
+  brushName,
+  studioDetail,
+} from '../ui/tool-labels.js'
 import { toolArt } from '../ui/icons.js'
 import { penPresets } from '../geometry/pen-style.js'
 import { pickerHex } from '../scene/gradient.js'
@@ -31,7 +38,7 @@ function describe(s, fillSettings) {
       ? s.eraseSection
         ? '구간 지우기'
         : '선 지우기'
-      : join(drawModes[s.dividerMode], s.snapDividers && '자동 맞춤')
+      : join(sketchModeLabel(s), s.dividerMode !== 'ruler' && s.snapDividers && '자동 맞춤')
   } else if (tool === 'wash') {
     result.name = brushName(s.wash)
     result.diameter = s.wash.size

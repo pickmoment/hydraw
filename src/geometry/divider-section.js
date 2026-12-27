@@ -107,6 +107,7 @@ function lockedAssist(path) {
     if (first - low > high - first) part.reverse()
     return part.pathData
   }
+  project.span = () => high - low
   return project
 }
 

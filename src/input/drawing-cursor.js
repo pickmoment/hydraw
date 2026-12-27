@@ -1,5 +1,5 @@
 import {
-  drawModes,
+  sketchModeLabel,
   fillModes,
   fillScopes,
   fillBoundaries,
@@ -254,7 +254,7 @@ export function createDrawingCursor({ state, stage, art, coords, isDrawing, susp
       marker.setAttribute('stroke', erase ? '#3847e5' : 'white')
     }
     if (marker.getAttribute('fill') !== color) marker.setAttribute('fill', color)
-    if (!fill) updateTool(tool, tools.sketch, erase ? '선 지우기' : drawModes[state.dividerMode])
+    if (!fill) updateTool(tool, tools.sketch, erase ? '선 지우기' : sketchModeLabel(state))
     else if (refresh || lastTool !== tool) updateFillInfo()
     return radius
   }

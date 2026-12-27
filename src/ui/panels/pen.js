@@ -1,4 +1,6 @@
-import { drawModes as modes } from '../tool-labels.js'
+import { drawModes as modes, sketchModes } from '../tool-labels.js'
+import { newRuler } from '../../input/sketch-ruler.js'
+import { rulerSettings } from './ruler.js'
 import { penPresets, presetPen } from '../../geometry/pen-style.js'
 import { penOutline } from '../../geometry/pen.js'
 import { grainPattern, inkTexture } from '../../scene/pencil.js'
@@ -96,6 +98,10 @@ export function sketchSettings(context, controls) {
     input.sketch.clear()
     s.dividerMode = mode
     s.eraseDivider = erase
+    if (mode === 'ruler' && !erase) {
+      s.ruler ??= newRuler(s)
+      if (!s.showDividers) context.toggleSketch()
+    }
     input.overlay()
   }
   const insert =
@@ -144,7 +150,9 @@ export function sketchSettings(context, controls) {
       ) +
       insert
     )
-  body += segment(modes, s.dividerMode, (k) => change(k))
+  body += segment(sketchModes, s.dividerMode, (k) => change(k))
+  if (s.dividerMode === 'ruler')
+    return body + rulerSettings(context, controls, () => perspectiveSettings(context, controls)) + insert
   body += dividerSnapOption(context, controls)
   body += note(
     '현재 레이어에 점선을 그려요. 채우기에서 ‘밑그림’이나 ‘모두’를 고르면 점선이 채색 영역을 나눠요.',

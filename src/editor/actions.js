@@ -44,6 +44,7 @@ export function createActions(context) {
   return async function action(key) {
     const [a, v] = key.split(':')
     if (a === 'toggleSketch') return toggleSketch()
+    if (a === 'stampRuler' && !input.isDragging()) return input.sketch.stampRuler()
     if (state.curve) {
       if (a === 'curveCancel') return input.curve.cancel()
       if (a === 'curveFinish') return input.curve.finish()

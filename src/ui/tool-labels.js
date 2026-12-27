@@ -1,4 +1,14 @@
 export const drawModes = { free: '자유곡선', line: '직선', bezier: '베지어' }
+export const sketchModes = { ...drawModes, ruler: '자 도구' }
+export const rulerKinds = {
+  straight: '직선자',
+  triangle: '삼각자',
+  shape: '도형자',
+  curve: '곡선자',
+  perspective: '투시자',
+}
+export const sketchModeLabel = (s) =>
+  s.dividerMode === 'ruler' ? rulerKinds[s.ruler.kind] : sketchModes[s.dividerMode]
 export const fillModes = { solid: '단색', linear: '선형', radial: '방사형' }
 export const fillScopes = { all: '전체 표시 레이어', current: '현재 레이어', custom: '지정 레이어' }
 export const fillBoundaries = { sketch: '밑그림', art: '그림', both: '모두' }

@@ -53,6 +53,10 @@ export function transform(s, drag, p, e) {
   } else if (t === 'node' || t === 'tangent') {
     // Keep a click (including slight stylus jitter) selection-only.
     if (!drag.lastNodePoint && dist(p, drag.p) * s.view.s < 2) return
+    if (t === 'node' && s.smartGuides !== false) {
+      drag.targets ??= guideTargets(s.doc, drag.originals, { edit: s.nodeEdit })
+      s.transformGuide = { targets: drag.targets, edit: s.nodeEdit }
+    }
     if (t === 'node' && drag.dividerPaths && s.nodeEdit.selected.size === 1) {
       const contour = s.nodeEdit.contours[0]
       if (endpoint(contour, h.n)) {

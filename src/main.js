@@ -513,6 +513,8 @@ function displayDoc(doc, nextTool = defaultTool, persist = true) {
   state.curve = null
   state.traceMode = false
   state.perspective = []
+  state.ruler = null
+  if (state.dividerMode === 'ruler') state.dividerMode = 'free'
   input.fill.clear()
   input.sketch.clear()
   state.doc = doc

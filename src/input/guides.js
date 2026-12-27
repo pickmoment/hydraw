@@ -9,7 +9,7 @@ import { curveGuide } from './bezier.js'
 import { fillGuide } from './fill.js'
 import { sketchGuide } from './sketch.js'
 import { perspectiveGuide } from './perspective.js'
-import { transformOverlay } from './smart-guides.js'
+import { nodeOverlay, transformOverlay } from './smart-guides.js'
 import { frame, selectedItems, objectSelection, corners as itemCorners } from '../scene/selection.js'
 export function createGuides({ state: s, guide, art, selected }) {
   const view = s.view
@@ -188,7 +188,7 @@ export function createGuides({ state: s, guide, art, selected }) {
         html += line(top, rot)
         corners.forEach((p, k) => handle(p, 'scale', { base: corners[(k + 2) % 4] }))
         handle(rot, 'rotate', { base: c }, 5, '#5362ee')
-        if (s.smartGuides !== false && s.transformGuide)
+        if (s.smartGuides !== false && s.transformGuide?.pointer)
           html += transformOverlay(corners, s.transformGuide, px, s.doc)
       } else {
         const edit = nodeEdit(s, i)
@@ -202,6 +202,8 @@ export function createGuides({ state: s, guide, art, selected }) {
             : 'stroke="#5362ee" fill="none"'
         if (!s.selectedDivider)
           html += `<path d="${edit.d.replace(/[^a-zA-Z0-9+,. eE\s-]/g, '')}" transform="matrix(${values(m)})" ${outline} stroke-width="1.2" vector-effect="non-scaling-stroke"/>`
+        if (s.smartGuides !== false && s.transformGuide?.edit === edit)
+          html += nodeOverlay(Array.from(edit.selected, map), s.transformGuide.targets, px)
         const active = []
         for (const c of edit.contours)
           for (const n of c.nodes) {

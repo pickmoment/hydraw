@@ -7,6 +7,8 @@ import { layerEditable, layerVisible } from '../scene/hierarchy.js'
 import { escape as esc } from '../shared/escape.js'
 import { dist } from './coordinates.js'
 import { ruledLine, rulerActive } from './perspective.js'
+import { usingRuler, rulerGeometry, startRuler, adjustRuler } from './sketch-ruler.js'
+import { rulerOverlay } from './ruler-overlay.js'
 import { dividerSection } from '../geometry/divider-section.js'
 import { studioBoundary } from '../watercolor/guides.js'
 import { connectedDividers, endpoint, snapPoint, nearestDivider } from '../geometry/divider-snap.js'
@@ -16,7 +18,7 @@ export const dividerRadius = 9
 // Guides share the document's coordinate system. Only the overlay draws
 // their dash and handles; the fill solver reads the centre paths directly.
 export function sketchGuide(s, px) {
-  let html = ''
+  let html = usingRuler(s) ? rulerOverlay(s, px) : ''
   const divider = (d, selected = false) =>
     `<path data-divider="" ${selected ? 'data-selected="true"' : ''} d="${esc(d)}" fill="none" stroke="${selected ? '#3847e5' : '#089bd9'}" stroke-opacity=".9" stroke-width="${px * (selected ? 2.6 : 1.8)}" stroke-dasharray="${px * 6} ${px * 4}" stroke-linecap="round"/>`
 
@@ -57,7 +59,7 @@ export function sketchGuide(s, px) {
 }
 export function createSketch(
   s,
-  { drawing, curve, overlay, commit, activeLayer, notify, ensureSketchVisible },
+  { drawing, curve, overlay, commit, activeLayer, notify, ensureSketchVisible, panels },
 ) {
   function trace(paths) {
     if (!s.showDividers || !paths.length) {
@@ -120,7 +122,20 @@ export function createSketch(
   }
   function clear() {
     s.traceHit = null
+    s.rulerPoint = s.rulerPreview = s.rulerTargets = null
     s.dividerSnapPoint = s.dividerEdit = s.dividerDraft = s.dividerCuts = s.dividerTip = null
+  }
+  function addPaths(d) {
+    const layer = s.currentLayer
+    const copies = drawing.matrices().map((m) => transformDivider(d, m))
+    layer.dividers = [...(layer.dividers ?? []), ...copies]
+  }
+  function stampRuler() {
+    if (!usingRuler(s)) return
+    if (!layerEditable(s.currentLayer)) return notify('현재 레이어를 표시하고 잠금을 해제하세요.')
+    ensureSketchVisible()
+    addPaths(rulerGeometry(s.ruler).edges[0])
+    commit()
   }
   function onSection(drag, p) {
     const source = drag.source
@@ -144,6 +159,10 @@ export function createSketch(
     }
     ensureSketchVisible()
     const drag = { ...base, rawStart: base.p, t: 'sketch', erase: s.eraseDivider }
+    if (usingRuler(s)) {
+      clear()
+      return startRuler(s, drag)
+    }
     if (drag.erase && s.eraseSection) {
       s.traceHit = traceAt(base.p, base.tolerance)
       overlay()
@@ -166,6 +185,17 @@ export function createSketch(
     return drag
   }
   function move(drag, p, shift) {
+    if (drag.ruler) {
+      if (drag.project) {
+        s.rulerPoint = drag.project(p)
+        s.dividerDraft = drag.project.spine()
+      } else {
+        s.rulerPreview = adjustRuler(drag, p, shift, s.doc)
+        s.rulerTargets = drag.targets
+      }
+      overlay()
+      return
+    }
     if (drag.section) return previewSection(drag, p)
     if (!drag.erase) {
       if (drag.node) {
@@ -191,7 +221,7 @@ export function createSketch(
           outY: n.outY + dy,
         })
         s.dividerDraft = nodesPath([s.dividerEdit.contour])
-      } else if (s.dividerMode === 'line') {
+      } else if (s.dividerMode === 'line' || s.dividerMode === 'ruler') {
         const q = ruledLine(s, drag.p, p, shift)
         const ruled = rulerActive(s)
         const end = ruled ? q : snapPoint(s, q)
@@ -220,6 +250,18 @@ export function createSketch(
   }
   function up(drag, p, shift) {
     move(drag, p, shift)
+    if (drag.ruler) {
+      const moved = dist(drag.p, p) * s.view.s >= 2
+      const d = s.dividerDraft
+      if (moved && s.rulerPreview) s.ruler = s.rulerPreview
+      clear()
+      if (drag.project && drag.project.span() * s.view.s >= 2) {
+        addPaths(d)
+        commit()
+      } else overlay()
+      if (moved && drag.handle && drag.handle !== 'move') panels()
+      return
+    }
     const layer = s.currentLayer
     const paths = layer.dividers ?? []
     const tap = dist(drag.rawStart, p) * s.view.s < 3
@@ -243,13 +285,12 @@ export function createSketch(
         else layer.dividers = paths.with(s.dividerEdit.index, s.dividerDraft)
       } else if (
         (tap && (drag.points?.length ?? 0) < 5) ||
-        (s.dividerMode === 'line' && dist(drag.p, end) * s.view.s < 0.5)
+        (drag.end && dist(drag.p, end) * s.view.s < 0.5)
       ) {
         const index = hit(p)
         if (index >= 0) s.dividerEdit = { index, contour: editablePath(paths[index])[0] }
       } else {
-        const copies = drawing.matrices().map((m) => transformDivider(s.dividerDraft, m))
-        layer.dividers = [...paths, ...copies]
+        addPaths(s.dividerDraft)
       }
       s.dividerDraft = null
     } else {
@@ -263,5 +304,5 @@ export function createSketch(
     }
     commit()
   }
-  return { down, move, up, clear, hit, trace, traceAt, onSection, previewSection }
+  return { down, move, up, clear, stampRuler, hit, trace, traceAt, onSection, previewSection }
 }

@@ -1,3 +1,10 @@
+#ruler-stamp {
+  display: none;
+  top: 54px;
+  right: 10px;
+  padding: 0 12px;
+  font-size: 12px;
+}
 @media (max-width: 1140px) {
   :root {
     --rail: 66px;
@@ -11,6 +18,9 @@
   }
 }
 @media (max-width: 899px), (max-height: 599px) {
+  #stage:has(#panel[hidden]):has([data-ruler]) #ruler-stamp {
+    display: inline-flex;
+  }
   :root {
     --head: 52px;
     --rail: 0px;

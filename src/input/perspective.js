@@ -16,7 +16,8 @@ export function rulerActive(s) {
   return (
     s.perspective?.length > 0 &&
     (s.sketching
-      ? !s.eraseDivider && s.dividerMode === 'line'
+      ? !s.eraseDivider &&
+        (s.dividerMode === 'line' || (s.dividerMode === 'ruler' && s.ruler?.kind === 'perspective'))
       : s.tool === 'pen' && !s.tracing && s.pen.penMode === 'line')
   )
 }

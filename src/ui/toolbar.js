@@ -1,5 +1,5 @@
 import { icon, toolArt } from './icons.js'
-import { brushName, toolTitle } from './tool-labels.js'
+import { brushName, toolTitle, sketchModeLabel } from './tool-labels.js'
 import { $, btn } from './dom.js'
 import { escape as esc } from '../shared/escape.js'
 import { sound } from '../audio/sound.js'
@@ -170,7 +170,9 @@ export function createToolbar({ state, session, tools, activeLayer }) {
         : state.sketching
           ? state.eraseDivider
             ? '밑그림 선 지우기'
-            : '밑그림 선'
+            : state.dividerMode === 'ruler'
+              ? sketchModeLabel(state)
+              : '밑그림 선'
           : `${state.tracing ? '따라 그리기' : (label ?? tools[t])}${size ? '  ' + Math.round(size) + ' px' : ''}`
     for (const button of document.querySelectorAll('#quick-tool, #tool-summary')) {
       if (!button.childElementCount)

@@ -1,6 +1,8 @@
 import { layerVisible } from '../scene/hierarchy.js'
+import { matrix } from '../scene/model.js'
 import { corners } from '../scene/selection.js'
 import { dist } from './coordinates.js'
+import { targets } from '../geometry/divider-snap.js'
 
 function extent(points, axis) {
   const values = points.map((p) => p[axis])
@@ -11,26 +13,38 @@ const anchors = ([start, end]) => [(start + end) / 2, start, end]
 
 // Each drag builds an index once. Coincident edges share one guide spanning
 // all matching objects. Locked artwork can be used as a visual reference.
-export function guideTargets(doc, originals) {
+export function guideTargets(doc, originals, { edit, dividers } = {}) {
   const moving = new Set(originals.map(([item]) => item))
   const x = new Map(),
     y = new Map()
-  function add(index, range, [start, end]) {
-    for (const at of anchors(range)) {
-      const span = index.get(at)
-      if (span) {
-        span.start = Math.min(span.start, start)
-        span.end = Math.max(span.end, end)
-      } else index.set(at, { at, start, end })
-    }
+  function add(index, at, start, end) {
+    const span = index.get(at)
+    if (span) {
+      span.start = Math.min(span.start, start)
+      span.end = Math.max(span.end, end)
+    } else index.set(at, { at, start, end })
   }
   function include(horizontal, vertical) {
-    add(x, horizontal, vertical)
-    add(y, vertical, horizontal)
+    for (const at of anchors(horizontal)) add(x, at, ...vertical)
+    for (const at of anchors(vertical)) add(y, at, ...horizontal)
   }
   include([0, doc.width], [0, doc.height])
+  // Only stationary anchors on the edited path are stable alignment targets.
+  if (edit) {
+    const m = matrix(edit.item)
+    for (const { nodes } of edit.contours)
+      for (const node of nodes) {
+        if (edit.selected.has(node)) continue
+        const p = m.transformPoint(node)
+        add(x, p.x, p.y, p.y)
+        add(y, p.y, p.x, p.x)
+      }
+  }
   for (const layer of doc.layers) {
     if (!layerVisible(layer)) continue
+    if (dividers && layer.dividers)
+      for (const { bounds } of targets(layer.dividers))
+        include([bounds.left, bounds.right], [bounds.top, bounds.bottom])
     for (const item of layer.items) {
       if (moving.has(item) || !item.d || item.opacity === 0) continue
       const points = corners(item)
@@ -47,9 +61,9 @@ export function guideTargets(doc, originals) {
 
 // Limit visual hints to the closest match per axis. The tolerance stays in
 // screen pixels and never changes the pointer position or the item matrix.
-function nearest(index, range, tolerance) {
+function nearest(index, values, tolerance) {
   let match
-  for (const value of anchors(range)) {
+  for (const [k, value] of values.entries()) {
     let left = 0,
       right = index.length
     while (left < right) {
@@ -61,7 +75,7 @@ function nearest(index, range, tolerance) {
       if (!candidate) continue
       const distance = Math.abs(candidate.at - value)
       if (distance >= tolerance) continue
-      match = candidate
+      match = { target: candidate, k }
       tolerance = distance
       if (!distance) return match
     }
@@ -69,18 +83,37 @@ function nearest(index, range, tolerance) {
   return match
 }
 
-function guide(axis, index, range, span, px) {
-  const match = nearest(index, range, 3 * px)
+function guide(axis, match, span, px) {
   if (!match) return ''
-  const start = Math.min(match.start, span[0]) - 5 * px
-  const end = Math.max(match.end, span[1]) + 5 * px
-  const path = axis === 'x' ? `M${match.at} ${start}V${end}` : `M${start} ${match.at}H${end}`
+  const { at, start, end } = match.target
+  const from = Math.min(start, span[0]) - 5 * px
+  const to = Math.max(end, span[1]) + 5 * px
+  const path = axis === 'x' ? `M${at} ${from}V${to}` : `M${from} ${at}H${to}`
   return `<path data-smart-guide="${axis}" d="${path}" stroke="#df3982" stroke-width="${1.3 * px}" fill="none"/>`
 }
 
+export function nodeOverlay(points, targets, px) {
+  function line(axis, other) {
+    const match = nearest(
+      targets[axis],
+      points.map((p) => p[axis]),
+      3 * px,
+    )
+    if (!match) return ''
+    const at = points[match.k][other]
+    return guide(axis, match, [at, at], px)
+  }
+  return line('x', 'y') + line('y', 'x')
+}
+
+export function alignmentOverlay(x, y, targets, px) {
+  return (
+    guide('x', nearest(targets.x, anchors(x), 3 * px), y, px) +
+    guide('y', nearest(targets.y, anchors(y), 3 * px), x, px)
+  )
+}
+
 export function transformOverlay(points, { targets, pointer, roomRight, screenY }, px, doc) {
-  const x = extent(points, 'x'),
-    y = extent(points, 'y')
   const width = Math.round(dist(points[0], points[1]))
   const height = Math.round(dist(points[0], points[3]))
   const label = `${width} × ${height} px`
@@ -91,8 +124,7 @@ export function transformOverlay(points, { targets, pointer, roomRight, screenY 
   const left = pointer.x + (room < size + 16 ? -size - 12 : 12) * px
   const top = pointer.y + (above > 96 ? -36 : 14) * px
   return (
-    guide('x', targets.x, x, y, px) +
-    guide('y', targets.y, y, x, px) +
+    alignmentOverlay(extent(points, 'x'), extent(points, 'y'), targets, px) +
     `<g data-transform-size transform="translate(${left} ${top}) scale(${px})">
       <rect width="${size}" height="24" rx="6" fill="#222943" fill-opacity=".94" stroke="#ffffff" stroke-opacity=".4"/>
       <text x="${size / 2}" y="16" text-anchor="middle" fill="white" font-size="12" font-weight="600" style="font-variant-numeric:tabular-nums">${label}</text>

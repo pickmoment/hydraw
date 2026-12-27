@@ -29,6 +29,13 @@ export function createViewport({ stage, paper, view, getDoc, paint, overlay }) {
 
   function draw(area = workspace()) {
     lastCenter = center(area)
+    view.center = rotated(
+      {
+        x: (lastCenter.x - view.x) / view.s,
+        y: (lastCenter.y - view.y) / view.s,
+      },
+      -view.rotation,
+    )
     view.right = area.x + area.w
     view.bottom = stage.offsetTop + area.y + area.h
     const { width, height } = getDoc()

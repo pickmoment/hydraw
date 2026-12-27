@@ -6,6 +6,7 @@ import { createDrawing } from './drawing.js'
 import { createWatercolor } from '../watercolor/studio.js'
 import { createFill } from './fill.js'
 import { createSketch } from './sketch.js'
+import { usingRuler, rulerHit } from './sketch-ruler.js'
 import { createSelection } from './selection.js'
 import { startTouch, moveTouch } from './touch.js'
 import { createBezier } from './bezier.js'
@@ -138,6 +139,7 @@ export function setupInput({
   const sketch = createSketch(s, {
     drawing,
     curve,
+    panels,
     overlay,
     commit,
     activeLayer,
@@ -471,6 +473,14 @@ export function setupInput({
         s.traceHit = found
         overlay()
       }
+    } else if (usingRuler(s)) {
+      const point =
+        hover && s.showDividers && layerEditable(s.currentLayer)
+          ? rulerHit(s.ruler, p, tolerance, 1 / view.s).point
+          : null
+      if (!point && !s.rulerPoint) return
+      s.rulerPoint = point
+      overlay()
     } else if (s.curve || (s.sketching && !s.eraseDivider)) {
       const previous = s.dividerSnapPoint
       s.dividerSnapPoint = null
@@ -761,7 +771,8 @@ export function setupInput({
     if (!drag && controller.parts.armed) controller.parts.preview(null)
     if (!drag) fill.hover(null)
     cursor.style.display = 'none'
-    if (!drag && (s.dividerSnapPoint || s.traceHit)) {
+    if (!drag && (s.dividerSnapPoint || s.traceHit || s.rulerPoint)) {
+      s.rulerPoint = null
       s.traceHit = null
       s.dividerSnapPoint = null
       overlay()

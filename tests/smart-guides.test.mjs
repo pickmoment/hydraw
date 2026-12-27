@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import paper from 'paper'
 import { transform } from '../src/input/transform.js'
-import { guideTargets, transformOverlay } from '../src/input/smart-guides.js'
+import { guideTargets, nodeOverlay, transformOverlay } from '../src/input/smart-guides.js'
+import { nodeEdit } from '../src/scene/node-edit.js'
 import { corners } from '../src/scene/selection.js'
 
 function matrixStub(t) {
@@ -20,6 +21,9 @@ function matrixStub(t) {
     transformPoint(point) {
       return this.transform(point)
     }
+    inverse() {
+      return new this.constructor(this.inverted().values)
+    }
     scaleSelf(...args) {
       return this.scale(...args)
     }
@@ -30,6 +34,58 @@ function matrixStub(t) {
 const shape = (x, y) => ({ d: 'M0 0H40V20H0Z', fill: '#123456', m: [1, 0, 0, 1, x, y] })
 const layer = (...items) => ({ visible: true, opacity: 1, items })
 const scene = (...layers) => ({ width: 600, height: 400, layers })
+
+test('node guides use actual selected points and stationary anchors in document space', (t) => {
+  matrixStub(t)
+  const i = { d: 'M0 0L20 10L60 40L80 20Z', m: [0, 2, -2, 0, 200, 90] }
+  const s = { doc: scene(layer(i, shape(400, 320))), view: { s: 1 } }
+  const edit = nodeEdit(s, i)
+  const [a, b] = edit.contours[0].nodes
+  edit.selected.add(a).add(b)
+  const m = new DOMMatrix(i.m)
+  const drag = { t: 'node', i, p: m.transformPoint(a), handle: { n: a }, originals: [[i, m]] }
+  const points = () => Array.from(edit.selected, (n) => m.transformPoint(n))
+  transform(s, drag, { x: 142, y: 208 }, {})
+  const { targets } = s.transformGuide
+  assert.deepEqual(
+    targets.x.map(({ at }) => at),
+    [0, 120, 160, 300, 400, 420, 440, 600],
+  )
+  assert.deepEqual(
+    points().map(({ x, y }) => [x, y]),
+    [
+      [142, 208],
+      [122, 248],
+    ],
+  )
+  const svg = nodeOverlay(points(), targets, 1)
+  assert.match(svg, /data-smart-guide="x" d="M120 205V253"/)
+  assert.match(svg, /data-smart-guide="y" d="M115 210H147"/)
+  assert.equal(nodeOverlay(points(), targets, 0.5), '')
+  transform(s, drag, { x: 300, y: 330 }, {})
+  assert.equal(s.transformGuide.targets, targets)
+  assert.match(nodeOverlay(points(), targets, 1), /M300 -5V405/)
+  assert.match(nodeOverlay(points(), targets, 1), /M295 330H445/)
+})
+
+test('disabled hints, stylus jitter and tangent drags do not start node guides', (t) => {
+  matrixStub(t)
+  const i = shape(100, 100)
+  const s = { doc: scene(layer(i)), view: { s: 1 } }
+  const edit = nodeEdit(s, i)
+  const [n] = edit.contours[0].nodes
+  edit.selected.add(n)
+  const drag = { i, p: { x: 100, y: 100 }, handle: { n, side: 'out' }, originals: [[i]] }
+  transform(s, { ...drag, t: 'node' }, { x: 101, y: 100 }, {})
+  assert.equal(n.x, 0)
+  assert.equal(s.transformGuide, undefined)
+  transform(s, { ...drag, t: 'tangent' }, { x: 115, y: 100 }, {})
+  assert.equal(s.transformGuide, undefined)
+  s.smartGuides = false
+  transform(s, { ...drag, t: 'node' }, { x: 115, y: 100 }, {})
+  assert.equal(n.x, 15)
+  assert.equal(s.transformGuide, undefined)
+})
 
 test('guide index uses visible transformed bounds, ignoring the dragged selection and invisible art', (t) => {
   matrixStub(t)
