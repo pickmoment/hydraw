@@ -207,6 +207,8 @@ test('trace individual guides or a whole selection as editable smart pen strokes
   await page.keyboard.press('3')
   await expect(line(page)).toHaveCount(0)
   expect((await save(page)).slice(3).map((i) => i.spine)).toEqual(paths)
+  // The download reads memory. Reload only after IndexedDB has the same edit.
+  await expect(page.locator('#status')).toHaveAttribute('title', /자동 저장됨/)
   await page.reload()
   await expect(page.locator('#top .title')).toHaveText('제목 없는 그림')
   expect(await save(page)).toHaveLength(5)

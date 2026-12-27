@@ -175,7 +175,7 @@ test.describe('touch watercolor', () => {
       await touch(end)
       if (end === 'touchCancel') {
         expect(await save(page)).toEqual([])
-        expect(await blue(page)).toBe(0)
+        await expect.poll(() => blue(page)).toBe(0)
       }
     }
     await expect.poll(() => blue(page)).toBeGreaterThan(10)
