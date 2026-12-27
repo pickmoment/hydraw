@@ -115,3 +115,51 @@ test('canceling a pending preview leaves the next stroke and its undo history cl
   await page.keyboard.press('Control+z')
   expect(await save(page)).toEqual([])
 })
+
+test('live ink stays inside its clipping base and uses the layer opacity once', async ({ page }) => {
+  await setup(page, '<rect x="400" y="200" width="400" height="500" fill="#000000"/>')
+  await page.keyboard.press('p')
+  await page.locator('#colors').getByTitle('#73c7f4').click()
+  await page.keyboard.press('l')
+  const panel = page.locator('#panel')
+  await panel.getByTitle('새 레이어', { exact: true }).click()
+  await panel.getByTitle('아래 레이어 영역에만 그리기').click()
+  await page.getByRole('slider', { name: '레이어 불투명도' }).evaluate((slider) => {
+    slider.value = 50
+    slider.dispatchEvent(new Event('input', { bubbles: true }))
+    slider.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await page.keyboard.press('Escape')
+  const art = page.locator('#art')
+  const box = await art.boundingBox()
+  const sample = () =>
+    art.evaluate(async (canvas) => {
+      await new Promise(requestAnimationFrame)
+      const ctx = canvas.getContext('2d')
+      return [0.25, 0.5, 0.75].map((x) =>
+        Array.from(ctx.getImageData(canvas.width * x, canvas.height / 2, 1, 1).data),
+      )
+    })
+  const y = box.y + box.height / 2
+  await page.mouse.move(box.x + box.width / 6, y)
+  await page.mouse.down()
+  await page.mouse.move(box.x + (box.width * 5) / 6, y, { steps: 8 })
+  const live = await sample()
+  await page.mouse.up()
+  expect(live[0]).toEqual([255, 255, 255, 255])
+  expect(live[2]).toEqual(live[0])
+  expect(Math.abs(live[1][2] - 122)).toBeLessThanOrEqual(1)
+  expect(await sample()).toEqual(live)
+})
+
+test('releasing a stroke preserves the pen settings being edited', async ({ page }) => {
+  const { drag } = await setup(page)
+  await page.keyboard.press('p')
+  const presets = page.locator('#properties .brush-library')
+  await presets.locator('summary').click()
+  const name = presets.getByRole('textbox')
+  await name.fill('시험용 펜')
+  await drag(200, 450, 900, 450)
+  await expect(name).toHaveValue('시험용 펜')
+  expect(await save(page)).toHaveLength(1)
+})

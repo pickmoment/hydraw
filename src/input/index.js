@@ -537,7 +537,11 @@ export function setupInput({
     }
     if (t === 'text') return text.preview(drag.p, p)
 
-    if (t === 'delete' || t === 'pen') drawing.move(drag, e, p)
+    if (t === 'pen') {
+      if (drawing.move(drag, e, p)) paint(s.penPreview)
+      return
+    }
+    if (t === 'delete') drawing.move(drag, e, p)
     else transform(s, drag, p, e)
     if (!drag.dividerPaths) paint()
     if (s.tool === 'transform') overlay()
@@ -666,9 +670,8 @@ export function setupInput({
         s.nodeEdit.selected.clear()
         s.nodeEdit.selected.add(drag.handle.n)
       }
-      if (drag.t === 'pen' && !drag.eraser) drawing.finish(drag)
+      if (drag.t === 'pen') drawing.finish(drag)
       if (drag.eraser) {
-        s.eraserPreview = null
         const layer = drag.eraser.layer
         const count = layer.items.length
         finishErase(layer, drag.items, drag.eraser.ids)
@@ -680,7 +683,9 @@ export function setupInput({
         if (!s.ids.size) s.selected = null
       }
       commit()
-      panels()
+      // A new stroke changes neither the pen settings nor the preset list.
+      // Keep the controls (including a partially typed preset name) in place.
+      if (drag.t !== 'pen' || s.tool !== 'pen' || (s.panel && s.panel !== 'tool')) panels()
       if (drag.t === 'move') guides.hover(coords(e), e.shiftKey)
     }
     drag = null

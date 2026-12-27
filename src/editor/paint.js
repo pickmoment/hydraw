@@ -2,15 +2,19 @@ import { render } from '../scene/index.js'
 import { maxSide } from '../shared/dimensions.js'
 export function createPainter(state, art) {
   let scheduled
-  function paint() {
+  function paint(stroke) {
+    // Only consecutive moves of the same stroke leave the rest of the scene
+    // unchanged. An ordinary repaint (including zoom or layer edits) invalidates it.
+    if (state.penPreview && stroke !== state.penPreview) state.penPreview.settled = null
     if (scheduled) return
     scheduled = requestAnimationFrame(() => {
       scheduled = null
       // Keep all device samples, but build at most one live outline per frame.
-      const pen = state.penPreview
-      if (pen?.update) {
-        pen.update()
-        pen.update = null
+      const { penPreview: pen, eraserPreview: eraser } = state
+      const stroke = pen ?? eraser
+      if (stroke?.update) {
+        stroke.update()
+        stroke.update = null
       }
       const { width, height } = state.doc
       // Bound preview textures independently of the full-resolution PNG.
@@ -30,7 +34,7 @@ export function createPainter(state, art) {
           }
         : state.doc
       const preview = state.washPreview?.(doc) ?? doc
-      render(preview, art, { s, keep: true, eraser: state.eraserPreview, penLayer: pen?.layer })
+      render(preview, art, { s, keep: true, eraser, pen })
     })
   }
 

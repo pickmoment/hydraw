@@ -130,6 +130,11 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
   }
 
   function finish(drag) {
+    if (drag.eraser) {
+      drag.eraser.update?.()
+      s.eraserPreview = null
+      return
+    }
     s.penPreview = null
     // Even if pointerup beats the next frame, always commit from all source samples.
     updateStroke(drag)
@@ -154,11 +159,12 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
     })
     drag.items = items
     if (erase) {
-      s.eraserPreview = { layer: l, items, ids: s.editingSelection ? s.ids : null }
+      s.eraserPreview = { layer: l, items, ids: s.editingSelection ? s.ids : null, update: null }
       drag.eraser = s.eraserPreview
+      drag.preview = () => updateStroke(drag)
     } else {
       l.items.push(...items)
-      s.penPreview = { layer: l, update: null }
+      s.penPreview = { layer: l, items, update: null }
       const preview = createPenPreview(head)
       drag.preview = () => updateStroke(drag, preview?.())
     }
@@ -178,18 +184,18 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
       for (const pe of events?.length ? events : [e]) {
         // A touch batch can include aiming motion from before the button press.
         if (pe.timeStamp < drag.time) continue
-        const q = drag.assist ? drag.assist(coords(pe)) : coords(pe)
+        const position = pe === e ? p : coords(pe)
+        const q = drag.assist ? drag.assist(position) : position
         if (drag.items[0].penMode === 'line') {
           pts[1] = sample(pe, ruledLine(s, pts[0], q, e.shiftKey), drag.time)
         } else if (dist(q, pts.at(-1)) > 0.65) pts.push(sample(pe, q, drag.time))
       }
-      if (last !== pts.at(-1)) {
-        if (drag.eraser) updateStroke(drag)
-        else s.penPreview.update = drag.preview
-      }
+      const changed = last !== pts.at(-1)
+      if (changed) (drag.eraser ?? s.penPreview).update = drag.preview
       sound.move(dist(p, drag.last) / Math.max(1, e.timeStamp - drag.lastTime))
       drag.lastTime = e.timeStamp
       drag.last = p
+      return changed
     }
   }
   return { begin, move, finish, flood, finishFill, removeAt, matrices }

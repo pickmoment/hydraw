@@ -33,8 +33,9 @@ export function lineStyle({ cap, join, dash }, size) {
 
 // Walk the two offset sides in opposite directions. Closed lines have two
 // separately wound rings so there is no seam or filled interior.
-function ribbonSides(points, closed, cap, join, skipStart, skipEnd) {
+function ribbonSides(points, closed, cap, join, skipStart, skipEnd, nib) {
   const last = points.length - 1
+  const position = nib?.position ?? xy
   function side(pts, skipFirst, skipLast) {
     let d = ''
     const end = skipLast ? last : pts.length
@@ -50,7 +51,7 @@ function ribbonSides(points, closed, cap, join, skipStart, skipEnd) {
       const cross = a.x * b.y - a.y * b.x
       const f = 1 + a.x * b.x + a.y * b.y
       const to = (x, y) => {
-        d += (j ? 'L' : 'M') + xy(x, y)
+        d += (j ? 'L' : 'M') + position(x, y)
       }
       if (!prev || !next) {
         const extension = cap === 'square' ? r * (!prev ? -1 : 1) : 0
@@ -59,9 +60,8 @@ function ribbonSides(points, closed, cap, join, skipStart, skipEnd) {
         to(p.x + (r * (nx + b.y)) / f, p.y + (r * (ny - b.x)) / f)
       } else {
         to(p.x + nx * r, p.y + ny * r)
-        const dest = xy(p.x + b.y * r, p.y - b.x * r)
-        if (join === 'round' && cross > 0 && r > 0.001)
-          d += 'A' + fmt(r) + ' ' + fmt(r) + ' 0 0 1 ' + dest
+        const dest = position(p.x + b.y * r, p.y - b.x * r)
+        if (join === 'round' && cross > 0 && r > 0.001) d += arc(r, nib) + dest
         else d += 'L' + dest
       }
     }
@@ -73,10 +73,14 @@ function ribbonSides(points, closed, cap, join, skipStart, skipEnd) {
   }
 }
 
-function ribbon(points, closed, cap, join, prefix) {
-  const { forward, back } = ribbonSides(points, closed, cap, join, !!prefix, false)
+function arc(r, nib) {
+  return 'A' + fmt(r) + ' ' + fmt(r * (nib?.aspect ?? 1)) + ' ' + (nib?.angle ?? 0) + ' 0 1 '
+}
+
+function ribbon(points, closed, cap, join, prefix, nib) {
+  const { forward, back } = ribbonSides(points, closed, cap, join, !!prefix, false, nib)
   if (closed) return forward + 'Z' + back + 'Z'
-  const connect = (r) => (cap === 'round' && r > 0.001 ? 'A' + fmt(r) + ' ' + fmt(r) + ' 0 0 1 ' : 'L')
+  const connect = (r) => (cap === 'round' && r > 0.001 ? arc(r, nib) : 'L')
   return (
     (prefix?.forward ?? '') +
     forward +
@@ -132,21 +136,40 @@ function overlapStart(points, index, weight) {
   return i
 }
 
-// Only for an append-only drag. Dashes, nib-space transforms and width
-// profiles depend on the full path and use the normal refresh instead.
+// Transform each new vertex and circular arc directly into drawing coordinates.
+// Only the final outline needs Paper's full conversion to editable curves.
+function previewNib({ aspect, nibAngle: angle }) {
+  if (aspect >= 1) return
+  aspect = Math.max(0.05, aspect)
+  const matrix = new paper.Matrix().rotate(angle).scale(1, aspect)
+  const { a, b, c, d } = matrix
+  return {
+    inverse: matrix.inverted(),
+    aspect,
+    angle,
+    position: (x, y) => xy(a * x + c * y, b * x + d * y),
+  }
+}
+
+// Only for an append-only drag. Pressure and taper follow total travel, so
+// reuse their flattened centerline but recompute the width along it.
 export function createPenPreview({ penMode, points, smoothing = 0.55, size, penStyle }) {
-  if (penMode !== 'free' || penStyle.aspect < 1 || penStyle.dash !== 'solid' || variableWidth(penStyle))
-    return
+  if (penMode !== 'free' || penStyle.dash !== 'solid') return
   const { cap, join } = penStyle
+  const nib = previewNib(penStyle)
+  const variable = variableWidth(penStyle)
+  if (variable && nib) return
+  const center = []
   let cursor = 0
   let prefix
   function piece(nodes) {
     const start = 'M' + xy(nodes[0].x, nodes[0].y)
     const segments = appendSegments(nodes, false)
     const path = new paper.Path({ pathData: start + segments, insert: false })
+    if (nib) path.transform(nib.inverse)
     return {
       spine: (prefix?.spine ?? start) + segments,
-      pts: flatten(path, size / 2, prefix?.previous),
+      pts: flatten(path, size / 2, variable ? undefined : prefix?.previous),
     }
   }
   return () => {
@@ -160,20 +183,30 @@ export function createPenPreview({ penMode, points, smoothing = 0.55, size, penS
       const split = settled - cursor
       const { spine, pts } = piece(nodes.slice(0, split + 1))
       if (pts.length < 3) return
-      // Leave the last vertex for the next piece. Its join needs the incoming
-      // tangent, so carry one flattened point but never draw it twice.
-      const sides = ribbonSides(pts, false, cap, join, !!prefix, true)
-      prefix = {
-        spine,
-        forward: (prefix?.forward ?? '') + sides.forward,
-        back: sides.back + (prefix?.back ?? ''),
-        previous: pts.at(-2),
+      if (variable) {
+        for (let i = 0; i < pts.length - 1; i++) center.push(pts[i])
+        prefix = { spine }
+      } else {
+        // Leave the last vertex for the next piece. Its join needs the incoming
+        // tangent, so carry one flattened point but never draw it twice.
+        const sides = ribbonSides(pts, false, cap, join, !!prefix, true, nib)
+        prefix = {
+          spine,
+          forward: (prefix?.forward ?? '') + sides.forward,
+          back: sides.back + (prefix?.back ?? ''),
+          previous: pts.at(-2),
+        }
       }
       cursor = settled
       nodes = nodes.slice(split)
     }
     const { spine, pts } = piece(nodes)
-    if (pts.length >= 3) return { spine, d: ribbon(pts, false, cap, join, prefix) }
+    if (variable) {
+      const dense = adjustWidth(center.concat(pts), points, penStyle, size, false, length)
+      const d = penStyle.skips ? inkRibbon(dense, false, cap, join) : ribbon(dense, false, cap, join)
+      return { spine, d }
+    }
+    if (pts.length >= 3) return { spine, d: ribbon(pts, false, cap, join, prefix, nib) }
   }
 }
 
@@ -241,7 +274,7 @@ function inkRibbon(points, closed, cap, join) {
 function adjustWidth(points, samples, style, size, closed, measure) {
   const { sensitivity, minimum, taperStart, taperEnd, roughness } = style
   const distance = points.reduce((sum, p, j) => (j ? sum + measure(p, points[j - 1]) : 0), 0)
-  const pressure = pressureAt(samples)
+  const pressure = sensitivity && pressureAt(samples)
   const dense = []
   const flow = style.wobble || style.skips ? inkFlow(points[0], distance, style, size) : null
   const step = Math.max(distance / 4000, roughness || flow ? 1.25 : Math.min(size / 3, 4))

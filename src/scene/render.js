@@ -1,6 +1,6 @@
 import { drawBoard } from '../effects/paint.js'
 import { styledBoard } from '../effects/materials.js'
-import { bitmap, drawView, drawItem, pixelSize, previewCuts } from './canvas.js'
+import { bitmap, drawView, drawItem, drawLiveStroke, pixelSize, previewCuts } from './canvas.js'
 import { isSoftCut } from '../effects/edges.js'
 import { evaluate } from './object.js'
 import { transformedBounds } from './geometry.js'
@@ -19,33 +19,27 @@ function overlaps(a, b) {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 }
 
-function paintLayer(doc, l, s, keep, eraser, drawing) {
+function paintLayer(doc, l, s, keep, eraser) {
   const preview = eraser?.items
   const views = l.items.map(evaluate)
   const { width, height } = doc
   const old = keep && tiles.get(l.id)
   const sameSize = old && old.width === width && old.height === height && old.scale === s
-  const samePrefix =
+  if (
     sameSize &&
     old.board === doc.board &&
     old.look === doc.look &&
     old.lookStrength === doc.lookStrength &&
     !preview &&
     old.views &&
-    (old.views.length === views.length || (drawing && old.views.length < views.length)) &&
+    old.views.length === views.length &&
     old.views.every((v, k) => v === views[k])
-  if (samePrefix && old.views.length === views.length) return old.canvas
-  // Keep the settled strokes intact while the pen tail changes each frame.
-  // On release repaint from scratch for the same rounding as a fresh export.
-  let c = sameSize ? old.canvas : bitmap(s, doc)
-  if (samePrefix) c = old.preview ??= bitmap(s, doc)
+  )
+    return old.canvas
+  const c = sameSize ? old.canvas : bitmap(s, doc)
   const ctx = c.getContext('2d')
   ctx.resetTransform()
-  if (samePrefix) {
-    ctx.globalCompositeOperation = 'copy'
-    ctx.drawImage(old.canvas, 0, 0)
-    ctx.globalCompositeOperation = 'source-over'
-  } else ctx.clearRect(0, 0, c.width, c.height)
+  ctx.clearRect(0, 0, c.width, c.height)
   // The rounded backing dimensions can differ from the requested scale by
   // a fraction of a pixel. Fit each axis exactly, including small previews.
   ctx.setTransform(c.width / width, 0, 0, c.height / height, 0, 0)
@@ -55,7 +49,7 @@ function paintLayer(doc, l, s, keep, eraser, drawing) {
       : null
   let pendingCuts
   const board = styledBoard(doc)
-  for (let i = samePrefix ? old.views.length : 0; i < views.length; i++) {
+  for (let i = 0; i < views.length; i++) {
     const view = views[i]
     if (areas && (!eraser.ids || eraser.ids.has(l.items[i].id))) {
       const box = extent(view)
@@ -73,7 +67,7 @@ function paintLayer(doc, l, s, keep, eraser, drawing) {
     for (const stroke of preview) drawItem(ctx, stroke)
     ctx.restore()
   }
-  if (keep && !samePrefix)
+  if (keep)
     tiles.set(l.id, {
       views: preview ? null : views,
       board: doc.board,
@@ -86,8 +80,30 @@ function paintLayer(doc, l, s, keep, eraser, drawing) {
     })
   return c
 }
+
+function drawStroke(ctx, doc, items) {
+  ctx.save()
+  ctx.setTransform(ctx.canvas.width / doc.width, 0, 0, ctx.canvas.height / doc.height, 0, 0)
+  drawLiveStroke(ctx, items, styledBoard(doc))
+  ctx.restore()
+}
+
+// A translucent, blended or clipped layer must include the live ink before
+// compositing. Otherwise the top layer can draw it straight onto the target.
+function withStroke(doc, layer, canvas, items) {
+  const tile = tiles.get(layer.id)
+  const preview = (tile.preview ??= bitmap(1, canvas))
+  const ctx = preview.getContext('2d')
+  ctx.globalCompositeOperation = 'copy'
+  ctx.drawImage(canvas, 0, 0)
+  ctx.globalCompositeOperation = 'source-over'
+  drawStroke(ctx, doc, items)
+  return preview
+}
+
 export function render(doc, target, options = {}) {
-  const { s = 1, keep = false, transparent = false, eraser, penLayer } = options
+  const { s = 1, keep = false, transparent = false, eraser } = options
+  const pen = keep && options.pen
   const { width: w, height: h } = pixelSize(s, doc)
   if (target.width !== w || target.height !== h) {
     target.width = w
@@ -99,7 +115,10 @@ export function render(doc, target, options = {}) {
   pending.delete(target)
   const waiting = []
   const layers = visiblePaintLayers(doc.layers)
-  for (const layer of layers) waiting.push(...pendingImages(layer.items))
+  // A gesture owns only the settled layer references. The first frame checks
+  // all images and views. Release and cancellation resume normal validation.
+  const settled = pen ? (pen.settled ??= new Map()) : null
+  for (const layer of layers) if (!settled?.has(layer)) waiting.push(...pendingImages(layer.items))
   if (waiting.length) {
     pending.set(target, waiting)
     Promise.all(waiting).then(() => {
@@ -107,7 +126,7 @@ export function render(doc, target, options = {}) {
     })
     return target
   }
-  if (keep)
+  if (keep && !settled?.size)
     for (const [key, tile] of tiles)
       if (
         tile.width !== doc.width ||
@@ -121,7 +140,16 @@ export function render(doc, target, options = {}) {
   }
   let base, clipped
   for (const l of layers) {
-    let canvas = paintLayer(doc, l, s, keep, eraser?.layer === l ? eraser : null, penLayer === l)
+    const live =
+      pen?.layer === l && pen.items.every((item, i) => l.items.at(i - pen.items.length) === item)
+    let canvas = settled?.get(l)
+    if (!canvas) {
+      const layer = live ? { ...l, items: l.items.slice(0, -pen.items.length) } : l
+      canvas = paintLayer(doc, layer, s, keep, eraser?.layer === l ? eraser : null)
+      settled?.set(l, canvas)
+    }
+    const direct = live && l === layers.at(-1) && !l.clip && l.opacity === 1 && l.blend === 'normal'
+    if (live && !direct) canvas = withStroke(doc, l, canvas, pen.items)
     if (l.clip) {
       clipped ??= bitmap(s, doc)
       const g = clipped.getContext('2d')
@@ -135,6 +163,7 @@ export function render(doc, target, options = {}) {
     ctx.globalAlpha = l.opacity
     ctx.globalCompositeOperation = l.blend === 'normal' ? 'source-over' : l.blend
     ctx.drawImage(canvas, 0, 0)
+    if (direct) drawStroke(ctx, doc, pen.items)
     ctx.restore()
   }
   drawBoard(ctx, doc.board, s)

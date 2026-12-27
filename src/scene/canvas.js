@@ -328,3 +328,16 @@ export function drawView(ctx, view, paints = view.paints, board, preview) {
 export function drawItem(ctx, item, board) {
   drawView(ctx, evaluate(item), undefined, board)
 }
+
+// A live stroke changes every frame. Share one path across symmetry copies
+// without filling the string cache with hundreds of obsolete outlines.
+export function drawLiveStroke(ctx, items, board) {
+  const d = items[0].d
+  const outline = { d, path: new Path2D(d) }
+  for (const item of items) {
+    const view = evaluate(item)
+    const paint = view.paints[0]
+    if (paint?.d === d) paintPaths.set(paint, outline)
+    drawView(ctx, view, view.paints, board)
+  }
+}
