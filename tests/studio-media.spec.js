@@ -44,6 +44,47 @@ async function coverage(page, x, y) {
     { x, y },
   )
 }
+test('brush direction follows the paper and is remembered per tip and medium', async ({ page }) => {
+  const { click } = await setup(page)
+  await page.keyboard.press('w')
+  const direction = page.getByRole('slider', { name: '붓 방향' })
+  await expect(direction).toBeHidden()
+  await choice(page, '납작붓')
+  await expect(direction).toHaveValue('127')
+  await value(page, '붓 크기', 140)
+  await value(page, '붓 방향', 0)
+  await click(300, 450)
+  await expect.poll(() => coverage(page, 332, 450)).toBeGreaterThan(20)
+  expect(await coverage(page, 300, 482)).toBe(0)
+  await value(page, '붓 방향', 90)
+  await click(600, 450)
+  await expect.poll(() => coverage(page, 600, 482)).toBeGreaterThan(20)
+  expect(await coverage(page, 632, 450)).toBe(0)
+  expect(await coverage(page, 300, 482)).toBe(0)
+  await choice(page, '마른붓')
+  await direction.press('Home')
+  await choice(page, '납작붓')
+  await expect(direction).toHaveValue('90')
+  await medium(page, '아크릴화')
+  await expect(direction).toHaveValue('127')
+  await medium(page, '수채화')
+  await expect(direction).toHaveValue('90')
+  await choice(page, '마른붓')
+  await expect(direction).toHaveValue('0')
+  await choice(page, '캔버스 회전')
+  await value(page, '화면 회전', 90)
+  await page.locator('#art').hover()
+  const cursor = await page.locator('#pen-cursor').evaluate((el) => {
+    const style = getComputedStyle(el, '::before')
+    return {
+      vertical: new DOMMatrix(style.transform).b,
+      aspect: parseFloat(style.height) / parseFloat(style.width),
+    }
+  })
+  expect(cursor.vertical).toBeCloseTo(1)
+  expect(cursor.aspect).toBeCloseTo(0.42)
+})
+
 test('studio media share paint, preserve oil lighting through history and restore relief from disk', async ({
   page,
 }) => {

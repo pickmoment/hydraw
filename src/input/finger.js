@@ -1,4 +1,5 @@
 import { point } from './coordinates.js'
+import { setBrushCursor } from './brush-cursor.js'
 
 // The button captures its own pointer. Only contacts on the workspace
 // participate in viewport gestures, regardless of which finger lands first.
@@ -44,7 +45,7 @@ export function createFingerInput({
             ? state.eraser
             : 0
     tip.classList.toggle('brush', !!diameter)
-    if (diameter) tip.style.setProperty('--diameter', diameter * state.view.s + 'px')
+    if (diameter) setBrushCursor(tip, state, diameter * state.view.s)
   }
 
   const aiming = (e) => !!aim && e.pointerId === aim.pointerId

@@ -1,6 +1,7 @@
 ﻿import { defaultFeel, speedPressure } from './feel.js'
 import { clamp, lerp, openSurface, rgb } from './media-surface.js'
 import { paintStroke } from './media-brushes.js'
+import { nibAxes } from './nib.js'
 import { readPlate, stamp, spray, mosaic } from './media-patterns.js'
 
 function randomSequence(seed) {
@@ -56,6 +57,7 @@ export function createMedia(canvas) {
       particles: 0.6,
       grout: 0.18,
       ...settings,
+      axes: nibAxes(settings),
       seed,
       surface,
       soluble,

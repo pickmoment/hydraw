@@ -12,6 +12,7 @@ import { pickerHex } from '../scene/gradient.js'
 import { media } from '../effects/materials.js'
 import { hit } from '../scene/hit-test.js'
 import { clamp } from './coordinates.js'
+import { setBrushCursor } from './brush-cursor.js'
 
 const percent = (value) => Math.round(value * 100) + '%'
 const join = (...parts) => parts.filter(Boolean).join(' · ')
@@ -245,6 +246,7 @@ export function createTouchCursor({ state: s, stage, navigating, fillSettings })
     const outside = p.x < 0 || p.y < 0 || p.x >= s.doc.width || p.y >= s.doc.height
     if (!point || point.pressed !== pressed) {
       refresh()
+      if (info.radius) setBrushCursor(ring, s, 2 * info.radius)
       point = { id: e.pointerId, aim, pressed, startX: x, startY: y }
     }
     const moving = Math.hypot(x - point.startX, y - point.startY) > 5
@@ -262,7 +264,6 @@ export function createTouchCursor({ state: s, stage, navigating, fillSettings })
     const eraser = s.tool === 'eraser'
     ring.hidden = aim || !(brush || eraser || s.tool === 'wash') || !info.radius
     if (!ring.hidden) {
-      ring.style.width = ring.style.height = 2 * info.radius + 'px'
       ring.style.left = x + 'px'
       ring.style.top = y + 'px'
     }

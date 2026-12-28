@@ -250,6 +250,20 @@ body:has(.studio-media[data-from='title']:popover-open) .studio-current svg {
 .wash-settings {
   gap: 3px;
 }
+.wash-direction h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.wash-direction h3::after {
+  content: '';
+  width: 17px;
+  height: calc(17px * var(--aspect));
+  border-radius: var(--corner);
+  background: var(--pigment);
+  box-shadow: 0 0 0 1px var(--line);
+  transform: rotate(var(--angle));
+}
 #properties .wash-panel .range-control {
   grid-template-columns: 5em minmax(0, 1fr) 62px;
 }

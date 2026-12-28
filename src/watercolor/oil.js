@@ -1,5 +1,6 @@
 import { defaultFeel, speedPressure } from './feel.js'
 import { mixPigments } from './pigment.js'
+import { nibAxes } from './nib.js'
 
 const side = 64
 const count = side * side
@@ -48,7 +49,7 @@ function brush(settings) {
     tube,
     pigment,
     thickness,
-    aspect: blade ? 0.22 : flat ? 0.38 : 1,
+    axes: nibAxes({ medium: 'oil', tip, brushAngle: settings.brushAngle }),
     volume: 0.045 + thickness ** 1.4 * Math.min(8, 1 + 0.068 * size),
     carried: Array.from({ length: bundles }, () => ({ color: pigment, mass: 0 })),
   }
@@ -220,18 +221,19 @@ export function createOil(canvas) {
   }
 
   function sweep(tile, a, b, x0, y0, x1, y1) {
-    const { blade, knife, scrape, flat, tube, aspect, size, seed, thickness, volume } = current
+    const { blade, knife, scrape, flat, tube, axes, size, seed, thickness, volume } = current
+    const { aspect, ux, uy, vx, vy } = axes
     const texture = current.feel.texture
     const { left, top, heights, base, wet } = tile
     const dx = b.x - a.x,
       dy = b.y - a.y
-    const u = aspect === 1 ? dx : dy * 0.8 - dx * 0.6
-    const v = aspect === 1 ? dy : (dx * 0.8 + dy * 0.6) / aspect
+    const u = dx * ux + dy * uy
+    const v = (dx * vx + dy * vy) / aspect
     // Minimize the nib's own distance function along the segment. Euclidean
     // projection would leave a sawtooth edge between successive square dabs.
-    const ux = blade ? Math.sign(u) : flat ? Math.cbrt(u) : u
-    const vy = blade ? Math.sign(v) : flat ? Math.cbrt(v) : v
-    const length2 = u * ux + v * vy
+    const ax = blade ? Math.sign(u) : flat ? Math.cbrt(u) : u
+    const ay = blade ? Math.sign(v) : flat ? Math.cbrt(v) : v
+    const length2 = u * ax + v * ay
     const inverse = length2 ? 1 / (blade ? length2 : Math.hypot(u, v)) : 0
     let before = changes.get(tile)
     let edges = 0
@@ -239,9 +241,9 @@ export function createOil(canvas) {
       const py = y + 0.5 - a.y
       for (let x = x0; x < x1; x++) {
         const px = x + 0.5 - a.x
-        const h = aspect === 1 ? px : py * 0.8 - px * 0.6
-        const k = aspect === 1 ? py : (px * 0.8 + py * 0.6) / aspect
-        const t = length2 ? clamp((h * ux + k * vy) / length2) : 1
+        const h = px * ux + py * uy
+        const k = (px * vx + py * vy) / aspect
+        const t = length2 ? clamp((h * ax + k * ay) / length2) : 1
         const r = mix(a.r, b.r, t)
         const du = (h - t * u) / r,
           dv = (k - t * v) / r

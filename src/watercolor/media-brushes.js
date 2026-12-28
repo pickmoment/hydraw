@@ -47,12 +47,9 @@ export function paintStroke(stroke, a, b) {
   a ??= b
   const dx = b.x - a.x,
     dy = b.y - a.y
-  // The plate roller stays square to the page. The broad brushes and the
-  // palette knife hold their slanted edge even while turning a corner.
-  const aspect = knife ? 0.26 : flat ? 0.43 : roller ? 0.62 : tip === 'charcoal' ? 0.54 : 1
-  const tilt = aspect !== 1 && !roller
-  const u = tilt ? 0.8 * dy - 0.6 * dx : dx
-  const v = (tilt ? 0.8 * dx + 0.6 * dy : dy) / aspect
+  const { aspect, ux, uy, vx, vy } = stroke.axes
+  const u = dx * ux + dy * uy
+  const v = (dx * vx + dy * vy) / aspect
   const length2 = u * u + v * v
   const inv = length2 ? 1 / Math.sqrt(length2) : 0
   // Project onto the swept shape in the metric of its cross section.
@@ -72,8 +69,8 @@ export function paintStroke(stroke, a, b) {
     const py = y + 0.5 - a.y
     for (let x = x0; x < x1; x++) {
       const px = x + 0.5 - a.x
-      const h = tilt ? 0.8 * py - 0.6 * px : px
-      const k = (tilt ? 0.8 * px + 0.6 * py : py) / aspect
+      const h = px * ux + py * uy
+      const k = (px * vx + py * vy) / aspect
       const t = projection ? clamp((h * ax + k * ay) / projection) : 1
       // The preceding segment already rendered the trailing cap, except
       // on the first move when we learn the direction of the bristles.

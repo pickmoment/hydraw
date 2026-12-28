@@ -54,9 +54,6 @@
 #pen-cursor.brush::before {
   content: '';
   position: absolute;
-  width: var(--brush-size);
-  height: var(--brush-size);
-  box-sizing: border-box;
 }
 #cursor,
 #pen-cursor.brush::before {
@@ -65,6 +62,15 @@
   box-shadow: 0 0 0 1px #ffffffc9;
   pointer-events: none;
   transform: translate(-50%, -50%);
+}
+#pen-cursor.brush::before,
+#finger-tip.brush::before,
+#touch-range {
+  width: var(--brush-size);
+  height: var(--brush-height);
+  border-radius: var(--brush-corner);
+  transform: translate(-50%, -50%) rotate(var(--brush-angle));
+  box-sizing: border-box;
 }
 #pen-cursor {
   position: fixed;

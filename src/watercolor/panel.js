@@ -1,4 +1,5 @@
 import { defaultFeel } from './feel.js'
+import { nibShape } from './nib.js'
 import { icon } from '../ui/icons.js'
 import { brushName, studioDetail, studios } from '../ui/tool-labels.js'
 import { extrasPanel } from './extras.js'
@@ -59,6 +60,7 @@ function brushesFor(wash) {
     color,
     load: 1,
     feel: { ...defaultFeel },
+    angles: {},
     sizes: { ...sizes, water: 68, tissue: 78, tape: 56, peel: 16 },
   })
 }
@@ -68,14 +70,15 @@ function chooseTip(wash, tip) {
   if (!auxiliary.has(tip)) saved.tip = tip
   wash.tip = tip
   wash.size = saved.sizes[tip]
+  wash.brushAngle = saved.angles[tip]
 }
 export function chooseMedium(wash, medium) {
   const current = brushesFor(wash)
   current.sizes[wash.tip] = wash.size
   Object.assign(current, { color: wash.color, water: wash.water, load: wash.load, feel: wash.feel })
   wash.medium = medium
-  const { tip, color, water, load, sizes, feel } = brushesFor(wash)
-  Object.assign(wash, { tip, color, water, load, feel, size: sizes[tip] })
+  const { tip, color, water, load, sizes, feel, angles } = brushesFor(wash)
+  Object.assign(wash, { tip, color, water, load, feel, size: sizes[tip], brushAngle: angles[tip] })
 }
 export function loadPigment(wash, color) {
   wash.color = color
@@ -207,6 +210,21 @@ function sketchControls({ state, input, toggleSketch }, { range, segment, checkb
         : ''
     }
     ${note ? '<small>' + (count ? note : '밑그림을 열어 선을 추가하세요.') + '</small>' : ''}
+  </div>`
+}
+
+function directionControl(wash, { range, $ }, update) {
+  const shape = nibShape(wash)
+  if (!shape) return ''
+  const { angle, aspect, radius } = shape
+  const change = (value) => {
+    wash.brushAngle = value
+    brushesFor(wash).angles[wash.tip] = value
+    $('.wash-direction').style.setProperty('--angle', value + 'deg')
+    update()
+  }
+  return `<div class="wash-direction" style="--angle:${angle}deg;--aspect:${aspect};--corner:${radius}%">
+    ${range('붓 방향', angle, change, 0, 180, '°')}
   </div>`
 }
 
@@ -434,6 +452,7 @@ export function washPanel(context, controls) {
             'px',
           )
     }
+    ${directionControl(w, controls, update)}
     ${percent(studioDetail[m], 'water')}
     ${percent(name, 'load')}
     ${options[m]?.() ?? ''}

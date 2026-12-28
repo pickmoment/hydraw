@@ -1,6 +1,7 @@
 ﻿import { washFlow } from '../effects/tiles.js'
 import { defaultFeel, speedPressure } from './feel.js'
 import { mixPigments } from './pigment.js'
+import { nibAxes } from './nib.js'
 
 const side = 64
 const dryingTime = 18000
@@ -23,7 +24,7 @@ function pigmentField(x, y) {
   return pool[index]
 }
 
-function brush({ tip, size, color, load, water, seed, mask, feel = defaultFeel }) {
+function brush({ tip, size, color, load, water, seed, mask, feel = defaultFeel, brushAngle }) {
   const dry = tip === 'dry'
   const rinse = tip === 'water'
   const tissue = tip === 'tissue'
@@ -42,7 +43,7 @@ function brush({ tip, size, color, load, water, seed, mask, feel = defaultFeel }
     tissue,
     dry,
     fine: tip === 'fine',
-    aspect: dry ? 0.42 : tip === 'flat' ? 0.32 : 1,
+    axes: nibAxes({ medium: 'watercolor', tip, brushAngle }),
     water: tissue ? 0 : dry ? water * 0.22 : rinse ? 0.6 + water * 0.4 : water,
     carried: pigment,
     density: 0,
@@ -126,13 +127,14 @@ export function createWash(canvas) {
 
   function sweep(tile, a, b, x0, y0, x1, y1) {
     const { before, image, depth, left, top, wet, film } = tile
-    const { aspect, seed, size, water, dry, tissue, rinse, fine } = current
+    const { axes, seed, size, water, dry, tissue, rinse, fine } = current
+    const { aspect, ux, uy, vx, vy } = axes
     const dx = b.x - a.x,
       dy = b.y - a.y
     // A flat ferrule holds the bristles at a fixed slant. Measuring the
     // distance in nib space makes strokes broad or narrow with direction.
-    const u = aspect === 1 ? dx : dy * 0.8 - dx * 0.6
-    const v = aspect === 1 ? dy : (dx * 0.8 + dy * 0.6) / aspect
+    const u = dx * ux + dy * uy
+    const v = (dx * vx + dy * vy) / aspect
     const length2 = u * u + v * v
     const invLength = length2 ? 1 / Math.sqrt(length2) : 0
     const startSpeed = a.speed * current.feel.speed
@@ -144,8 +146,8 @@ export function createWash(canvas) {
       const py = y + 0.5 - a.y
       for (let x = x0; x < x1; ++x) {
         const px = x + 0.5 - a.x
-        const h = aspect === 1 ? px : py * 0.8 - px * 0.6
-        const k = aspect === 1 ? py : (px * 0.8 + py * 0.6) / aspect
+        const h = px * ux + py * uy
+        const k = (px * vx + py * vy) / aspect
         const t = length2 ? clamp((h * u + k * v) / length2) : 1
         const r = mix(a.r, b.r, t)
         const du = (h - t * u) / r,

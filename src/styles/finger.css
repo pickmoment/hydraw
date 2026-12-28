@@ -69,13 +69,8 @@
 #finger-tip.brush::before {
   content: '';
   position: absolute;
-  width: var(--diameter);
-  height: var(--diameter);
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
   border: 1px solid currentColor;
   box-shadow: 0 0 0 1px #ffffffc9;
-  box-sizing: border-box;
 }
 #finger-tip.outside {
   color: #65697b;
@@ -105,9 +100,7 @@
   z-index: 2;
 }
 #touch-range {
-  transform: translate(-50%, -50%);
   border: 1.5px solid #273346;
-  border-radius: 50%;
   box-shadow: 0 0 0 1px #ffffffc9;
 }
 #touch-hud {

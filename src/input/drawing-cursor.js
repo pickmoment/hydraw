@@ -17,6 +17,7 @@ import { escape as esc } from '../shared/escape.js'
 import { icon, toolArt } from '../ui/icons.js'
 import { dividerRadius } from './sketch.js'
 import { createTouchCursor } from './touch-cursor.js'
+import { setBrushCursor } from './brush-cursor.js'
 
 const pointerSize = 22
 const percent = (opacity) => Math.round(opacity * 100) + '%'
@@ -216,7 +217,7 @@ export function createDrawingCursor({ state, stage, art, coords, isDrawing, susp
       const { size, color, tip, water } = state.wash
       const diameter = size * state.view.s
       if (refresh || lastTool !== 'wash') {
-        cursor.style.setProperty('--brush-size', diameter + 'px')
+        setBrushCursor(cursor, state, diameter)
         marker.setAttribute('r', 3)
         marker.setAttribute('stroke', 'white')
         marker.setAttribute('fill', tip === 'water' ? '#67bed9' : tip === 'tissue' ? '#888' : color)
@@ -231,7 +232,7 @@ export function createDrawingCursor({ state, stage, art, coords, isDrawing, susp
     if (state.tool === 'touch') {
       const size = state.touchSize * state.view.s
       if (refresh || lastTool !== 'touch') {
-        cursor.style.setProperty('--brush-size', size + 'px')
+        setBrushCursor(cursor, state, size)
         marker.setAttribute('r', 2)
         marker.setAttribute('stroke', 'white')
         marker.setAttribute('fill', '#273346')

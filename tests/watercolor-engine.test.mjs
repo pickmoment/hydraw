@@ -52,6 +52,40 @@ function sheet(engine = createWash) {
   }
 }
 
+test('studio tip angles rotate dots and change the width of a sweep across media', () => {
+  for (const [medium, tip] of [
+    ['watercolor', 'flat'],
+    ['watercolor', 'dry'],
+    ['oil', 'oilFlat'],
+    ['oil', 'knife'],
+    ['oil', 'scrape'],
+    ['acrylic', 'flat'],
+    ['acrylic', 'knife'],
+    ['gouache', 'flat'],
+    ['pastel', 'charcoal'],
+    ['print', 'roller'],
+  ]) {
+    const draw = (brushAngle, sweep = false) => {
+      const paper = sheet(createStudioEngine)
+      const start = sweep ? point(28) : point()
+      const end = sweep ? point(104, 48, 60) : undefined
+      if (tip === 'scrape') paper.stroke({ medium, tip: 'oilRound', size: 64 }, start, end)
+      const before = paper.pixels.slice()
+      paper.stroke({ medium, tip, brushAngle, water: 0 }, start, end)
+      return (x, y) => {
+        const i = 4 * (x + 133 * y) + 3
+        return Math.abs(paper.pixels[i] - before[i])
+      }
+    }
+    const label = medium + ' ' + tip
+    const diagonal = draw(45)
+    assert.ok(diagonal(74, 58) > 0, label)
+    assert.equal(diagonal(74, 37), 0, label)
+    assert.equal(draw(0, true)(64, 62), 0, label)
+    assert.ok(draw(90, true)(64, 62) > 0, label)
+  }
+})
+
 test('partial guide protection attenuates paint without changing the interior across media', () => {
   for (const [medium, tip] of [
     ['watercolor', 'round'],
