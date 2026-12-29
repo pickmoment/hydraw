@@ -42,7 +42,7 @@ export function bindKeyboard({
       return
     }
     if (
-      document.querySelector('#modal').open ||
+      document.querySelector('dialog[open]')?.open ||
       isDragging() ||
       e.isComposing ||
       e.keyCode === 229 ||

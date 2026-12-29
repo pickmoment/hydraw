@@ -260,7 +260,9 @@ export function layersPanel(context, controls) {
       moveButton(-1) +
       remove,
   )
-  const warning = mergeWarning(doc.layers, ix)
+  const warning = s.animation
+    ? '애니메이션에서는 레이어를 개별 편집하세요.'
+    : mergeWarning(doc.layers, ix)
   body += row(
     cmd(
       '아래와 합치기',
@@ -297,7 +299,7 @@ export function layersPanel(context, controls) {
   }
   body += '<small class="merge-hint">' + hint(warning) + '</small>'
   function updateMerge() {
-    const reason = mergeWarning(doc.layers, ix)
+    const reason = s.animation ? warning : mergeWarning(doc.layers, ix)
     $('.layer-merge').disabled = !!reason
     $('.merge-hint').textContent = hint(reason)
   }

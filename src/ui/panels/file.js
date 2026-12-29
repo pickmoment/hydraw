@@ -9,24 +9,37 @@ export function filePanel(context, controls) {
   const { action, segment, checkbox } = controls
   const { doc } = state
   return (
-    (state.comicDraft
+    (state.animation
       ? '<div class="menu-group">' +
-        action('comicApply', 'Check', '만화에 적용') +
-        action('comicCancel', 'X', '편집 취소')
-      : '<div class="menu-group"><div class="menu-start">' +
-        action('gallery', 'FilePlus2', '새 그림') +
-        action('drawingList', 'Images', '그림 목록') +
-        '</div>' +
-        action('comic', 'PanelsTopLeft', '만화 만들기 <small>인스타툰 · 웹툰</small>') +
-        action('load', 'FolderOpen', '프로젝트 열기 <small>.hydraw</small>', 'Ctrl O')) +
-    action('save', 'Save', 'Hydraw 파일 저장', 'Ctrl S') +
-    action('panel:export', 'Download', '내보내기 <small>PNG, SVG, WebM</small>') +
+        action('animation:close', 'ArrowLeft', '그림으로 돌아가기') +
+        action('animation:motion', 'Film', '모션과 카메라 편집')
+      : state.comicDraft
+        ? '<div class="menu-group">' +
+          action('comicApply', 'Check', '만화에 적용') +
+          action('comicCancel', 'X', '편집 취소')
+        : '<div class="menu-group"><div class="menu-start">' +
+          action('gallery', 'FilePlus2', '새 그림') +
+          action('drawingList', 'Images', '그림 목록') +
+          '</div>' +
+          action('comic', 'PanelsTopLeft', '만화 만들기 <small>인스타툰 · 웹툰</small>') +
+          action('animation', 'Film', '애니메이션 만들기') +
+          action('load', 'FolderOpen', '프로젝트 열기 <small>.hydraw</small>', 'Ctrl O')) +
+    action('save', 'Save', state.animation ? '애니메이션 파일 저장' : 'Hydraw 파일 저장', 'Ctrl S') +
+    action(
+      'panel:export',
+      'Download',
+      state.animation
+        ? '내보내기 <small>WebM, GIF, PNG</small>'
+        : '내보내기 <small>PNG, SVG, WebM</small>',
+    ) +
     '</div><div class="menu-group"><h3>현재 그림</h3>' +
     '<div class="menu-pair">' +
     (state.comicDraft ? '' : action('rename', 'FilePenLine', '이름 변경')) +
     action('artLooks', 'Palette', '화풍 편집') +
     '</div>' +
-    action('resize', 'Scaling', `그림 크기 <small>${doc.width} × ${doc.height} px</small>`) +
+    (state.animation
+      ? ''
+      : action('resize', 'Scaling', `그림 크기 <small>${doc.width} × ${doc.height} px</small>`)) +
     action('panel:board', 'PanelsTopLeft', '그림판 <small>재질과 배경색</small>') +
     '</div><div class="menu-group menu-insert"><h3>밑그림 및 파일 삽입</h3>' +
     sketchSources +

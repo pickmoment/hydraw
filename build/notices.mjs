@@ -3,6 +3,7 @@ const licenses = await Promise.all(
   [
     'paper/LICENSE.txt',
     'lucide/LICENSE',
+    'gifenc/LICENSE.md',
     '@fontsource-variable/nunito/LICENSE',
     '@fontsource-variable/noto-sans-kr/LICENSE',
     'woff2-encoder/LICENSE',

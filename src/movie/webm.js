@@ -28,7 +28,25 @@ function ebml(id, ...parts) {
   return concat([uint(id, idWidth), uint(length + 2 ** (7 * width), width), ...parts])
 }
 
-export function webm(chunks, width, height, milliseconds, fps) {
+function opusTrack({ header, channels }) {
+  const sampleRate = new DataView(new ArrayBuffer(4))
+  sampleRate.setFloat32(0, 48000)
+  // OpusHead stores codec delay in little-endian samples at 48 kHz.
+  const delay = ((header[10] + header[11] * 256) * 1e9) / 48000
+  return ebml(
+    0xae,
+    ebml(0xd7, bytes(2)),
+    ebml(0x73c5, bytes(2)),
+    ebml(0x83, bytes(2)),
+    ebml(0x86, utf8.encode('A_OPUS')),
+    ebml(0x63a2, header),
+    ebml(0x56aa, uint(Math.round(delay), 4)),
+    ebml(0x56bb, uint(80000000, 4)),
+    ebml(0xe1, ebml(0xb5, new Uint8Array(sampleRate.buffer)), ebml(0x9f, bytes(channels))),
+  )
+}
+
+export function webm(chunks, width, height, milliseconds, fps, audio) {
   const header = ebml(
     0x1a45dfa3,
     ebml(0x4286, bytes(1)),
@@ -60,14 +78,32 @@ export function webm(chunks, width, height, milliseconds, fps) {
       ebml(0x23e383, uint(Math.round(1e9 / fps), 4)),
       ebml(0xe0, ebml(0xb0, uint(width, 2)), ebml(0xba, uint(height, 2))),
     ),
+    ...(audio ? [opusTrack(audio)] : []),
   )
-  // All frames fit the signed 16-bit relative timecode in a single cluster.
-  const cluster = ebml(
-    0x1f43b675,
-    ebml(0xe7, bytes(0)),
-    ...chunks.map((chunk) =>
-      ebml(0xa3, bytes(0x81), uint(chunk.time, 2), bytes(chunk.key ? 0x80 : 0), chunk.data),
-    ),
-  )
-  return [header, ebml(0x18538067, info, tracks, cluster)]
+  // SimpleBlock timestamps are signed 16-bit offsets from the cluster time.
+  const clusters = []
+  let start = 0
+  let blocks = []
+  function finishCluster() {
+    clusters.push(ebml(0x1f43b675, ebml(0xe7, uint(start, 4)), ...blocks))
+  }
+  const packets = audio ? [...chunks, ...audio.chunks].sort((a, b) => a.time - b.time) : chunks
+  for (const chunk of packets) {
+    if (!chunk.audio && chunk.key && chunk.time - start >= 30000) {
+      finishCluster()
+      start = chunk.time
+      blocks = []
+    }
+    blocks.push(
+      ebml(
+        0xa3,
+        bytes(chunk.audio ? 0x82 : 0x81),
+        uint(chunk.time - start, 2),
+        bytes(chunk.key ? 0x80 : 0),
+        chunk.data,
+      ),
+    )
+  }
+  finishCluster()
+  return [header, ebml(0x18538067, info, tracks, ...clusters)]
 }

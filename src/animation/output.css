@@ -1,0 +1,125 @@
+dialog.animation-output {
+  width: min(720px, 96vw);
+  max-height: 95dvh;
+  padding: 18px 22px 10px;
+}
+.animation-output .heading,
+.anim-transport > div,
+.anim-transport label,
+.anim-settings label:has(input),
+.anim-save {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.animation-output .heading {
+  margin-bottom: 12px;
+}
+.animation-output h2,
+.animation-output [data-music] {
+  flex: 1;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.animation-output h2 {
+  font-size: 17px;
+}
+.animation-output [data-settings][aria-expanded='true'] {
+  color: var(--blue);
+  background: var(--pale);
+}
+.anim-screen {
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: var(--workspace);
+  overflow: hidden;
+}
+.anim-screen canvas {
+  display: block;
+  max-width: 100%;
+  max-height: min(560px, 58dvh);
+  width: auto;
+  height: auto;
+}
+.animation-output:has(section:not([hidden])) canvas {
+  max-height: max(150px, min(510px, 100dvh - 390px));
+}
+.animation-output fieldset {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.animation-output input[type='range'] {
+  margin: 17px 0;
+}
+.anim-transport div + div {
+  margin-top: 10px;
+}
+.anim-transport label {
+  margin-left: auto;
+  gap: 3px;
+}
+.anim-transport output {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.animation-output [data-play] {
+  min-width: 110px;
+}
+.animation-output [data-music],
+.anim-save span {
+  color: var(--gray);
+}
+.animation-output section {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 14px;
+}
+.anim-settings {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 1fr 1fr;
+}
+.anim-settings label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.anim-settings label:has(input) {
+  grid-column: 1/-1;
+}
+.anim-save {
+  margin-top: 12px;
+  justify-content: space-between;
+}
+.animation-output [role='status'] {
+  font-size: 12px;
+  color: var(--blue);
+  min-height: 18px;
+  margin-top: 5px;
+  text-align: right;
+}
+@media (max-width: 490px) {
+  dialog.animation-output {
+    padding: 12px;
+    font-size: 12px;
+  }
+  .anim-transport > div {
+    gap: 3px;
+  }
+  .animation-output [data-play],
+  .animation-output .primary {
+    min-width: 0;
+    padding-inline: 10px;
+  }
+  .anim-transport output {
+    font-size: 12px;
+  }
+  .anim-settings select {
+    padding-inline: 4px;
+  }
+}

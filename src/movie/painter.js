@@ -9,11 +9,14 @@ function evenPixels(px) {
   return Math.max(2, Math.round(px / 2) * 2)
 }
 
-export function painter(canvas, final, longestEdge) {
+export function movieSize(final, longestEdge) {
   const { width: finalWidth, height: finalHeight } = final
   const outputScale = longestEdge / Math.max(finalWidth, finalHeight)
-  canvas.width = evenPixels(finalWidth * outputScale)
-  canvas.height = evenPixels(finalHeight * outputScale)
+  return { width: evenPixels(finalWidth * outputScale), height: evenPixels(finalHeight * outputScale) }
+}
+
+export function painter(canvas, final, longestEdge) {
+  Object.assign(canvas, movieSize(final, longestEdge))
   const ctx = canvas.getContext('2d')
   const surfaces = new Map()
   let previousWidth, previousHeight, clippedCanvas, finishedCanvas

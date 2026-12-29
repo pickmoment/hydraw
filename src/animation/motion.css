@@ -1,0 +1,106 @@
+dialog:has(.motion-form) {
+  width: min(760px, 94vw);
+  padding: 18px;
+}
+.motion-close {
+  font-size: 24px;
+}
+.motion-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 16px 20px;
+}
+.motion-form .stack {
+  gap: 10px;
+  min-width: 0;
+}
+.motion-form label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  color: var(--gray);
+  font-size: 12px;
+}
+.motion-form :is(input, select) {
+  height: 35px;
+  color: var(--ink);
+}
+.motion-form input[type='color'] {
+  padding: 2px 5px;
+  cursor: pointer;
+}
+.motion-form summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 7px 0;
+}
+.motion-form details {
+  border-top: 1px solid var(--line);
+}
+.motion-form details > :not(summary) {
+  margin-top: 7px;
+}
+.motion-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.motion-preview {
+  display: grid;
+  place-items: center;
+  background: var(--workspace);
+  border-radius: 9px;
+  padding: 8px;
+  min-height: 150px;
+  overflow: hidden;
+}
+.motion-preview > div {
+  position: relative;
+  max-width: 100%;
+  overflow: hidden;
+}
+.motion-preview canvas {
+  display: block;
+  max-width: 100%;
+  max-height: min(33dvh, 270px);
+  touch-action: none;
+}
+.motion-preview i {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid white;
+  box-shadow: 0 0 0 1px #1f255d91;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.motion-form button[aria-pressed='true'] {
+  background: var(--pale);
+  color: var(--blue);
+}
+.motion-form [role='status'] {
+  max-height: 4em;
+  overflow: auto;
+}
+.motion-form footer {
+  grid-column: 1/-1;
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+@media (max-width: 650px) {
+  .motion-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .motion-preview canvas {
+    max-height: 23dvh;
+  }
+  .motion-form footer {
+    position: sticky;
+    bottom: -18px;
+    padding: 8px 0;
+    background: var(--surface);
+  }
+}

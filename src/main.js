@@ -109,7 +109,7 @@ const input = setupInput({
   state,
   rails,
   ensureSketchVisible,
-  restoreGesture: () => drawings.history.get(),
+  restoreGesture: () => (state.animation?.history ?? drawings.history).get(),
   art,
   activeLayer,
   selected,
@@ -129,7 +129,7 @@ const context = {
   state,
   dialog,
   installButton,
-  getFrame: () => drawings.history.frame,
+  getFrame: () => (state.animation?.history ?? drawings.history).frame,
   panel,
   btn,
   tools,
@@ -158,6 +158,7 @@ $('#inspector').addEventListener('focusout', summary)
 const parts = setupParts({ ...context, tool, panels, modal, dialog })
 input.parts = parts
 const action = createActions({
+  status,
   editComicDrawing,
   parts,
   editLooks,
@@ -264,12 +265,12 @@ function commit(previousLayer) {
     typeof previousLayer === 'string' && previousLayer !== state.pin
       ? [previousLayer, state.pin]
       : undefined
-  if (drawings.add(state.doc, change)) {
-    persistActive()
+  if (state.animation ? state.animation.commit() : drawings.add(state.doc, change)) {
+    if (!state.animation) persistActive()
     if (state.panel === 'layers' && !layerUpdate)
       layerUpdate = requestAnimationFrame(() => {
         layerUpdate = null
-        if (state.panel === 'layers') drawLayerPreviews(panel, state.doc, drawings.history.frame)
+        if (state.panel === 'layers') drawLayerPreviews(panel, state.doc, context.getFrame())
       })
   }
   paint()
@@ -440,6 +441,7 @@ function color(c) {
 // A new edit can be undone immediately, even if the old read is pending.
 let pendingStep
 async function step(dir) {
+  if (state.animation) return state.animation.send(dir < 0 ? 'undo' : 'redo')
   const { history } = drawings
   const { frame } = history
   const { doc } = state

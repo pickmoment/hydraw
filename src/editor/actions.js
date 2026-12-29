@@ -15,6 +15,7 @@ import { alignEndpoints } from '../geometry/divider-snap.js'
 import { createDrawingActions } from './drawing-actions.js'
 import { createGuideActions } from './guide-actions.js'
 import { chooseMedium } from '../watercolor/panel.js'
+import { readSize } from '../ui/size.js'
 
 export function createActions(context) {
   const {
@@ -88,11 +89,35 @@ export function createActions(context) {
     ) {
       if (!(await input.text.finish())) return
     }
+    if (state.animation) {
+      if (a === 'animation') return state.animation.send(v)
+      if (a === 'save' || a === 'rename') return state.animation.send(a)
+      if (a === 'movie') return state.animation.send('play')
+      if (key === 'panel:export') return state.animation.send('export')
+      if (
+        [
+          'gallery',
+          'new',
+          'newSvg',
+          'comic',
+          'drawingList',
+          'libraryBackup',
+          'libraryRestore',
+          'saveRecovery',
+          'resize',
+          'applySize',
+        ].includes(a) ||
+        a.startsWith('drawing') ||
+        (a === 'load' && !v)
+      )
+        return notify('애니메이션에서 나간 뒤 다른 그림을 열어 주세요.')
+    }
     if (state.comicDraft) {
       if (a === 'comicApply' || a === 'comicCancel') return state.comicDraft.finish(a === 'comicApply')
       if (
         [
           'comic',
+          'animation',
           'gallery',
           'drawingList',
           'new',
@@ -108,6 +133,21 @@ export function createActions(context) {
       }
     }
     switch (a) {
+      case 'animation': {
+        if (input.isDragging()) return
+        const size = v === 'gallery' ? readSize(modal) : undefined
+        const original = state.doc
+        close()
+        try {
+          const { openAnimation } = await import('../animation/editor.js')
+          if (state.doc === original && !state.animation && !input.isDragging())
+            openAnimation(context, size)
+        } catch (error) {
+          console.error(error)
+          notify('애니메이션 작업 화면을 열지 못했어요.')
+        }
+        break
+      }
       case 'comic':
         close()
         modal.close()

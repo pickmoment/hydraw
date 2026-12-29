@@ -49,6 +49,7 @@ export function createState(doc) {
     set pin(id) {
       const { docId } = this.doc
       layerIds.set(docId, id)
+      if (this.animation) queueMicrotask(this.animation.syncLayer)
       try {
         sessionStorage.setItem('hydraw-layer-' + docId, id)
       } catch {}

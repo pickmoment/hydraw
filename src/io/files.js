@@ -90,6 +90,7 @@ export function createFiles({
   }
   function importLayers(layers, name, newSize, source) {
     if (layers.some((l) => l.dividers?.length)) ensureSketchVisible()
+    if (newSize && state.animation) return notify('애니메이션에서는 현재 그림에 추가해 주세요.')
     if (newSize) {
       const drawing = project({ name }, newSize)
       drawing.layers = layers

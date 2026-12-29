@@ -17,10 +17,12 @@ export function createToolbar({ state, session, tools, activeLayer }) {
   $('#stage').append(saveAlert)
   $('#top').innerHTML =
     `<button class="logo" data-action="gallery" aria-label="새 그림 시작하기" title="새 그림 시작하기"><img alt="" src="${mark}">Hydraw</button>
+ <button hidden class="animation-return" data-action="animation:close" title="그림으로 돌아가기" aria-label="그림으로 돌아가기">${icon('ArrowLeft', 18)}<span class="label">그림으로</span></button>
  <div class="sep"></div>
  <button class="title" data-action="panel:file" title="그림 메뉴">${icon('Menu', 17)}<span></span>${icon('ChevronDown', 14)}</button>
  <span id="status"></span>
  <div class="grow"></div>
+ <button hidden class="animation-save" data-action="animation:save" title="애니메이션 파일 저장" aria-label="애니메이션 파일 저장">${icon('Save', 18)}<span class="label">파일 저장</span></button>
  <button class="new-art" data-action="gallery:header" title="새 그림" aria-label="새 그림" aria-haspopup="dialog">${icon('FilePlus2', 18)}<span class="label">새 그림</span></button>
  <button class="drawing-library" data-action="drawingList" title="그림 목록" aria-label="그림 목록" aria-haspopup="dialog">${icon('Images', 18)}<span class="label">그림 목록</span></button>
  <div class="sep"></div><div class="history">${btn('undo', 'Undo2', '실행 취소 (Ctrl+Z)', '', 18)}${btn('redo', 'Redo2', '다시 실행 (Ctrl+Shift+Z)', '', 18)}</div>
@@ -29,6 +31,15 @@ export function createToolbar({ state, session, tools, activeLayer }) {
  <button class="play" data-action="movie" title="과정 보기" aria-label="과정 보기">${icon('Play', 16)}<span class="label">과정 보기</span></button>
  <button class="primary" data-action="panel:export" title="내보내기" aria-label="내보내기">${icon('Download', 17)}<span class="label">내보내기</span></button>`
   function top() {
+    const animation = !!state.animation
+    for (const b of document.querySelectorAll('#top .logo, #top .new-art, #top .drawing-library'))
+      b.hidden = animation
+    for (const b of document.querySelectorAll('#top .animation-save, #top .animation-return'))
+      b.hidden = !animation
+    const play = $('#top .play')
+    play.title = animation ? '애니메이션 미리보기' : '과정 보기'
+    play.setAttribute('aria-label', play.title)
+    play.querySelector('span').textContent = animation ? '미리보기' : '과정 보기'
     const title = $('#top .title')
     title.setAttribute('aria-label', '그림 메뉴 · ' + state.doc.name)
     title.querySelector('span').textContent = state.doc.name
@@ -48,7 +59,8 @@ export function createToolbar({ state, session, tools, activeLayer }) {
     }
   }
   function status() {
-    const { saved, recovery } = session
+    const saved = state.animation?.saved ?? session.saved
+    const recovery = !state.animation && session.recovery
     const drawings = state.comicDraft?.drawings ?? session.drawings
     const failed = saved === 'failed'
     const warning = failed || !!recovery
@@ -64,18 +76,18 @@ export function createToolbar({ state, session, tools, activeLayer }) {
     const headerStatus = $('#status')
     if (headerStatus.title !== label)
       headerStatus.innerHTML = warning
-        ? btn('saveRecovery', 'TriangleAlert', label, '', 17)
+        ? btn(state.animation ? 'save' : 'saveRecovery', 'TriangleAlert', label, '', 17)
         : icon(saved === 'saving' ? 'Loader' : 'HardDrive', 16) + '<span>' + label + '</span>'
     headerStatus.title = label
-    saveAlert.hidden = !warning
+    saveAlert.hidden = !warning || !!state.animation
     const alertLabel = saveAlert.querySelector('span')
     if (alertLabel.textContent !== label) alertLabel.textContent = label
     for (const dir of [-1, 1]) {
       const undo = dir < 0
       const button = $(undo ? '[data-action=undo]' : '[data-action=redo]')
       const label = undo ? '실행 취소 (Ctrl+Z)' : '다시 실행 (Ctrl+Shift+Z)'
-      const destination = drawings.stepDestination(dir)
-      button.disabled = !drawings.canStep(dir)
+      const destination = !state.animation && drawings.stepDestination(dir)
+      button.disabled = !(state.animation?.history ?? drawings).canStep(dir)
       button.title = destination ? `${label} · ‘${destination}’ 그림으로 이동` : label
       button.setAttribute('aria-label', button.title)
     }
