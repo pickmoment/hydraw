@@ -1,4 +1,29 @@
-export const defaultFeel = Object.freeze({ pressure: 1, speed: 1, texture: 1, smoothing: 0 })
+export const defaultFeel = Object.freeze({
+  pressure: 1,
+  speed: 1,
+  texture: 1,
+  smoothing: 0,
+  taperStart: 0,
+  taperEnd: 0,
+})
+
+// The tip width follows distance on the paper, independently of device
+// pressure. Keep enough samples for both ramps even on a short, fast flick.
+export function taperProfile({ size, feel }, length = Infinity) {
+  const span = Math.min(size * 2, length * 0.45)
+  const fade = (distance, amount) =>
+    !amount || distance >= span
+      ? 1
+      : 1 - amount * (1 - Math.sin(((Math.max(0, distance) / span) * Math.PI) / 2))
+  let travel = 0
+  return {
+    step: Math.max(0.1, span / 5),
+    scale(distance) {
+      travel += distance
+      return fade(travel, feel.taperStart) * fade(length - travel, feel.taperEnd)
+    },
+  }
+}
 
 // Mouse and finger input have no reliable pressure. Scale the variation around
 // the medium's starting width so zero response also keeps the first dab even.

@@ -49,7 +49,7 @@ function brush(settings) {
     tube,
     pigment,
     thickness,
-    axes: nibAxes({ medium: 'oil', tip, brushAngle: settings.brushAngle }),
+    axes: settings.axes ?? nibAxes({ medium: 'oil', tip, brushAngle: settings.brushAngle }),
     volume: 0.045 + thickness ** 1.4 * Math.min(8, 1 + 0.068 * size),
     carried: Array.from({ length: bundles }, () => ({ color: pigment, mass: 0 })),
   }
@@ -367,7 +367,10 @@ export function createOil(canvas) {
       (last
         ? mix(last.p, speedPressure(0.35 + 0.65 / (1 + speed * 0.72), 0.78, current.feel.speed), 0.45)
         : 0.78)
-    const r = Math.max(0.8, size * (tube ? 0.32 : 0.5) * (0.4 + 0.6 * p))
+    const r = Math.max(
+      0.8,
+      size * (tube ? 0.32 : 0.5) * (0.4 + 0.6 * p) * (current.taper?.scale(distance) ?? 1),
+    )
     const b = { ...point, p, r, travel: (last?.travel ?? 0) + distance, load: current.load }
     const a = last || b
     if (!scrape) {
@@ -406,7 +409,9 @@ export function createOil(canvas) {
     if (!distance) return
     // The first movement supplies the orientation of the initial bristles.
     if (!a.travel) for (const prior of changes.values()) prior.depth.fill(0)
-    const steps = Math.ceil(distance / Math.max(5, current.size * 0.28))
+    const steps = Math.ceil(
+      distance / Math.min(current.taper?.step ?? Infinity, Math.max(5, current.size * 0.28)),
+    )
     for (let i = 1; i <= steps; i++) {
       const t = i / steps
       segment(
@@ -514,15 +519,15 @@ export function createOil(canvas) {
   // A lossless opaque PNG avoids RGB rounding in premultiplied image decoders.
   // The visible artwork supplies alpha. Left half holds unlit RGB, right
   // half holds a 16-bit relief field and the wet state.
-  function saveTile(x, y, w, h) {
+  function saveTile(x, y, w, h, encode) {
     const standard =
       !(x % 192 || y % 192) && w === Math.min(width - x, 192) && h === Math.min(height - y, 192)
     const key = x + ',' + y
     if (standard && relief.has(key)) return relief.get(key)
-    const buffer = scratch(w * 2, h)
-    const g = buffer.getContext('2d')
-    const image = g.createImageData(w * 2, h)
-    const data = image.data
+    const buffer = encode ? null : scratch(w * 2, h)
+    const g = buffer?.getContext('2d')
+    const image = g?.createImageData(w * 2, h)
+    const data = image?.data ?? new Uint8ClampedArray(w * h * 8)
     let used = false
     for (let v = 0; v < h; v++) {
       for (let u = 0; u < w; u++) {
@@ -543,8 +548,8 @@ export function createOil(canvas) {
       }
     }
     if (!used) return
-    g.putImageData(image, 0, 0)
-    const url = buffer.toDataURL()
+    if (!encode) g.putImageData(image, 0, 0)
+    const url = encode ? encode(data, w * 2, h) : buffer.toDataURL()
     if (standard) relief.set(key, url)
     return url
   }

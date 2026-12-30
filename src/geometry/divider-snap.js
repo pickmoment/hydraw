@@ -16,13 +16,18 @@ export function targets(paths) {
 }
 
 // A snapped endpoint can land just off a curve when nodesPath rounds to 0.001.
-const precision = 0.001
-function endTouches(path, other) {
-  if (path.closed || path.segments.length < 2) return false
-  return [path.firstSegment, path.lastSegment].some(
-    ({ point }) =>
-      inRange(other, point, precision) && other.getNearestLocation(point)?.distance < precision,
-  )
+export const snapPrecision = 0.001
+export function endpointContacts(path, other, hits = []) {
+  const contacts = []
+  if (path.closed || path.segments.length < 2) return contacts
+  for (const { point, index } of [path.firstSegment, path.lastSegment]) {
+    if (!inRange(other, point, snapPrecision)) continue
+    if (hits.some((hit) => hit.point.getDistance(point) < snapPrecision)) continue
+    const match = other.getNearestLocation(point)
+    if (match && match.distance < snapPrecision)
+      contacts.push({ end: index === 0 ? 0 : path.length, offset: match.offset })
+  }
+  return contacts
 }
 
 // Sweep along x to skip disjoint bounds. Cache the components for repeated
@@ -37,11 +42,16 @@ export function connectedDividers(paths, index) {
   for (const [start, i] of order.entries()) {
     for (let k = start + 1; k < order.length; k++) {
       const j = order[k]
-      if (bounds[j].left > bounds[i].right + precision) break
-      if (groups[i] === groups[j] || !bounds[i].intersects(bounds[j], precision)) continue
+      if (bounds[j].left > bounds[i].right + snapPrecision) break
+      if (groups[i] === groups[j] || !bounds[i].intersects(bounds[j], snapPrecision)) continue
       const a = lines[i]
       const b = lines[j]
-      if (!a.getIntersections(b).length && !endTouches(a, b) && !endTouches(b, a)) continue
+      if (
+        !a.getIntersections(b).length &&
+        !endpointContacts(a, b).length &&
+        !endpointContacts(b, a).length
+      )
+        continue
       const [large, small] =
         groups[i].size >= groups[j].size ? [groups[i], groups[j]] : [groups[j], groups[i]]
       for (const member of small) {

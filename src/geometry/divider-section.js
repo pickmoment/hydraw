@@ -1,4 +1,4 @@
-import { targets } from './divider-snap.js'
+import { endpointContacts, snapPrecision, targets } from './divider-snap.js'
 
 // The cache belongs to the immutable path array, so a change to any crossing
 // invalidates all offsets for that layer. Only compute the hovered path.
@@ -8,12 +8,17 @@ const epsilon = 1e-5
 function intersections(path, group) {
   const offsets = []
   for (const other of group) {
-    if (other !== path && !other.bounds.intersects(path.bounds, epsilon)) continue
-    for (const hit of path.getIntersections(other)) {
+    if (other !== path && !other.bounds.intersects(path.bounds, snapPrecision)) continue
+    const hits = path.getIntersections(other)
+    for (const hit of hits) {
       if (hit.hasOverlap()) return null
       offsets.push(hit.offset)
       if (other === path) offsets.push(hit.intersection.offset)
     }
+    if (other === path) continue
+    // Rounded T junctions split the through line, but only guard the branch tip.
+    for (const { offset } of endpointContacts(other, path, hits)) offsets.push(offset)
+    for (const { end } of endpointContacts(path, other, hits)) offsets.push(end)
   }
   const length = path.length
   const sorted = offsets.map((o) => (path.closed && o > length - epsilon ? 0 : o)).sort((a, b) => a - b)
@@ -30,8 +35,10 @@ export function dividerSection(paths, index, point, guard = 0, { allowWhole = fa
   const length = path.length
   if (!byIndex.has(index)) {
     const hits = intersections(path, group)
-    // Endpoint contacts are ambiguous to tap, but don't split an open line.
-    const cuts = path.closed ? hits : hits?.filter((o) => o > epsilon && o < length - epsilon)
+    // A snapped end can also round slightly past its target. Don't leave a sliver.
+    const cuts = path.closed
+      ? hits
+      : hits?.filter((o) => o > snapPrecision && o < length - snapPrecision)
     byIndex.set(index, { hits, cuts })
   }
   const entry = byIndex.get(index)

@@ -52,11 +52,13 @@ test('work-only photos stay in projects and undo while leaving clipping bases in
 
 test('replay excludes a photo from before it became work-only and after it was removed', () => {
   const reference = photo('reference')
+  reference.raster = 'data:image/png;base64,' + 'AAAA'.repeat(64)
   const normal = photo('normal')
   const doc = scene([layer('photos', [reference, normal])])
   const history = new History(doc)
   reference.workOnly = true
   history.add(doc)
+  assert.equal(history.records[1].items[0][1].raster, null)
   doc.layers[0].items = [normal]
   history.add(doc)
 

@@ -27,6 +27,36 @@ async function blue(page, url) {
   }, url)
 }
 
+test('a tapered studio stroke commits once and its tile differences survive autosave and import', async ({
+  page,
+}) => {
+  const { drag } = await setup(page)
+  await page.keyboard.press('w')
+  await drag(410, 450, 750, 450)
+  const first = await savedProject(page)
+  await page.locator('.studio-feel summary').click()
+  for (const label of ['시작 가늘기 값', '끝 가늘기 값', '붓 크기 값']) {
+    const input = page.getByLabel(label, { exact: true })
+    await input.fill(label === '붓 크기 값' ? '15' : '100')
+    await input.press('Enter')
+  }
+  await drag(440, 490, 512, 490)
+  const second = await savedProject(page)
+  expect(second.data.index).toBe(first.data.index + 1)
+  const changed = second.data.records.at(-1).items
+  expect(changed.some(([, item]) => item.raster?.xor)).toBe(true)
+  await page.waitForSelector('#status[title*=저장됨]')
+  await page.reload()
+  await page.locator('#art').waitFor()
+  expect((await savedProject(page)).layers).toEqual(second.layers)
+  await page.keyboard.press('Control+z')
+  expect((await savedProject(page)).layers).toEqual(first.layers)
+  await page.keyboard.press('Control+y')
+  expect((await savedProject(page)).layers).toEqual(second.layers)
+  await openProjectFile(page, second.data)
+  expect((await savedProject(page)).layers).toEqual(second.layers)
+})
+
 test('watercolor strokes survive undo, project import and PNG/SVG export alongside vectors', async ({
   page,
 }) => {
@@ -54,8 +84,8 @@ test('watercolor strokes survive undo, project import and PNG/SVG export alongsi
   const { layers, data } = await savedProject(page)
   const linework = layers.findIndex((layer) => layer.items.some((item) => item.id === vector.id))
   const wash = layers.findIndex((layer) => layer.items.some((item) => item.wash))
-  expect(wash).toBeGreaterThanOrEqual(0)
-  expect(wash).toBeLessThan(linework)
+  expect(linework).toBeGreaterThanOrEqual(0)
+  expect(wash).toBe(linework + 1)
   expect(layers[linework].items).toEqual([vector])
   await page.keyboard.press('Control+z')
   await expect.poll(() => blue(page)).toBe(0)

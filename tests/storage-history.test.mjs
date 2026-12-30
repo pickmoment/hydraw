@@ -4,6 +4,7 @@ import { penDefaults } from '../src/geometry/pen-style.js'
 import { timeline } from '../src/movie/timeline.js'
 import { Drawings } from '../src/storage/drawings.js'
 import { History } from '../src/storage/history.js'
+import { tilePNG } from '../src/storage/tile-png.js'
 import { openProject, restoreHistory } from '../src/storage/project.js'
 
 const layer = (id, items = []) => ({
@@ -27,6 +28,90 @@ const scene = (docId) => ({
 })
 const stroke = (id) => ({ id: String(id), d: 'M0 0L' + id + ' 1' })
 const reload = (history) => restoreHistory(structuredClone(history.records), history.index)
+
+test('pen revisions share stable geometry across backups, redo and branches', () => {
+  const doc = scene('revisions')
+  const pen = {
+    ...penDefaults,
+    id: 'one',
+    penMode: 'free',
+    d: 'M0 0' + 'L1 2'.repeat(48),
+    spine: 'M0 0' + 'L2 3'.repeat(50),
+    points: Array.from({ length: 120 }, (_, x) => ({ x, y: x + 1, p: 0.5 })),
+  }
+  doc.layers[0].items.push(pen)
+  const drawings = new Drawings(doc)
+  const h = drawings.history
+  const original = structuredClone(doc)
+  for (let i = 0; i < 10; i++) {
+    pen.opacity = 0.2 + i / 20
+    h.add(doc)
+  }
+  const data = JSON.parse(JSON.stringify(h.snapshot()))
+  assert.ok(JSON.stringify(data).length < JSON.stringify(doc).length * 4)
+  assert.equal(data.records[1].items[0][1].points, null)
+  assert.equal(
+    h.items.get(h.records[1].items[0][0]).points,
+    h.items.get(h.records[0].items[0][0]).points,
+  )
+  const reopened = openProject(data)
+  assert.deepEqual(reopened.get(0), original)
+  assert.deepEqual(reopened.get(), doc)
+  assert.deepEqual(timeline(reopened).final, doc)
+  const branch = reopened.step(-1)
+  branch.layers[0].items[0].points[10].x = 8
+  reopened.add(branch)
+  assert.deepEqual(reload(reopened).get(), branch)
+  assert.deepEqual(reopened.get(0), original)
+  const backup = JSON.parse(JSON.stringify(drawings.snapshot()))
+  assert.deepEqual(drawings.importBackup(backup).layers, doc.layers)
+  data.index = 0
+  data.records[2].items[0][2] = data.records[0].items[0][0]
+  assert.throws(() => openProject(data))
+})
+
+test('studio tile and oil relief differences are lossless and checked even after undo', () => {
+  const doc = scene('tiles')
+  const rgba = Uint8ClampedArray.from({ length: 64 * 64 * 4 }, (_, i) =>
+    i % 4 === 3 ? 255 : Math.floor(127 + 126 * Math.sin(i * i)),
+  )
+  const tile = {
+    ...stroke(1),
+    wash: true,
+    rasterWidth: 64,
+    rasterHeight: 64,
+    raster: tilePNG(rgba, 64, 64),
+  }
+  const relief = new Uint8Array(128 * 64 * 4)
+  relief.set(rgba)
+  tile.relief = tilePNG(relief, 128, 64)
+  doc.layers[0].items.push(tile)
+  const h = new History(doc)
+  const original = structuredClone(doc)
+  for (let i = 1; i <= 4; i++) {
+    rgba[4 * i] ^= 87
+    relief[8 * i] ^= 13
+    tile.raster = tilePNG(rgba, 64, 64)
+    tile.relief = tilePNG(relief, 128, 64)
+    h.add(doc)
+  }
+  const copy = JSON.parse(JSON.stringify(h.snapshot()))
+  for (const { items } of copy.records.slice(1)) {
+    const delta = items[0][1]
+    assert.ok(delta.raster.xor.length < 250 && delta.relief.xor.length < 250)
+  }
+  const restored = openProject(copy)
+  assert.deepEqual(restored.get(), doc)
+  assert.deepEqual(restored.get(0), original)
+  assert.deepEqual(timeline(restored).final, doc)
+  assert.deepEqual(reload(restored).get(), doc)
+  for (const key of ['raster', 'relief']) {
+    const invalid = structuredClone(copy)
+    invalid.index = 0
+    invalid.records.at(-1).items[0][1][key].check ^= 1
+    assert.throws(() => openProject(invalid))
+  }
+})
 
 test('append-only drawings store and export a linear number of references', () => {
   const doc = scene('ink')

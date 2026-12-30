@@ -22,6 +22,8 @@ function navigateButtons(e, buttons, toolbar = false, columns = 1) {
 const keyName = (e) => (/^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key.toLowerCase())
 
 export function bindKeyboard({
+  sketch,
+  holdEraser,
   parts,
   state: s,
   close,
@@ -127,6 +129,22 @@ export function bindKeyboard({
     // Allow a stroke directly after adjusting a brush slider. Text fields
     // and selects still own their letters, even with the mouse over the art.
     const k = keyName(e)
+    if (
+      s.sketching &&
+      !popover &&
+      !e.target.matches('input:not([type=range],[type=checkbox]),select,textarea')
+    ) {
+      if (k === 'escape' && (s.sketchTask || s.dividerEdit)) {
+        e.preventDefault()
+        sketch.action('done')
+        return
+      }
+      if (plain && k === 'x' && !Object.values(s.keys).includes('X')) {
+        e.preventDefault()
+        if (!e.repeat) holdEraser()
+        return
+      }
+    }
     if (plain && !popover && s.keys.draw === k.toUpperCase()) {
       if (
         !e.repeat &&
@@ -268,6 +286,7 @@ export function bindKeyboard({
     }
   })
   window.addEventListener('keyup', (e) => {
+    if (keyName(e) === 'x' && s.quickErase) sketch.hold(false)
     if (keyName(e).toUpperCase() === s.keys.draw) endKeyStroke(false)
     if (e.key === ' ' && !text.active) {
       setSpace(false)

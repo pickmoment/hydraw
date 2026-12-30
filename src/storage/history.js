@@ -1,4 +1,5 @@
 import { frameRecord, itemRecord, sameFrame, sameItem } from './records.js'
+import { packRevision } from './revisions.js'
 
 export const projectVersion = 2
 
@@ -98,13 +99,18 @@ export class History {
       changed = []
     const frame = frameRecord(doc, (item) => {
       const prev = this.last.get(item.id)
-      const r = prev && sameItem(item, this.items.get(prev)) ? prev : crypto.randomUUID()
-      if (r !== prev) changed.push([r, itemRecord(item)])
+      const prior = this.items.get(prev)
+      const r = prior && sameItem(item, prior) ? prev : crypto.randomUUID()
+      if (r !== prev) changed.push([r, itemRecord(item, prior)])
       next.set(item.id, r)
       return r
     })
     if (!changed.length && sameFrame(frame, this.frame)) return false
-    const record = { frame: pack(frame, this.frame, ++this.index), items: changed }
+    const items = changed.map(([ref, item]) => {
+      const baseRef = this.last.get(item.id)
+      return packRevision(ref, item, baseRef, this.items.get(baseRef))
+    })
+    const record = { frame: pack(frame, this.frame, ++this.index), items }
     if (layerChange) record.layerChange = layerChange
     for (const cut of this.records.splice(this.index, Infinity, record))
       for (const [ref] of cut.items) this.items.delete(ref)

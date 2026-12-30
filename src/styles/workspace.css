@@ -69,7 +69,7 @@
   width: var(--brush-size);
   height: var(--brush-height);
   border-radius: var(--brush-corner);
-  transform: translate(-50%, -50%) rotate(var(--brush-angle));
+  transform: translate(-50%, -50%) rotate(calc(var(--brush-angle) + var(--stroke-direction, 0rad)));
   box-sizing: border-box;
 }
 #pen-cursor {
@@ -267,6 +267,57 @@
 #zoom button[aria-pressed='true'] {
   color: var(--blue);
   background: var(--pale);
+}
+#sketch-hold {
+  top: 12px;
+  left: calc(var(--rail) + 12px);
+  padding: 0 12px;
+  border-radius: 18px;
+  font-size: 12px;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+#sketch-hold[aria-pressed='true'] {
+  color: white;
+  background: #c33828;
+}
+#sketch-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 12px;
+  max-width: calc(100% - var(--rail) - var(--sidebar) - 16px);
+  flex-wrap: wrap;
+  white-space: nowrap;
+  font-size: 12px;
+}
+#sketch-actions button,
+#sketch-actions span {
+  font-size: inherit;
+  padding: 0 7px;
+}
+#sketch-actions span {
+  font-weight: 600;
+}
+@media (max-width: 899px), (max-height: 599px) {
+  #stage:has(#panel:not([hidden])) :is(#sketch-actions, #sketch-hold) {
+    display: none;
+  }
+  #sketch-actions button {
+    min-height: 38px;
+  }
+}
+@media (max-height: 599px) and (orientation: landscape) {
+  #sketch-hold {
+    top: 60px;
+  }
+}
+@media (max-width: 360px) {
+  #sketch-hold {
+    top: 60px;
+  }
 }
 #curve-actions {
   position: absolute;

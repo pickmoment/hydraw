@@ -170,6 +170,12 @@ export function createControls(panel, reopen) {
   }
 
   return {
+    directionMode: (follow, change) =>
+      segment(
+        { fixed: '각도 고정', follow: '획 방향 따라가기' },
+        follow === null ? null : follow ? 'follow' : 'fixed',
+        (mode) => change(mode === 'follow'),
+      ),
     drawPreviews,
     setRange,
     preview,

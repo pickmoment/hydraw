@@ -35,11 +35,12 @@ function describe(s, fillSettings) {
     )
     result.diameter = pen.size
   } else if (tool === 'sketch') {
-    result.mode = s.eraseDivider
-      ? s.eraseSection
-        ? '구간 지우기'
-        : '선 지우기'
-      : join(sketchModeLabel(s), s.dividerMode !== 'ruler' && s.snapDividers && '자동 맞춤')
+    result.mode =
+      s.eraseDivider || s.quickErase
+        ? s.sectionEraser
+          ? '구간 지우기'
+          : '선 지우기'
+        : join(sketchModeLabel(s), s.dividerMode !== 'ruler' && s.snapDividers && '자동 맞춤')
   } else if (tool === 'wash') {
     result.name = brushName(s.wash)
     result.diameter = s.wash.size
@@ -190,7 +191,7 @@ export function createTouchCursor({ state: s, stage, navigating, fillSettings })
       point?.warning ||
       (point &&
         !point.drawing &&
-        (s.tracing || (s.sketching && s.eraseSection && s.eraseDivider)) &&
+        (s.tracing || (s.sketching && s.sectionEraser)) &&
         !s.traceHit &&
         '밑그림 선 없음')
     const compact = point?.drawing && !preview && !warn && !snap

@@ -13,8 +13,28 @@ import { guideTargets, nodeOverlay } from './smart-guides.js'
 import { dividerSection } from '../geometry/divider-section.js'
 import { studioBoundary } from '../watercolor/guides.js'
 import { connectedDividers, endpoint, snapPoint, nearestDivider } from '../geometry/divider-snap.js'
+import { heldShape } from '../geometry/sketch-edit.js'
+import { createSketchTools, sketchToolsGuide } from './sketch-tools.js'
 
 export const dividerRadius = 9
+
+// Keep the draggable anchors in sync when a path operation replaces the line.
+function editDivider(layer, index, anchor) {
+  const contour = editablePath(layer.dividers[index])[0]
+  return {
+    layer,
+    index,
+    anchor: anchor ?? contour.nodes[0],
+    contour,
+    get d() {
+      return layer.dividers[index]
+    },
+    set d(value) {
+      layer.dividers = layer.dividers.with(index, value)
+      this.contour = editablePath(value)[0]
+    },
+  }
+}
 
 // Guides share the document's coordinate system. Only the overlay draws
 // their dash and handles; the fill solver reads the centre paths directly.
@@ -36,7 +56,8 @@ export function sketchGuide(s, px) {
       else
         html += divider(
           d,
-          (current && selected.has(j)) ||
+          (current &&
+            (selected.has(j) || s.dividerEdit?.index === j || s.sketchTask?.indices?.has(j))) ||
             (!hit?.section && (hit?.connected?.has(j) ?? hit?.index === j)),
         )
     }
@@ -48,7 +69,7 @@ export function sketchGuide(s, px) {
       html += `<path data-studio-joins="" d="${joins.join('')}" fill="none" stroke="#ea7918" stroke-width="${2.5 * px}" stroke-linecap="round" opacity="${s.wash.guideOpacity}"/>`
   }
   if (s.traceHit?.section)
-    html += `<path data-divider-section="" d="${esc(s.traceHit.section.d)}" fill="none" stroke="${s.eraseDivider ? '#e44e36' : '#3847e5'}" stroke-width="${3.6 * px}" stroke-linecap="round"/>`
+    html += `<path data-divider-section="" d="${esc(s.traceHit.section.d)}" fill="none" stroke="${s.eraseDivider || s.quickErase ? '#e44e36' : '#3847e5'}" stroke-width="${3.6 * px}" stroke-linecap="round"/>`
   if (s.dividerTip)
     html += `<circle cx="${s.dividerTip.x}" cy="${s.dividerTip.y}" r="${dividerRadius * px}" stroke="#3847e5" stroke-width="${px}" fill="#3847e51a"/>`
   if (s.dividerDraft) {
@@ -56,18 +77,47 @@ export function sketchGuide(s, px) {
       const { point, targets } = s.sketchAlignment
       html += nodeOverlay([point], targets, px, 18)
     }
-    html += divider(s.dividerDraft)
+    html += s.shapePreview
+      ? `<path data-held-shape="" d="${esc(s.dividerDraft)}" fill="none" stroke="#109268" stroke-width="${px * 2.5}"/>`
+      : divider(s.dividerDraft)
   }
   if (s.dividerEdit)
     for (const n of s.dividerEdit.contour.nodes)
       html += `<circle data-sketch-node="" cx="${n.x}" cy="${n.y}" r="${px * 5}" fill="white" stroke="#3356cc" stroke-width="${px * 1.6}"/>`
 
-  return html
+  return html + sketchToolsGuide(s, px)
 }
 export function createSketch(
   s,
-  { drawing, curve, overlay, commit, activeLayer, notify, ensureSketchVisible, panels },
+  { drawing, curve, overlay, commit, activeLayer, notify, ensureSketchVisible, panels, open, close },
 ) {
+  const tools = createSketchTools(s, {
+    commit,
+    panels,
+    overlay,
+    notify,
+    open,
+    close,
+    clear,
+    editDivider,
+  })
+  let shapeTimer
+  function resetShape() {
+    clearTimeout(shapeTimer)
+    s.shapePreview = null
+  }
+  function waitForShape(drag, p, points) {
+    resetShape()
+    if (!s.holdShape || points.length < 2) return
+    shapeTimer = setTimeout(() => {
+      const d = heldShape(points, s.view.s)
+      if (!d || !s.sketching || !s.dividerDraft) return
+      s.shapePreview = { drag, p }
+      s.dividerDraft = d
+      s.sketchAlignment = s.dividerSnapPoint = null
+      overlay()
+    }, 500)
+  }
   function trace(paths) {
     if (!s.showDividers || !paths.length) {
       notify(
@@ -99,7 +149,7 @@ export function createSketch(
     return nearestDivider(layer.dividers, p, tolerance / s.view.s)?.index ?? -1
   }
   function traceAt(p, tolerance = 9) {
-    const erase = s.sketching && s.eraseDivider
+    const erase = s.sketching && (s.eraseDivider || s.quickErase)
     if (!s.showDividers || (erase && !layerEditable(s.currentLayer))) return null
     let found = null
     let radius = tolerance / s.view.s
@@ -119,7 +169,7 @@ export function createSketch(
     if (studio) return found
     if (found && (erase || s.traceStyle === 'section')) {
       found.section = dividerSection(found.layer.dividers, found.index, p, 2 / s.view.s, {
-        allowWhole: !erase,
+        allowWhole: !erase || s.eraseUnsplit,
       })
       if (!found.section) return null
     } else if (found && s.traceStyle === 'connected') {
@@ -128,10 +178,40 @@ export function createSketch(
     return found
   }
   function clear() {
+    resetShape()
+    s.sketchTask = null
+    s.quickErase = false
     s.traceHit = null
     s.sketchAlignment = null
     s.rulerPoint = s.rulerPreview = s.rulerTargets = null
     s.dividerSnapPoint = s.dividerEdit = s.dividerDraft = s.dividerCuts = s.dividerTip = null
+  }
+  function hold(value, point) {
+    if (value) {
+      if (
+        !s.sketching ||
+        s.curve ||
+        s.eraseDivider ||
+        s.sketchTask ||
+        !s.showDividers ||
+        s.hand ||
+        s.picking
+      )
+        return
+      const editing = !!s.dividerEdit
+      clear()
+      if (editing) panels()
+    } else if (!s.quickErase) return
+    s.quickErase = value
+    s.traceHit = value && point ? traceAt(point) : null
+    overlay()
+  }
+  function eraseHit(hit) {
+    const layer = s.currentLayer
+    if (!hit?.section || hit.layer !== layer || !layerEditable(layer)) return
+    s.traceHit = null
+    rewriteGuides(layer, new Map([[hit.index, hit.section.rest]]))
+    commit()
   }
   // Index the fixed geometry once. Use the displayed tip after any endpoint
   // snap, angle constraint or ruler projection, never the raw pointer.
@@ -184,15 +264,16 @@ export function createSketch(
       return
     }
     ensureSketchVisible()
-    const drag = { ...base, rawStart: base.p, t: 'sketch', erase: s.eraseDivider }
-    if (usingRuler(s)) {
+    const drag = { ...base, rawStart: base.p, t: 'sketch', erase: s.eraseDivider || s.quickErase }
+    if (s.sketchTask) return tools.down(drag)
+    if (usingRuler(s) && !drag.erase) {
       clear()
       return startRuler(s, drag)
     }
-    if (drag.erase && s.eraseSection) {
+    if (s.sectionEraser) {
       s.traceHit = traceAt(base.p, base.tolerance)
       overlay()
-      return { ...drag, section: true, source: s.traceHit }
+      return { ...drag, section: true, source: s.traceHit, temporary: s.quickErase }
     }
     if (drag.erase) {
       s.dividerTip = base.p
@@ -202,7 +283,9 @@ export function createSketch(
     const near = (p) => dist(base.p, p) * s.view.s < 10
     const node = s.dividerEdit?.contour.nodes.find(near)
     if (node) return { ...drag, node, original: { ...node } }
+    const wasEditing = !!s.dividerEdit
     clear()
+    if (wasEditing) panels()
     drag.p = snapPoint(s, base.p)
     if (s.dividerMode === 'bezier') return curve.down({ ...base, p: drag.p, rawStart: base.p })
     drag.points = [drag.p]
@@ -211,6 +294,8 @@ export function createSketch(
     return drag
   }
   function move(drag, p, shift) {
+    if (drag.task) return tools.move(drag, p)
+    if (drag.temporary && !s.quickErase) return
     if (drag.ruler) {
       if (drag.project) {
         s.rulerPoint = drag.project(p)
@@ -258,6 +343,8 @@ export function createSketch(
         align(drag, end)
         s.dividerDraft = nodesPath([{ nodes: [drag.p, end] }])
       } else {
+        if (s.shapePreview?.drag === drag && dist(p, s.shapePreview.p) * s.view.s < 4) return
+        if (drag.points.length > 1 && dist(p, drag.points.at(-1)) * s.view.s < 1) return
         if (dist(p, drag.points.at(-1)) * s.view.s >= 1) drag.points.push(p)
         const end = snapPoint(s, p)
         const points =
@@ -266,6 +353,7 @@ export function createSketch(
         const simple = reducePoints(points, 1 / s.view.s)
         if (closed && simple.length > 3) simple.pop()
         s.dividerDraft = nodesPath([{ nodes: smoothNodes(simple, 0.8, closed), closed }])
+        waitForShape(drag, p, points)
         align(drag, closed ? drag.p : points.at(-1))
       }
     } else {
@@ -279,7 +367,10 @@ export function createSketch(
     overlay()
   }
   function up(drag, p, shift) {
+    if (drag.task) return tools.up(drag, p)
+    if (drag.temporary && !s.quickErase) return
     move(drag, p, shift)
+    resetShape()
     s.sketchAlignment = null
     if (drag.ruler) {
       const moved = dist(drag.p, p) * s.view.s >= 2
@@ -300,26 +391,30 @@ export function createSketch(
     s.dividerSnapPoint = null
     if (drag.section) {
       const hit = s.traceHit
-      clear()
+      s.traceHit = null
       if (!hit || hit.layer !== layer || !layerEditable(layer)) {
-        notify('같은 레이어에서 교차점으로 나뉜 구간의 안쪽을 눌러 주세요.')
+        if (!drag.source)
+          notify(
+            s.eraseUnsplit
+              ? '현재 레이어에서 교차점을 피해 점선을 눌러 주세요.'
+              : '현재 레이어에서 교차점으로 나뉜 구간의 안쪽을 눌러 주세요.',
+          )
         overlay()
         return
       }
-      rewriteGuides(layer, new Map([[hit.index, hit.section.rest]]))
-      commit()
+      eraseHit(hit)
       return
     }
     if (!drag.erase) {
       if (drag.node) {
         if (tap) s.dividerEdit.contour = editablePath(paths[s.dividerEdit.index])[0]
-        else layer.dividers = paths.with(s.dividerEdit.index, s.dividerDraft)
+        else s.dividerEdit.d = s.dividerDraft
       } else if (
         (tap && (drag.points?.length ?? 0) < 5) ||
         (drag.end && dist(drag.p, end) * s.view.s < 0.5)
       ) {
-        const index = hit(p)
-        if (index >= 0) s.dividerEdit = { index, contour: editablePath(paths[index])[0] }
+        const index = hit(p, drag.tolerance)
+        if (index >= 0) s.dividerEdit = editDivider(layer, index, p)
       } else {
         addPaths(s.dividerDraft)
       }
@@ -333,7 +428,23 @@ export function createSketch(
       }
       clear()
     }
-    commit()
+    if (layer.dividers === paths) overlay()
+    else commit()
+    if (s.dividerEdit || (!paths.length && layer.dividers?.length)) panels()
   }
-  return { down, move, up, clear, stampRuler, hit, trace, traceAt, onSection, previewSection }
+  return {
+    down,
+    move,
+    up,
+    clear,
+    stampRuler,
+    hit,
+    trace,
+    traceAt,
+    onSection,
+    previewSection,
+    hold,
+    eraseHit,
+    action: tools.action,
+  }
 }

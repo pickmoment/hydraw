@@ -30,13 +30,20 @@ export function createMedia(canvas) {
         ? lerp(last.p, speedPressure(0.31 + 0.69 / (1 + speed * 0.6), initial, active.feel.speed), 0.49)
         : initial)
     const ratio = medium === 'ink' ? 0.095 + 0.905 * pressure : 0.32 + 0.68 * pressure
-    const next = { ...point, p: pressure, r: Math.max(0.76, size * 0.5 * ratio), load, initial: !last }
+    const scale = active.taper?.scale(distance) ?? 1
+    const next = {
+      ...point,
+      p: pressure,
+      r: Math.max(0.76, size * 0.5 * ratio * scale),
+      load,
+      initial: !last,
+    }
     if (tip === 'stamp') stamp(active, next)
     else if (medium === 'mosaic') mosaic(active, next)
     else if (medium === 'spray') {
       active.sinceDrop += distance
       const drip = tip === 'drip' && (!last || active.sinceDrop >= size * 0.75)
-      spray(active, next, !last, drip)
+      spray(active, next, !last, drip, scale)
       if (drip) active.sinceDrop = 0
     } else paintStroke(active, last, next)
     active.last = next
@@ -57,7 +64,7 @@ export function createMedia(canvas) {
       particles: 0.6,
       grout: 0.18,
       ...settings,
-      axes: nibAxes(settings),
+      axes: settings.axes ?? nibAxes(settings),
       seed,
       surface,
       soluble,
@@ -83,7 +90,10 @@ export function createMedia(canvas) {
     const dist = Math.hypot(point.x - a.x, point.y - a.y)
     if (!dist) return
     const aerosol = medium === 'spray'
-    const spacing = aerosol ? Math.max(1, size * 0.135) : Math.max(2, size * 0.45)
+    const spacing = Math.min(
+      active.taper?.step ?? Infinity,
+      aerosol ? Math.max(1, size * 0.135) : Math.max(2, size * 0.45),
+    )
     // Evenly space bursts of pigment along the path, including when the
     // browser coalesces a large number of pen events into a single move.
     const steps = aerosol ? Math.floor((dist + active.remainder) / spacing) : Math.ceil(dist / spacing)

@@ -64,20 +64,45 @@ test('trim closed loops across the seam and require distinct intersection positi
   assert.equal(pathOf(seam.rest[0]).length, 200)
 })
 
-test('only tracing can use an unsplit guide, never an ambiguous crossing or overlap', () => {
+test('whole strokes are optional for unsplit guides, never ambiguous crossings or overlaps', () => {
   const curve = 'M0 0Q50 80 100 0'
   const box = 'M0 0H100V100H0Z'
-  const trace = (paths, x, y) => dividerSection(paths, 0, { x, y }, 2, { allowWhole: true })
-  for (const paths of [[curve], [box], [box, 'M25 0V50'], [curve, 'M0 0V-50']]) {
-    const section = trace(paths, 50, 40)
+  const select = (paths, x, y) => dividerSection(paths, 0, { x, y }, 2, { allowWhole: true })
+  for (const paths of [
+    [curve],
+    [box],
+    [box, 'M25 0V50'],
+    [curve, 'M0 0V-50'],
+    [curve, 'M0 -10V10', 'M100 -10V10'],
+  ]) {
+    const section = select(paths, 50, 40)
     assert.equal(section.d, paths[0])
-    assert.equal(trace(paths, 51, 40), section)
+    assert.deepEqual(section.rest, [])
+    assert.equal(select(paths, 51, 40), section)
     assert.equal(dividerSection(paths, 0, { x: 50, y: 40 }), null)
   }
-  assert.equal(trace([curve, 'M0 0V-50'], 0, 0), null)
-  assert.equal(trace([box, 'M25 0V50'], 25, 0), null)
-  assert.equal(trace(['M0 0H100', 'M50 -30V30'], 51, 0), null)
-  assert.equal(trace(['M0 0H100', 'M25 0H75'], 30, 0), null)
+  assert.equal(select([curve, 'M0 0V-50'], 0, 0), null)
+  assert.equal(select([box, 'M25 0V50'], 25, 0), null)
+  assert.equal(select(['M0 0H100', 'M50 -30V30'], 51, 0), null)
+  assert.equal(select(['M0 0H100', 'M25 0H75'], 30, 0), null)
+})
+
+test('a rounded T junction splits the curve and protects the contact without splitting the branch', () => {
+  const curve = 'M0 50Q50 -50 100 50'
+  const paths = [curve, 'M33.333 5.556V20']
+  const select = (index, x, y) => dividerSection(paths, index, { x, y }, 2, { allowWhole: true })
+  const right = select(0, 50, 0)
+  assert.equal(right.rest.length, 1)
+  assert.ok(Math.abs(pathOf(right.d).firstSegment.point.x - 33.333) < 0.001)
+  assert.equal(select(0, 33.333, 5.556), null)
+  assert.equal(select(1, 33.333, 5.556), null)
+  assert.deepEqual(select(1, 33.333, 15), { d: paths[1], rest: [] })
+  const past = [curve, 'M33.333 5.555V20']
+  assert.deepEqual(dividerSection(past, 1, { x: 33.333, y: 15 }, 2, { allowWhole: true }), {
+    d: past[1],
+    rest: [],
+  })
+  assert.equal(dividerSection([curve, 'M33.333 5.56V20'], 0, { x: 50, y: 0 }), null)
 })
 
 test('assist follows the initial path across other lines, releasing beyond the screen radius', () => {

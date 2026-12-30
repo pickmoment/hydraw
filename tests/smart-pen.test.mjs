@@ -37,6 +37,31 @@ test('basic pen width and cap geometry are independent of raw pressure', () => {
   assert.ok(draw({ dash: 'dot' }, 6).children.length > 6)
 })
 
+test('a turning pen keeps the relative angle on bends, caps and dashes', () => {
+  const pen = { ...presetPen('flat'), size: 20, smoothing: 0, spine: 'M20 20H120V120' }
+  const style = pen.penStyle
+  style.followDirection = true
+  const narrow = shape(penOutline(pen))
+  assert.ok(narrow.contains([12, 20]) && narrow.contains([120, 128]))
+  assert.ok(!narrow.contains([60, 25]) && !narrow.contains([125, 70]))
+  style.directionOffset = 90
+  const broad = shape(penOutline(pen))
+  assert.ok(broad.contains([60, 25]) && broad.contains([125, 70]))
+  assert.ok(!broad.contains([12, 20]) && !broad.contains([120, 128]))
+  style.directionOffset = 35
+  for (const dash of ['solid', 'dot', 'dash']) {
+    style.dash = dash
+    const a = shape(penOutline({ ...pen, spine: 'M20 20H160' })).bounds
+    const b = shape(penOutline({ ...pen, spine: 'M20 20V160' })).bounds
+    assert.ok(Math.abs(a.height - b.width) < 0.01)
+    assert.ok(Math.abs(a.width - b.height) < 0.01)
+  }
+  assert.ok(validPenSettings(pen))
+  assert.equal(itemRecord(pen).penStyle.directionOffset, 35)
+  style.directionOffset = 181
+  assert.ok(!validPenSettings(pen))
+})
+
 test('a shared pen style combines dash length, nib angle, pressure and grain', () => {
   const item = {
     ...presetPen('round'),

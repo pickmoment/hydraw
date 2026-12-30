@@ -267,6 +267,10 @@ test('overpainting builds up one coat per click, supports live opacity, undo, re
   const green = async () => (await samples(page, point))[0][1]
   await click(420, 430)
   expect(Math.abs((await green()) - 184)).toBeLessThan(2)
+  await adjust(page, '덧칠 농도', 90)
+  expect(Math.abs((await green()) - 184)).toBeLessThan(2)
+  await button(page, '칠한 면 편집')
+  await click(420, 430)
   await adjust(page, '덧칠 농도', 50)
   expect(Math.abs((await green()) - 178)).toBeLessThan(2)
   await click(420, 430)
@@ -415,6 +419,8 @@ test('signed offset and feather preserve fill geometry', async ({ page }) => {
   const { click, color } = await setup(page, rect)
   await page.keyboard.press('f')
   await color(1)
+  await click(500, 400)
+  await button(page, '칠한 면 편집')
   await click(500, 400)
   const points = [180, 195, 205, 215, 240].map((x) => [x, 400])
   const white = [255, 255, 255],

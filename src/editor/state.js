@@ -112,6 +112,14 @@ export function createState(doc) {
     traceStrength: 0.75,
     perspective: [],
     eraseSection: false,
+    eraseUnsplit: true,
+    holdShape: true,
+    smoothJoin: false,
+    sketchGap: 8,
+    shortGuide: 8,
+    get sectionEraser() {
+      return this.quickErase || (this.eraseDivider && this.eraseSection)
+    },
     traceScope: 'all',
     get traceLayers() {
       const layers = this.traceScope === 'current' ? [this.currentLayer] : this.doc.layers

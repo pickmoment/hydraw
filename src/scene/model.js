@@ -15,15 +15,20 @@ export const layer = (name, role = 'custom', items = []) => ({
   locked: false,
   blend: 'normal',
 })
+
+// Keep a clipping chain attached to its original base.
+export function layerInsertIndex(layers, active) {
+  let index = layers.indexOf(active) + 1
+  while (layers[index]?.clip) index++
+  return index
+}
+
 export function insertLayer(doc, active) {
   const { layers } = doc
   let number = layers.length + 1
   while (layers.some((l) => l.name === '레이어 ' + number)) number++
   const next = layer('레이어 ' + number)
-  // Keep a clipping chain attached to its original base.
-  let index = layers.indexOf(active) + 1
-  while (layers[index]?.clip) index++
-  layers.splice(index, 0, next)
+  layers.splice(layerInsertIndex(layers, active), 0, next)
   return next
 }
 

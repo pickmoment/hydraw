@@ -30,7 +30,6 @@ test('offline ink, washes and hatching stay editable under the page look and exp
     await color(i + 2)
     await choose(medium)
     await click(260 + i * 340, 500)
-    await choose('채색 편집 완료')
   }
   await page.keyboard.press('p')
   await color(0)

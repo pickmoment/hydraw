@@ -1,4 +1,5 @@
 import { expand } from '../src/storage/history.js'
+import { expandRevision } from '../src/storage/revisions.js'
 import { expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
@@ -51,7 +52,7 @@ export function currentFrame({ records, index, renamed }) {
   const items = new Map()
   let frame
   for (let n = 0; n <= index; n++) {
-    for (const [ref, item] of records[n].items) items.set(ref, item)
+    for (const pair of records[n].items) items.set(pair[0], expandRevision(pair, items))
     frame = expand(records[n].frame, frame)
   }
   if (renamed !== undefined) frame.name = renamed

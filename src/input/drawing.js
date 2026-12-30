@@ -46,7 +46,6 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
     const points = samples.flatMap((p) =>
       copies.map((m) => {
         const point = m.transformPoint(p)
-        point.copy = m
         if (end) point.end = m.transformPoint(end)
         return point
       }),
@@ -59,10 +58,7 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
       s.color,
       reference.sources.length ? s.gap : 0,
       drag.sweep ? { ...s.fillStyle, protectLines: true } : s.fillStyle,
-      (face, point) => {
-        face.copy = point?.copy
-        drag.faces.push(face)
-      },
+      undefined,
       drag.visited,
     )
     if (result !== undefined) {
@@ -78,8 +74,6 @@ export function createDrawing({ state: s, stage, activeLayer, commit, notify, co
       return
     }
     const p = drag.p
-    s.fillFace = drag.faces[0] ?? null
-    s.fillFaces = drag.faces
     commit()
     sound.pop()
     const el = document.createElement('div')

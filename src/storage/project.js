@@ -2,6 +2,7 @@ import { validParts } from '../scene/part-groups.js'
 import { History, checkpoint, expand, packDividers, projectVersion } from './history.js'
 import { boards, media, looks } from '../effects/materials.js'
 import { frameRecord, itemRecord } from './records.js'
+import { expandRevision, packRevision } from './revisions.js'
 import { validText } from '../text/model.js'
 import { validPenSettings } from '../geometry/pen-style.js'
 import { validSize } from '../shared/dimensions.js'
@@ -199,15 +200,18 @@ export function restoreHistory(records, index, docId = records?.[0]?.frame?.docI
     const items = Array.from(entry.items, (pair) => {
       if (
         !Array.isArray(pair) ||
-        pair.length !== 2 ||
         !key(pair[0]) ||
         history.items.has(pair[0]) ||
-        !validItem(pair[1])
+        (pair.length === 3 && active.get(pair[1]?.id) !== pair[2])
       )
         throw Error('도형 정보를 확인해 주세요.')
-      const item = itemRecord(pair[1])
+      const expanded = expandRevision(pair, history.items)
+      if (!validItem(expanded)) throw Error('도형 정보를 확인해 주세요.')
+      const baseRef = active.get(expanded.id)
+      const base = history.items.get(baseRef)
+      const item = itemRecord(expanded, base)
       history.items.set(pair[0], item)
-      return [pair[0], item]
+      return packRevision(pair[0], item, baseRef, base, pair.length === 3 ? pair[1] : undefined)
     })
     const frame = validateFrame(entry.frame, step, previous, history.items, active)
     if (items.some(([ref, item]) => active.get(item.id) !== ref))

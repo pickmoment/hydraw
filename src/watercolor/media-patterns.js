@@ -60,11 +60,11 @@ function inside(stencil, x, y) {
 
 // A stencil stays where the can first went down. Both overspray and rivulets
 // are clipped at the same edge, independent of subsequent nozzle movement.
-export function spray(stroke, b, first, drip) {
+export function spray(stroke, b, first, drip, scale = 1) {
   const { surface, size, water, ink, particles, random, origin, stencil } = stroke
   const { width, height, deposit } = surface
   const masked = stencil && stencil !== 'none'
-  const radius = size * (masked ? 1.05 + water * 0.5 : 0.3 + 0.78 * water)
+  const radius = Math.max(0.5, size * scale * (masked ? 1.05 + water * 0.5 : 0.3 + 0.78 * water))
   const density = (0.043 + 0.59 * particles) * (0.21 + 0.79 * b.p) * (masked ? 2.5 : 1)
   const count = Math.max(4, Math.round(Math.min(22000, radius * radius * density) * (first ? 1 : 0.44)))
   const variation = (1.48 - 0.63 * water) * stroke.feel.texture
@@ -93,9 +93,9 @@ export function spray(stroke, b, first, drip) {
     drop(x, y, r, amount)
   }
   if (!drip) return
-  const length = size * (0.48 + random() * 0.94) * (0.42 + 0.58 * b.p) * b.load
-  const cx = b.x + (random() - 0.5) * size * 0.22
-  const r = Math.max(0.8, size * (0.017 + 0.021 * random()))
+  const length = size * scale * (0.48 + random() * 0.94) * (0.42 + 0.58 * b.p) * b.load
+  const cx = b.x + (random() - 0.5) * size * scale * 0.22
+  const r = Math.max(0.8, size * scale * (0.017 + 0.021 * random()))
   const bend = grain(stroke.seed + Math.floor(b.x)) * r * 1.6
   for (let i = 0; i < length; i++) {
     const offset = bend * Math.sin((1.7 * i) / length)

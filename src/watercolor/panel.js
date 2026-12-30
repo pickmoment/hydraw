@@ -60,8 +60,15 @@ function brushesFor(wash) {
     color,
     load: 1,
     feel: { ...defaultFeel },
-    angles: {},
+    directions: {},
     sizes: { ...sizes, water: 68, tissue: 78, tape: 56, peel: 16 },
+  })
+}
+function directionFor(wash, tip) {
+  return (brushesFor(wash).directions[tip] ??= {
+    brushAngle: undefined,
+    followDirection: false,
+    directionOffset: 0,
   })
 }
 function chooseTip(wash, tip) {
@@ -70,15 +77,15 @@ function chooseTip(wash, tip) {
   if (!auxiliary.has(tip)) saved.tip = tip
   wash.tip = tip
   wash.size = saved.sizes[tip]
-  wash.brushAngle = saved.angles[tip]
+  Object.assign(wash, directionFor(wash, tip))
 }
 export function chooseMedium(wash, medium) {
   const current = brushesFor(wash)
   current.sizes[wash.tip] = wash.size
   Object.assign(current, { color: wash.color, water: wash.water, load: wash.load, feel: wash.feel })
   wash.medium = medium
-  const { tip, color, water, load, sizes, feel, angles } = brushesFor(wash)
-  Object.assign(wash, { tip, color, water, load, feel, size: sizes[tip], brushAngle: angles[tip] })
+  const { tip, color, water, load, sizes, feel } = brushesFor(wash)
+  Object.assign(wash, { tip, color, water, load, feel, size: sizes[tip] }, directionFor(wash, tip))
 }
 export function loadPigment(wash, color) {
   wash.color = color
@@ -213,18 +220,26 @@ function sketchControls({ state, input, toggleSketch }, { range, segment, checkb
   </div>`
 }
 
-function directionControl(wash, { range, $ }, update) {
+function directionControl(wash, { range, $, directionMode, note }, update) {
   const shape = nibShape(wash)
   if (!shape) return ''
   const { angle, aspect, radius } = shape
+  const saved = directionFor(wash, wash.tip)
+  const follow = wash.followDirection
+  const mode = directionMode(follow, (enabled) => {
+    wash.followDirection = saved.followDirection = enabled
+    update()
+  })
   const change = (value) => {
-    wash.brushAngle = value
-    brushesFor(wash).angles[wash.tip] = value
+    const key = follow ? 'directionOffset' : 'brushAngle'
+    wash[key] = saved[key] = value
     $('.wash-direction').style.setProperty('--angle', value + 'deg')
     update()
   }
   return `<div class="wash-direction" style="--angle:${angle}deg;--aspect:${aspect};--corner:${radius}%">
-    ${range('붓 방향', angle, change, 0, 180, '°')}
+    ${mode}
+    ${range(follow ? '상대 각도' : '붓 방향', angle, change, 0, 180, '°')}
+    ${follow ? note('0°는 획과 나란히, 90°는 직각으로 움직여요.') : ''}
   </div>`
 }
 
@@ -240,6 +255,11 @@ function feelSettings(wash, { advanced, range, cmd, reopen, note }) {
     'studio-feel',
     slider('필압 감도', 'pressure') +
       slider('속도 반응', 'speed') +
+      (wash.tip === 'stamp'
+        ? ''
+        : slider('시작 가늘기', 'taperStart', 100) +
+          slider('끝 가늘기', 'taperEnd', 100) +
+          note('값이 클수록 획이 뾰족해져요. 끝 모양은 손을 뗄 때 적용돼요.')) +
       slider('질감 강도', 'texture') +
       slider('손떨림 보정', 'smoothing', 100) +
       note('펜은 필압에, 마우스와 손가락은 속도에 반응해요. 밑그림을 따라갈 때는 선에 맞춰요.') +

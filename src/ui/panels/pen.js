@@ -1,6 +1,7 @@
 import { drawModes as modes, sketchModes } from '../tool-labels.js'
 import { newRuler } from '../../input/sketch-ruler.js'
 import { rulerSettings } from './ruler.js'
+import { reduceOptions } from './nodes.js'
 import { penPresets, presetPen } from '../../geometry/pen-style.js'
 import { penOutline } from '../../geometry/pen.js'
 import { grainPattern, inkTexture } from '../../scene/pencil.js'
@@ -9,6 +10,7 @@ import { brushPresets } from './brush-presets.js'
 import { defaultPerspective } from '../../input/perspective.js'
 import { sketchSources } from './sketch-sources.js'
 import { icon } from '../icons.js'
+import { layerEditable } from '../../scene/hierarchy.js'
 
 // Draw the samples with the same nib, pressure response, opacity and
 // grain used by the canvas. Cache the outlines across panel refreshes.
@@ -90,6 +92,87 @@ function perspectiveSettings({ state: s, input, close, notify }, { segment, cmd,
   return html + note('Shift를 누르면 15° 간격으로 맞춥니다.')
 }
 
+function sketchTools({ state: s, input }, { cmd, range, note, row, checkbox }) {
+  const task = s.sketchTask
+  const action = input.sketch.action
+  const button = (name, label, disabled = false, style = 'soft') =>
+    cmd(label, () => action(name), style + ' grow', '', disabled)
+  const option = (name, key) =>
+    '<label class="line option">' +
+    name +
+    checkbox(s[key], (v) => {
+      s[key] = v
+    }) +
+    '</label>'
+  function slider(name, key, min, max, unit = ' px') {
+    return range(
+      name,
+      s[key],
+      (v) => {
+        s[key] = v
+      },
+      min,
+      max,
+      unit,
+      () => action('refresh'),
+    )
+  }
+  if (!task) {
+    const disabled =
+      !s.showDividers || !s.currentLayer.dividers?.length || !layerEditable(s.currentLayer)
+    return (
+      (s.dividerMode === 'free' ? option('길게 멈춰 도형 보정', 'holdShape') : '') +
+      row(button('gaps', '틈새 찾기', disabled) + button('sweep', '쓸어 선택', disabled)) +
+      note(
+        '임시 지우개를 점선까지 끌어 지우세요.' +
+          (Object.values(s.keys).includes('X') ? '' : ' X를 누른 동안에도 지울 수 있어요.'),
+      )
+    )
+  }
+  let body = ''
+  if (task.mode === 'gaps') {
+    body =
+      '<h3>틈새 찾기 · ' +
+      task.bridges.length +
+      '곳</h3>' +
+      slider('틈새 거리', 'sketchGap', 1, 32) +
+      note('주황색 점을 누르면 초록색 선으로 틈을 연결해요. 빨간 점은 연결할 곳이 없는 끝점이에요.') +
+      button('apply', '작은 틈 모두 연결', !task.bridges.length, 'primary')
+  } else if (task.mode === 'sweep') {
+    const empty = !task.indices.size
+    body =
+      '<h3>쓸어 선택 · ' +
+      task.indices.size +
+      '개</h3>' +
+      note('점선을 가로질러 쓸면 선택되고, 한 번 더 누르면 선택이 풀려요.') +
+      slider('단순화 강도', 'simplify', 1, 100, '%') +
+      row(button('reduce', '노드 줄이기', empty) + button('align', '끝점 맞추기', empty)) +
+      slider('짧은 선 기준', 'shortGuide', 0, 64) +
+      button('clean', '중복선과 짧은 선 정리', empty) +
+      note(
+        '선택한 선 중 완전히 겹치는 복사본과 기준보다 짧은 선을 찾아요. 0으로 두면 중복선만 정리해요.',
+      )
+    if (task.kind)
+      body +=
+        note(
+          (task.kind === 'reduce' ? task.count + ' · ' : '') +
+            (task.kind === 'clean' ? '빨간 선을 삭제합니다.' : '초록색으로 표시된 선으로 변경합니다.'),
+        ) + row(button('back', '뒤로') + button('apply', '적용', !task.changes.size, 'primary'))
+  } else if (task.mode === 'extend') {
+    body =
+      option('부드럽게 연결', 'smoothJoin') +
+      note(
+        '초록색 끝점에서 드래그하세요. 끝점 자동 맞춤이 켜져 있으면 다른 선 끝에 이어 붙이거나 반대쪽 끝에 연결해 닫을 수 있어요.',
+      )
+  } else
+    body = note(
+      task.mode === 'split'
+        ? '선을 나눌 위치를 누르세요.'
+        : '선 위에서 시작하고 같은 선 위에서 끝내세요. 닫힌 선은 짧은 쪽이 바뀌어요.',
+    )
+  return '<section class="stack" data-sketch-tools>' + body + button('done', '편집 종료') + '</section>'
+}
+
 export function sketchSettings(context, controls) {
   const { state: s, input } = context
   const { cmd, segment, note, reopen } = controls
@@ -143,9 +226,18 @@ export function sketchSettings(context, controls) {
         s.eraseSection = k === 'section'
         input.overlay()
       }) +
+      (s.eraseSection
+        ? '<label class="line option">나뉘지 않은 선도 지우기' +
+          controls.checkbox(s.eraseUnsplit, (enabled) => {
+            s.eraseUnsplit = enabled
+            input.sketch.clear()
+            input.overlay()
+          }) +
+          '</label>'
+        : '') +
       note(
         s.eraseSection
-          ? '같은 레이어의 교차점 사이 또는 끝까지 지웁니다. 빨간 구간에서 손을 떼면 지워지고, 밖으로 끌면 취소됩니다.'
+          ? '누른 곳에서 양쪽으로 가장 가까운 교차점이나 선 끝까지 지워요. 빨간 선 위에서 손을 떼면 지워지고, 밖에서 떼면 취소돼요.'
           : '점선을 짧게 누르면 한 획이 지워져요. 일부만 지우려면 그 부분을 문지르세요. 이미 칠한 색은 유지됩니다.',
       ) +
       insert
@@ -165,7 +257,18 @@ export function sketchSettings(context, controls) {
       alignment +
       insert
     )
+  if (s.sketchTask)
+    return (
+      body +
+      sketchTools(context, controls) +
+      (s.sketchTask.mode === 'extend' ? dividerSnapOption(context, controls) : '') +
+      insert
+    )
+  if (s.dividerEdit) body += reduceOptions([s.dividerEdit], context, controls)
+  else if (s.dividerMode !== 'bezier')
+    body += note('점선을 짧게 누르면 노드를 옮기거나 빠른 편집 메뉴를 열 수 있어요.')
   body += dividerSnapOption(context, controls) + alignment
+  if (s.dividerMode !== 'bezier') body += sketchTools(context, controls)
   body += note(
     '현재 레이어에 점선을 그려요. 채우기에서 ‘밑그림’이나 ‘모두’를 고르면 점선이 채색 영역을 나눠요.',
   )
@@ -361,14 +464,26 @@ export function penSettings(context, controls, item, batch) {
     range(
       '납작함',
       (1 - style.aspect) * 100,
-      (v) => update(null, { aspect: (100 - v) / 100 }),
+      (v) => {
+        update(null, { aspect: (100 - v) / 100 })
+        controls.$('.pen-direction').hidden = !v
+      },
       0,
       95,
       '%',
       end,
       batch?.some((i) => i.penStyle.aspect !== style.aspect),
     ) +
-    styleSlider('펜촉 각도', 'nibAngle', 0, 180, '°', 1) +
+    `<div class="stack pen-direction"${shared('aspect') === 1 ? ' hidden' : ''}>` +
+    controls.directionMode(shared('followDirection'), (enabled) => {
+      update(null, { followDirection: enabled })
+      end()
+    }) +
+    (style.followDirection
+      ? styleSlider('상대 각도', 'directionOffset', 0, 180, '°', 1) +
+        note('납작한 펜촉이 0°에서는 획과 나란히, 90°에서는 직각으로 움직여요.')
+      : styleSlider('펜촉 각도', 'nibAngle', 0, 180, '°', 1)) +
+    '</div>' +
     styleSlider('필압 감도', 'sensitivity') +
     styleSlider('최소 굵기', 'minimum', 1) +
     styleSlider('시작 가늘기', 'taperStart') +

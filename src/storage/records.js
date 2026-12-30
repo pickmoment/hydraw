@@ -84,14 +84,17 @@ function faceRecord(face) {
   return record
 }
 
-export function itemRecord(item) {
+export function itemRecord(item, prior) {
   const record = { ...fields(item, itemFields), ...faceRecord(item) }
   for (const key of itemLists) {
     const value = item[key]
     if (value !== undefined) record[key] = value?.slice() ?? value
   }
   if (item.cutEdges) record.cutEdges = item.cutEdges.map((edge) => fields(edge, cutFields))
-  if (item.points) record.points = item.points.map((point) => fields(point, pointFields))
+  if (item.points)
+    record.points = samePoints(item.points, prior?.points)
+      ? prior.points
+      : item.points.map((point) => fields(point, pointFields))
   if (item.penStyle) record.penStyle = fields(item.penStyle, penStyleFields)
   if (item.text) record.text = { ...fields(item.text, textFields), ends: item.text.ends.slice() }
   if (item.patches)
@@ -119,6 +122,8 @@ const samePoint = (a, b) =>
     a.tiltY === b.tiltY &&
     a.t === b.t)
 
+const samePoints = (a, b) => sameList(a, b, samePoint)
+
 const sameTouches = (a, b) =>
   sameList(
     a.touches,
@@ -140,7 +145,7 @@ export function sameItem(a, b) {
     sameFields(a.penStyle, b.penStyle, penStyleFields) &&
     itemLists.every((key) => sameList(a[key], b[key])) &&
     sameList(a.cutEdges, b.cutEdges, (x, y) => sameFields(x, y, cutFields)) &&
-    sameList(a.points, b.points, samePoint) &&
+    samePoints(a.points, b.points) &&
     sameList(a.patches, b.patches, (x, y) => sameFields(x, y, patchFields) && sameFace(x, y)) &&
     sameFields(a.text, b.text, textFields) &&
     sameList(a.text?.ends, b.text?.ends)

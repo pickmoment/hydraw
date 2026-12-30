@@ -6,6 +6,7 @@ import { createDrawing } from './drawing.js'
 import { createWatercolor } from '../watercolor/studio.js'
 import { createFill } from './fill.js'
 import { createSketch } from './sketch.js'
+import { sketchBar } from './sketch-bar.js'
 import { usingRuler, rulerHit } from './sketch-ruler.js'
 import { createSelection } from './selection.js'
 import { startTouch, moveTouch } from './touch.js'
@@ -65,6 +66,7 @@ export function setupInput({
       cursor.style.display = 'none'
     wash.guides.update()
     guides.overlay(space)
+    updateSketchBar()
     text.layout()
     drawingCursor.update()
     finger.update()
@@ -117,6 +119,7 @@ export function setupInput({
   const drawing = createDrawing({ state: s, stage, activeLayer, commit, notify, coords })
   const wash = createWatercolor({
     state: s,
+    stage,
     coords,
     paper,
     paint,
@@ -137,6 +140,8 @@ export function setupInput({
   })
   const fill = createFill(s, { drawing, overlay, panels, paint, commit, notify, refreshPalette })
   const sketch = createSketch(s, {
+    open,
+    close,
     drawing,
     curve,
     panels,
@@ -175,6 +180,12 @@ export function setupInput({
       space || s.hand || s.picking || s.fillCheck || (pointers.size > 0 && !brushDragging()),
   })
   const touchCursor = drawingCursor.touch
+  const updateSketchBar = sketchBar(s, {
+    ...sketch,
+    coords: viewportCoords,
+    overlay,
+    busy: () => !!drag || !!pinch,
+  })
   function fitSelection() {
     if (drag || pinch) return
     notify('')
@@ -460,7 +471,8 @@ export function setupInput({
       s.wash.guide === 'line' &&
       s.showDividers &&
       !['tape', 'peel'].includes(s.wash.tip)
-    if (s.tracing || studioLine || (s.sketching && s.eraseDivider && s.eraseSection)) {
+    if (s.sketching && s.sketchTask) return
+    if (s.tracing || studioLine || (s.sketching && s.sectionEraser)) {
       const found = hover
         ? sketch.traceAt(p, studioLine || (s.tracing && s.traceStyle === 'assist') ? 24 : tolerance)
         : null
@@ -616,7 +628,10 @@ export function setupInput({
     stage.classList.remove('moving-selection')
     s.dividerSnapPoint = null
     if (drag?.t === 'fill' && !drag.check) fill.clear()
-    if (drag?.t === 'sketch' || drag?.t === 'trace') sketch.clear()
+    if (drag?.t === 'sketch' || drag?.t === 'trace') {
+      sketch.clear()
+      if (drag.node || drag.task) panels()
+    }
     s.transformGuide = null
     if (drag?.t === 'bezier' && s.curve) curve.undo()
     if (drag?.t === 'area') {
@@ -829,6 +844,11 @@ export function setupInput({
 
   const isDragging = () => !!drag || finger.active || touchCursor.active
   bindKeyboard({
+    sketch,
+    holdEraser() {
+      const mouse = drawingCursor.mousePosition()
+      sketch.hold(true, mouse && coords(mouse))
+    },
     parts: () => controller.parts,
     state: s,
     close,
@@ -847,6 +867,7 @@ export function setupInput({
     tool,
   })
   function interrupt() {
+    sketch.hold(false)
     fill.hover(null)
     space = false
     if (isDragging()) cancel()

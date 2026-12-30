@@ -85,6 +85,77 @@ test('brush direction follows the paper and is remembered per tip and medium', a
   expect(cursor.aspect).toBeCloseTo(0.42)
 })
 
+test('following the stroke turns the brush cursor and keeps separate angles for each tip', async ({
+  page,
+}) => {
+  const { xy } = await setup(page)
+  await page.keyboard.press('w')
+  const follow = page.getByRole('button', { name: '획 방향 따라가기', exact: true })
+  await expect(follow).toHaveCount(0)
+  await choice(page, '납작붓')
+  await value(page, '붓 크기', 140)
+  await value(page, '붓 방향', 45)
+  await follow.click()
+  const angle = page.getByRole('slider', { name: '상대 각도' })
+  await expect(angle).toHaveValue('0')
+  const vertical = () =>
+    page
+      .locator('#pen-cursor')
+      .evaluate((el) => new DOMMatrix(getComputedStyle(el, '::before').transform).b)
+  await page.mouse.move(...xy(300, 250))
+  await page.mouse.down()
+  await page.mouse.move(...xy(700, 250))
+  expect(await vertical()).toBeCloseTo(0)
+  await page.mouse.move(...xy(700, 650))
+  expect(await vertical()).toBeCloseTo(1)
+  await page.mouse.up()
+  expect(await vertical()).toBeCloseTo(0)
+  await expect.poll(() => coverage(page, 700, 500)).toBeGreaterThan(20)
+  expect(await coverage(page, 732, 500)).toBe(0)
+  await value(page, '상대 각도', 90)
+  await choice(page, '마른붓')
+  await expect(follow).toHaveAttribute('aria-pressed', 'false')
+  await choice(page, '납작붓')
+  await expect(angle).toHaveValue('90')
+  await medium(page, '아크릴화')
+  await expect(follow).toHaveAttribute('aria-pressed', 'false')
+  await medium(page, '수채화')
+  await expect(angle).toHaveValue('90')
+  await choice(page, '각도 고정')
+  await expect(page.getByRole('slider', { name: '붓 방향' })).toHaveValue('45')
+  expect(await coverage(page, 732, 500)).toBe(0)
+})
+
+test('oil goes above a pen layer and its clipping chain, then reuses the new layer', async ({
+  page,
+}) => {
+  const { drag } = await setup(page)
+  await page.keyboard.press('p')
+  await drag(250, 400, 850, 400)
+  await page.keyboard.press('l')
+  const panel = page.locator('#panel')
+  await panel.getByTitle('새 레이어', { exact: true }).click()
+  await panel.getByTitle('아래 레이어 영역에만 그리기').click()
+  await panel.locator('.layerRow .grow').getByText('레이어 1', { exact: true }).click()
+  await page.keyboard.press('Escape')
+  const original = (await savedProject(page)).layers
+  expect(original[1].clip).toBe(true)
+  await page.keyboard.press('w')
+  await medium(page, '유화')
+  await drag(300, 400, 600, 400)
+  const first = (await savedProject(page)).layers
+  expect(first).toHaveLength(3)
+  expect(first.slice(0, 2)).toEqual(original)
+  expect(first[2].items[0].wash).toBe(true)
+  await drag(300, 540, 600, 540)
+  const second = (await savedProject(page)).layers
+  expect(second.map((l) => l.id)).toEqual(first.map((l) => l.id))
+  expect(second[2].items).not.toEqual(first[2].items)
+  await page.keyboard.press('Control+z')
+  await page.keyboard.press('Control+z')
+  expect((await savedProject(page)).layers).toEqual(original)
+})
+
 test('studio media share paint, preserve oil lighting through history and restore relief from disk', async ({
   page,
 }) => {

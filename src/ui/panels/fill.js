@@ -113,7 +113,11 @@ function faceSettings({ state: s, input, color }, controls) {
   if (style.overpaint)
     body +=
       slider('덧칠 농도', 'coatOpacity', 1) +
-      note('같은 면에 다시 칠하면 색이 쌓여요. 농도는 마지막 한 겹에만 적용됩니다.')
+      note(
+        s.fillFace
+          ? '선택한 면의 마지막 한 겹에만 농도가 적용돼요.'
+          : '같은 면에 다시 칠하면 색이 쌓여요. 농도는 다음 덧칠부터 적용돼요.',
+      )
   body +=
     '<h3>채색 방식</h3>' +
     segment(fillModes, style.type, (k) => {

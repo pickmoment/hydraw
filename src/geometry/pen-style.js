@@ -7,6 +7,8 @@ const defaultStyle = {
   taperStart: 0,
   taperEnd: 0,
   nibAngle: 0,
+  followDirection: false,
+  directionOffset: 0,
   aspect: 1,
   grain: 0,
   roughness: 0,
@@ -65,6 +67,8 @@ export function validPenSettings(pen) {
     ['round', 'miter', 'bevel'].includes(style.join) &&
     ['dot', 'dash', 'solid'].includes(style.dash) &&
     between(style.nibAngle, 0, 180) &&
+    (style.followDirection === undefined || typeof style.followDirection === 'boolean') &&
+    (style.directionOffset === undefined || between(style.directionOffset, 0, 180)) &&
     fractions.every((field) => between(style[field], 0, 1)) &&
     ['wobble', 'skips'].every((field) => style[field] === undefined || between(style[field], 0, 1))
   )

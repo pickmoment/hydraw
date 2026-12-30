@@ -1,12 +1,12 @@
 import { bitmap, drawItem } from '../scene/canvas.js'
-import { id, layer } from '../scene/model.js'
+import { id, layer, layerInsertIndex } from '../scene/model.js'
 import { layerEditable } from '../scene/hierarchy.js'
 import { rasterImage, reliefImage, useRasterCanvas } from '../scene/raster.js'
-import { isPen } from '../scene/source.js'
 import { createStudioEngine } from './model.js'
 import { studioGuides } from './guides.js'
 import { studios } from '../ui/tool-labels.js'
 import { sound } from '../audio/sound.js'
+import { tilePNG } from '../storage/tile-png.js'
 
 // Store only touched squares. Each square is an ordinary PNG object so existing
 // project history, SVG export, playback and comic artwork can share its pixels.
@@ -73,8 +73,8 @@ function saveTiles({ canvas, engine }, before, dirty, light) {
       next.delete(key)
       continue
     }
-    const url = tile.toDataURL()
-    const relief = engine.saveTile(i, j, width, height)
+    const url = tilePNG(pixels, width, height)
+    const relief = engine.saveTile(i, j, width, height, tilePNG)
     if (url === old?.raster && relief === old?.relief && (!relief || old.light === light)) continue
     const item = raster(tile, i, j, url, old?.id)
     if (relief) Object.assign(item, { relief, light })
@@ -95,6 +95,7 @@ function mark(dirty, x, y) {
 }
 export function createWatercolor({
   state,
+  stage,
   coords,
   paper,
   paint,
@@ -202,12 +203,7 @@ export function createWatercolor({
       : sheet?.pending === active
         ? sheet.target
         : layer(studios[wash.medium], 'watercolor')
-    let index = doc.layers.indexOf(active)
-    const below = !tiles && !active.clip && active.items.every(isPen)
-    if (!tiles && !below) {
-      index++
-      while (doc.layers[index]?.clip) index++
-    }
+    const index = tiles ? doc.layers.indexOf(active) : layerInsertIndex(doc.layers, active)
     const before = tiles ?? new Map()
     const rest = target.items.slice(before.size)
     if (!prepare(target, before, tiles ? null : active)) return
@@ -221,7 +217,6 @@ export function createWatercolor({
       rest,
       before,
       pigment,
-      below,
       last: p,
       time: e.timeStamp,
       assist: guide.assist,
@@ -270,18 +265,22 @@ export function createWatercolor({
       sheet.engine.move(sample(e, p))
     }
     if (drag.waterPath) drag.waterPath += `L${p.x} ${p.y}`
+    const angle = sheet.engine.direction
+    if (angle != null) stage.style.setProperty('--stroke-direction', angle + 'rad')
     drag.last = p
     paint()
   }
   function cancel(drag) {
     if (drag.tape) return guides.cancel()
+    stage.style.removeProperty('--stroke-direction')
     state.washPreview = null
     sheet.engine.cancel()
   }
   function finish(drag, e, p) {
     if (drag.tape) return guides.finish(drag, p)
+    stage.style.removeProperty('--stroke-direction')
     if (drag.assist) p = drag.assist(p)
-    const { active, target, index, rest, before, pigment, below, last } = drag
+    const { active, target, index, rest, before, pigment, last } = drag
     state.washPreview = null
     if (Math.hypot(last.x - p.x, last.y - p.y) > 0.5) sheet.engine.move(sample(e, p))
     // Each 192px PNG covers a 3×3 block of the engine's 64px working tiles.
@@ -295,7 +294,7 @@ export function createWatercolor({
       sheet.pending = null
       state.doc.layers.splice(index, 0, target)
       state.pin = target.id
-      notify((below ? '선화 아래에 ' : '') + target.name + ' 레이어를 추가했어요.')
+      notify(target.name + ' 레이어를 추가했어요.')
     }
     target.items = [...tiles.values(), ...rest]
     const depleted = pigment && !state.wash.auto

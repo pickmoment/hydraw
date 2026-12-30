@@ -8,7 +8,7 @@ const maxTrials = 8
 
 // The bucket checks the closest candidates first. Studio painting instead
 // needs the same temporary boundaries everywhere, regardless of stroke order.
-export function* gapBridges(dividers, radius, seed, paper) {
+export function* gapBridges(dividers, radius, seed, paper, loose) {
   if (!radius) return
   const paths = targets(dividers)
   const ends = []
@@ -57,7 +57,11 @@ export function* gapBridges(dividers, radius, seed, paper) {
         else b = { x, y: distance === y ? 0 : height }
       }
     }
-    if (!b || length(a, b) < 0.001) continue
+    if (!b) {
+      loose?.push(a)
+      continue
+    }
+    if (length(a, b) < 0.001) continue
     const key = [pos(a), pos(b)].sort().join('L')
     if (seen.has(key)) continue
     seen.add(key)

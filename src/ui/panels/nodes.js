@@ -13,6 +13,8 @@ export function reduceOptions(items, { state, commit, notify }, { cmd, range, no
   const help = ({ before, after }) => {
     if (!before) return '단순화할 수 있는 벡터 경로를 선택하세요.'
     if (before === after) return '현재 강도에서는 더 줄일 수 있는 노드가 없습니다.'
+    if (state.sketching)
+      return '선택한 밑그림 선 한 획만 바뀝니다. 강도가 높을수록 모양이 더 달라질 수 있어요.'
     if (state.mode === 'cuts') return '선택한 지우개 획의 경계를 단순화합니다.'
     return '현재 경로에 적용됩니다. 강도가 높을수록 모양이 더 달라질 수 있습니다.'
   }

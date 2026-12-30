@@ -99,9 +99,11 @@ test('the joined preview matches one continuous outline across multiple block bo
     ['taper', 'round', 0.55],
     ['pencil', 'round', 0.55],
     ['fountain', 'round', 0.55],
+    ['flat', 'round', 0.55],
   ]) {
     const item = { ...presetPen(tip), smoothing, penMode: 'free', points: [] }
     item.penStyle.join = join
+    if (tip === 'flat') Object.assign(item.penStyle, { followDirection: true, directionOffset: 36 })
     const preview = createPenPreview(item)
     for (const count of [250, 253, 300, 331, 400, 712, 715, 1051]) {
       while (item.points.length < count) {

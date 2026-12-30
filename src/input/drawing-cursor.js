@@ -246,7 +246,7 @@ export function createDrawingCursor({ state, stage, art, coords, isDrawing, susp
       return Math.min(size / Math.SQRT2 / 2, 90)
     }
     const fill = state.tool === 'fill'
-    const erase = !fill && state.eraseDivider
+    const erase = !fill && (state.eraseDivider || state.quickErase)
     const tool = erase ? 'eraser' : state.tool
     const radius = fill ? 4 : erase ? dividerRadius : 3
     const color = fill ? state.color : erase ? '#3847e51a' : '#089bd9'

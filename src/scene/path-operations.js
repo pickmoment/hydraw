@@ -47,7 +47,13 @@ function nodeReduction(item, source, strength) {
   }
 }
 
-export function previewNodeReduction(state, items = selectedItems(state)) {
+function reductionTargets(state) {
+  if (!state.sketching) return selectedItems(state)
+  const edit = state.dividerEdit
+  return edit && edit.layer === state.currentLayer && layerEditable(edit.layer) ? [edit] : []
+}
+
+export function previewNodeReduction(state, items = reductionTargets(state)) {
   let before = 0,
     after = 0
   const edits = []

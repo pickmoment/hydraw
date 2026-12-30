@@ -121,6 +121,29 @@ test('the pen cursor shows the dot it will paint at the current canvas zoom', as
   await expect(canvas).toHaveCSS('cursor', 'default')
 })
 
+test('flat pens store the stroke angle only on subsequent strokes', async ({ page }) => {
+  const { drag } = await setup(page)
+  await page.keyboard.press('p')
+  await pick(page, '캘리그래피')
+  await drag(250, 200, 800, 200)
+  const [fixed] = await save(page)
+  await page.locator('.pen-properties summary').click()
+  await pick(page, '획 방향 따라가기')
+  const field = page.getByLabel('상대 각도 값', { exact: true })
+  await field.fill('90')
+  await field.press('Enter')
+  await drag(250, 450, 800, 450)
+  await pick(page, '각도 고정')
+  await expect(slider(page, '펜촉 각도')).toHaveValue('35')
+  const [first, second] = await save(page)
+  expect(first).toEqual(fixed)
+  expect(second.penStyle).toMatchObject({ followDirection: true, directionOffset: 90 })
+  await page.waitForSelector('#status[title*=저장됨]')
+  await page.reload()
+  await page.locator('#art').waitFor()
+  expect(await save(page)).toEqual([first, second])
+})
+
 test('sketch and fill share the pen cursor and switch in place', async ({ page }) => {
   await setup(page)
   const art = page.locator('#art')
@@ -231,10 +254,12 @@ test('a marker combines shared nib, pressure, grain and dash settings through ed
   await pick(page, '직선')
   await page.locator('.pen-properties summary').click()
   await pick(page, '파선')
+  await expect(btn(page, '획 방향 따라가기')).toBeHidden()
   for (const name of ['납작함', '필압 감도', '질감']) {
     await slider(page, name).press('End')
     await slider(page, name).blur()
   }
+  await expect(btn(page, '획 방향 따라가기')).toBeVisible()
   await drag(200, 420, 900, 420)
   const [stroke] = await save(page)
   expect(stroke.tip).toBe('marker')

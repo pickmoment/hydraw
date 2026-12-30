@@ -31,6 +31,24 @@ export function lineStyle({ cap, join, dash }, size) {
   return { cap, join, dash: dash === 'dash' ? [3 * size, 2 * size] : null }
 }
 
+// A turning elliptical nib has a constant projection across the path.
+// Its points of contact also shift along the tangent for oblique angles.
+function turningNib(style) {
+  const aspect = Math.max(0.05, style.aspect)
+  const angle = style.directionOffset ?? 0
+  const radians = (angle * Math.PI) / 180
+  const s = Math.sin(radians),
+    c = Math.cos(radians)
+  const width = Math.hypot(s, aspect * c)
+  return {
+    width,
+    aspect,
+    angle,
+    shift: ((aspect * aspect - 1) * s * c) / width,
+    depth: aspect / width,
+  }
+}
+
 // Walk the two offset sides in opposite directions. Closed lines have two
 // separately wound rings so there is no seam or filled interior.
 function ribbonSides(points, closed, cap, join, skipStart, skipEnd, nib) {
@@ -41,7 +59,7 @@ function ribbonSides(points, closed, cap, join, skipStart, skipEnd, nib) {
     const end = skipLast ? last : pts.length
     for (let j = skipFirst ? 1 : 0; j < end; j++) {
       const p = pts[j],
-        r = p.r
+        r = p.r * (nib?.width ?? 1)
       const prev = closed || j ? unit(pts.at(j - 1), p) : null
       const next = closed || j < last ? unit(p, pts[(j + 1) % pts.length]) : null
       const a = prev ?? next,
@@ -54,14 +72,19 @@ function ribbonSides(points, closed, cap, join, skipStart, skipEnd, nib) {
         d += (j ? 'L' : 'M') + position(x, y)
       }
       if (!prev || !next) {
-        const extension = cap === 'square' ? r * (!prev ? -1 : 1) : 0
+        const extension =
+          cap === 'square'
+            ? p.r * (nib?.depth ?? 1) * (!prev ? -1 : 1)
+            : cap === 'round'
+              ? p.r * (nib?.shift ?? 0)
+              : 0
         to(p.x + r * nx + a.x * extension, p.y + r * ny + a.y * extension)
       } else if (f > 0.125 && (cross <= 0.025 || join === 'miter')) {
         to(p.x + (r * (nx + b.y)) / f, p.y + (r * (ny - b.x)) / f)
       } else {
         to(p.x + nx * r, p.y + ny * r)
         const dest = position(p.x + b.y * r, p.y - b.x * r)
-        if (join === 'round' && cross > 0 && r > 0.001) d += arc(r, nib) + dest
+        if (join === 'round' && cross > 0 && r > 0.001) d += arc(r, nib?.width ? null : nib) + dest
         else d += 'L' + dest
       }
     }
@@ -80,20 +103,25 @@ function arc(r, nib) {
 function ribbon(points, closed, cap, join, prefix, nib) {
   const { forward, back } = ribbonSides(points, closed, cap, join, !!prefix, false, nib)
   if (closed) return forward + 'Z' + back + 'Z'
-  const connect = (r) => (cap === 'round' && r > 0.001 ? arc(r, nib) : 'L')
+  const connect = (p, q) => {
+    if (cap !== 'round' || p.r <= 0.001) return 'L'
+    if (!nib?.width) return arc(p.r, nib)
+    const heading = (Math.atan2(p.y - q.y, p.x - q.x) * 180) / Math.PI
+    return arc(p.r, { aspect: nib.aspect, angle: fmt(heading + nib.angle) })
+  }
   return (
     (prefix?.forward ?? '') +
     forward +
-    connect(points.at(-1).r) +
+    connect(points.at(-1), points.at(-2)) +
     back.slice(1) +
     (prefix?.back ?? '') +
-    connect(points[0].r) +
+    connect(prefix?.start ?? points[0], prefix?.next ?? points[1]) +
     (prefix?.forward ?? forward).slice(1).split(/[LA]/, 1)[0] +
     'Z'
   )
 }
 
-function dashed(points, pattern, cap, join, measure) {
+function dashed(points, pattern, cap, join, measure, nib) {
   // Limit the number of subdivisions on extremely long imported paths.
   const total = points.reduce((sum, p, k) => (k ? sum + measure(p, points[k - 1]) : 0), 0)
   const scale = Math.max(1, total / (10000 * (pattern[0] + pattern[1])))
@@ -109,7 +137,7 @@ function dashed(points, pattern, cap, join, measure) {
     while (gap >= left) {
       const t = left / gap
       const q = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, r: a.r + (b.r - a.r) * t }
-      if (ink) d += ribbon([...piece, q], false, cap, join)
+      if (ink) d += ribbon([...piece, q], false, cap, join, null, nib)
       ink = !ink
       piece = [q]
       gap -= left
@@ -119,7 +147,7 @@ function dashed(points, pattern, cap, join, measure) {
     left -= gap
     if (ink && gap > 1e-6) piece.push(b)
   }
-  if (ink && piece.length > 1) d += ribbon(piece, false, cap, join)
+  if (ink && piece.length > 1) d += ribbon(piece, false, cap, join, null, nib)
   return d
 }
 
@@ -138,8 +166,10 @@ function overlapStart(points, index, weight) {
 
 // Transform each new vertex and circular arc directly into drawing coordinates.
 // Only the final outline needs Paper's full conversion to editable curves.
-function previewNib({ aspect, nibAngle: angle }) {
+function previewNib(style) {
+  let { aspect, nibAngle: angle } = style
   if (aspect >= 1) return
+  if (style.followDirection) return turningNib(style)
   aspect = Math.max(0.05, aspect)
   const matrix = new paper.Matrix().rotate(angle).scale(1, aspect)
   const { a, b, c, d } = matrix
@@ -158,7 +188,7 @@ export function createPenPreview({ penMode, points, smoothing = 0.55, size, penS
   const { cap, join } = penStyle
   const nib = previewNib(penStyle)
   const variable = variableWidth(penStyle)
-  if (variable && nib) return
+  if (variable && nib?.inverse) return
   const center = []
   let cursor = 0
   let prefix
@@ -166,7 +196,7 @@ export function createPenPreview({ penMode, points, smoothing = 0.55, size, penS
     const start = 'M' + xy(nodes[0].x, nodes[0].y)
     const segments = appendSegments(nodes, false)
     const path = new paper.Path({ pathData: start + segments, insert: false })
-    if (nib) path.transform(nib.inverse)
+    if (nib?.inverse) path.transform(nib.inverse)
     return {
       spine: (prefix?.spine ?? start) + segments,
       pts: flatten(path, size / 2, variable ? undefined : prefix?.previous),
@@ -192,6 +222,8 @@ export function createPenPreview({ penMode, points, smoothing = 0.55, size, penS
         const sides = ribbonSides(pts, false, cap, join, !!prefix, true, nib)
         prefix = {
           spine,
+          start: prefix?.start ?? pts[0],
+          next: prefix?.next ?? pts[1],
           forward: (prefix?.forward ?? '') + sides.forward,
           back: sides.back + (prefix?.back ?? ''),
           previous: pts.at(-2),
@@ -203,7 +235,9 @@ export function createPenPreview({ penMode, points, smoothing = 0.55, size, penS
     const { spine, pts } = piece(nodes)
     if (variable) {
       const dense = adjustWidth(center.concat(pts), points, penStyle, size, false, length)
-      const d = penStyle.skips ? inkRibbon(dense, false, cap, join) : ribbon(dense, false, cap, join)
+      const d = penStyle.skips
+        ? inkRibbon(dense, false, cap, join, nib)
+        : ribbon(dense, false, cap, join, null, nib)
       return { spine, d }
     }
     if (pts.length >= 3) return { spine, d: ribbon(pts, false, cap, join, prefix, nib) }
@@ -255,17 +289,17 @@ function inkFlow(origin, distance, { wobble, skips, dash }, size) {
 
 // Split at the dry tips, keeping each side of a gap a closed vector
 // contour. Start a closed stroke in a gap to avoid adding a seam.
-function inkRibbon(points, closed, cap, join) {
+function inkRibbon(points, closed, cap, join, nib) {
   if (closed) points.pop()
   const gap = points.findIndex((p) => !p.r)
-  if (gap < 0) return ribbon(points, closed, cap, join)
+  if (gap < 0) return ribbon(points, closed, cap, join, null, nib)
   if (closed) points = points.slice(gap).concat(points.slice(0, gap + 1))
   let start = 0,
     d = ''
   for (let i = 1; i < points.length; i++) {
     if (points[i].r && i < points.length - 1) continue
     if (i - start > 1 || points[start].r || points[i].r)
-      d += ribbon(points.slice(start, i + 1), false, cap, join)
+      d += ribbon(points.slice(start, i + 1), false, cap, join, null, nib)
     start = i
   }
   return d
@@ -325,7 +359,8 @@ export function penOutline({ spine, points, size, penStyle: style }) {
   const { cap, join, dash } = lineStyle(style, size)
   let nib
   let measure = length
-  if (style.aspect < 1) {
+  const turning = style.aspect < 1 && style.followDirection ? turningNib(style) : null
+  if (style.aspect < 1 && !turning) {
     const aspect = Math.max(0.05, style.aspect)
     nib = new paper.Matrix().rotate(style.nibAngle).scale(1, aspect)
     path.transform(nib.inverted())
@@ -338,6 +373,12 @@ export function penOutline({ spine, points, size, penStyle: style }) {
   let d
   if (pts.length === 1) {
     const { x, y } = pts[0]
+    if (turning)
+      nib = new paper.Matrix()
+        .translate(x, y)
+        .rotate(turning.angle)
+        .scale(1, turning.aspect)
+        .translate(-x, -y)
     d =
       cap === 'round'
         ? ellipse(x, y, r, r)
@@ -347,11 +388,11 @@ export function penOutline({ spine, points, size, penStyle: style }) {
     const outlinePoints = variableWidth(style)
       ? adjustWidth(pts, points, style, size, closed, measure)
       : pts
-    if (dash) d = dashed(outlinePoints, dash, cap, join, measure)
-    else if (style.skips) d = inkRibbon(outlinePoints, closed, cap, join)
+    if (dash) d = dashed(outlinePoints, dash, cap, join, measure, turning)
+    else if (style.skips) d = inkRibbon(outlinePoints, closed, cap, join, turning)
     else {
       if (closed) outlinePoints.pop()
-      d = ribbon(outlinePoints, closed, cap, join)
+      d = ribbon(outlinePoints, closed, cap, join, null, turning)
     }
   }
   if (nib) {

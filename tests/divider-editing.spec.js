@@ -8,6 +8,53 @@ const selected = (page) => page.locator('[data-divider][data-selected]')
 const button = (page, name) => page.locator('#properties').getByRole('button', { name, exact: true })
 const nodes = async (page, i) => editablePath(await line(page).nth(i).getAttribute('d'))[0].nodes
 
+test('sketch simplifies just the tapped guide, refreshes its handles and undoes each edit', async ({
+  page,
+}) => {
+  const { click, drag, xy } = await setup(page, '', true)
+  await page.keyboard.press('b')
+  await button(page, '직선').click()
+  await drag(200, 650, 1000, 650)
+  const untouched = await line(page).first().getAttribute('d')
+  await button(page, '자유곡선').click()
+  for (let i = 0; i <= 100; i++) {
+    await page.mouse.move(...xy(200 + 8 * i, 350 + Math.sin((i * Math.PI) / 25) * 70))
+    if (!i) await page.mouse.down()
+  }
+  await page.mouse.up()
+  const original = await line(page).last().getAttribute('d')
+  const before = (await nodes(page, 1)).length
+  await click(600, 350)
+  const handles = page.locator('[data-sketch-node]')
+  await expect(handles).toHaveCount(before)
+  await expect(selected(page)).toHaveAttribute('d', original)
+  const strength = page.getByRole('slider', { name: '단순화 강도' })
+  await strength.press('End')
+  const output = page.locator('[data-simplify-count]')
+  await expect(output).toHaveText(new RegExp('^' + before + '개 → [0-9]+개$'))
+  await expect(line(page).last()).toHaveAttribute('d', original)
+  await expect(handles).toHaveCount(before)
+  await button(page, '노드 줄이기').click()
+  const reduced = await line(page).last().getAttribute('d')
+  const after = (await nodes(page, 1)).length
+  expect(after).toBeLessThan(before)
+  await expect(handles).toHaveCount(after)
+  await expect(line(page).first()).toHaveAttribute('d', untouched)
+  await drag(200, 350, 250, 250)
+  expect((await nodes(page, 1))[0].y).toBeCloseTo(250, 0)
+  await page.keyboard.press('Control+z')
+  await expect(line(page).last()).toHaveAttribute('d', reduced)
+  await expect(handles).toHaveCount(0)
+  await expect(strength).toHaveCount(0)
+  await page.keyboard.press('Control+z')
+  await expect(line(page).last()).toHaveAttribute('d', original)
+  await button(page, '직선').click()
+  await click(600, 650)
+  await expect(button(page, '노드 줄이기')).toBeDisabled()
+  await click(600, 600)
+  await expect(strength).toHaveCount(0)
+})
+
 test('a Bézier draft snaps to its own curve before committing, and undo removes stale targets', async ({
   page,
 }) => {

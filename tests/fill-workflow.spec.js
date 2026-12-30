@@ -38,6 +38,8 @@ test('hover is read-only and a single drag across cells paints one coat per cell
   const filled = await save(page)
   expect(filled).toHaveLength(3)
   expect(filled[0].d).toEqual(d)
+  await change(page, '덧칠 농도', 80)
+  expect(await save(page)).toEqual(filled)
   for (const i of filled) {
     expect(i.coatOpacity).toEqual(0.4)
     expect(i.underpaint).toBeUndefined()
@@ -63,7 +65,7 @@ test('material and face look copy and edit, layer appearance and document finish
   await button(page, '점묘화')
   await change(page, '면 화풍 강도', 72)
   await click(260, 400)
-  await button(page, '채색 편집 완료')
+  await expect(page.getByRole('button', { name: '채색 편집 완료' })).toHaveCount(0)
   await button(page, '기본')
   await button(page, '기본 면 화풍')
   await button(page, '면 스타일 복사')
@@ -103,26 +105,33 @@ test('material and face look copy and edit, layer appearance and document finish
   expect(reopened.layers.at(-1).items).toEqual(before.layers.at(-1).items)
 })
 
-test('symmetry edits both materials and short gradient handles follow the closest endpoint', async ({
-  page,
-}) => {
+test('symmetry leaves both fills intact until a gradient is picked for editing', async ({ page }) => {
   const { drag, click } = await setup(page, boxes)
   await page.keyboard.press('f')
   await button(page, '수채화')
   await page.getByRole('button', { name: '대칭', exact: true }).click()
   await page.getByRole('button', { name: '켬', exact: true }).click()
   await click(260, 400)
+  const filled = await save(page)
+  for (const i of filled) expect(i.medium).toBe('watercolor')
   await button(page, '유화')
   await change(page, '재료 강도', 91)
-  for (const i of await save(page)) expect(i).toMatchObject({ medium: 'oil', strength: 0.91 })
+  expect(await save(page)).toEqual(filled)
   await button(page, '선형')
   await drag(260, 400, 268, 400)
+  const gradients = await save(page)
+  for (const i of gradients) expect(i).toMatchObject({ medium: 'oil', strength: 0.91 })
+  expect(gradients[1].gradient.x1).toBeCloseTo(940, 0)
+  expect(gradients[1].gradient.x2).toBeCloseTo(932, 0)
+  await change(page, '끝 불투명도', 30)
+  await button(page, '방사형')
+  expect(await save(page)).toEqual(gradients)
+  await click(320, 400)
   await drag(268, 400, 350, 400)
   const [left, right] = await save(page)
   expect(left.gradient.x1).toBeCloseTo(260, 0)
   expect(left.gradient.x2).toBeCloseTo(350, 0)
-  expect(right.gradient.x1).toBeCloseTo(940, 0)
-  expect(right.gradient.x2).toBeCloseTo(850, 0)
+  expect(right).toEqual(gradients[1])
 })
 
 test('protected outline remains intact and a new paint layer sits below it', async ({ page }) => {

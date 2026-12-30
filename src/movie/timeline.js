@@ -58,7 +58,10 @@ function drawStrokeTo(doc, stroke, fraction) {
 function* photoRevisions(history) {
   if (!history.records) return
   for (let index = 0; index <= history.index; index++) {
-    for (const [, item] of history.records[index].items) if (item.raster) yield item
+    for (const [ref, fields] of history.records[index].items) {
+      const item = history.items?.get(ref) ?? fields
+      if (item.raster) yield item
+    }
   }
 }
 

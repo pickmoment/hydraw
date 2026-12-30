@@ -70,7 +70,6 @@ export function createFill(s, { drawing, overlay, panels, paint, commit, notify,
   }
   function endEdit() {
     s.fillFace = s.gradientDraft = null
-    s.fillFaces = []
     s.editingFill = false
   }
   function cancelPreview() {
@@ -81,7 +80,8 @@ export function createFill(s, { drawing, overlay, panels, paint, commit, notify,
     const visible = !!s.fillPreview
     cancelPreview()
     if (visible) overlay()
-    if (!p || s.editingSelection || !s.fillStyle.preview || s.fillCheck || s.fillPick || s.gradientDraft) return
+    if (!p || s.editingSelection || !s.fillStyle.preview || s.fillCheck || s.fillPick || s.gradientDraft)
+      return
     const doc = s.doc
     const view = { ...s.view }
     timer = setTimeout(
@@ -189,17 +189,9 @@ export function createFill(s, { drawing, overlay, panels, paint, commit, notify,
   function updateStyle(save = false, draft) {
     const face = editableFace()
     if (!face) return
-    const inverse = draft && face.copy?.inverse()
-    for (const member of s.fillFaces.length ? s.fillFaces : [face]) {
-      let axis = endpoints(member)
-      if (draft)
-        axis =
-          inverse && member.copy
-            ? draft.map((p) => member.copy.transformPoint(inverse.transformPoint(p)))
-            : draft
-      if (!axis && s.fillStyle.type !== 'solid') continue
-      setFaceStyle(member, s.color, s.fillStyle, ...(axis ?? []))
-    }
+    const axis = draft ?? endpoints(face)
+    if (!axis && s.fillStyle.type !== 'solid') return
+    setFaceStyle(face, s.color, s.fillStyle, ...(axis ?? []))
     if (save) commit()
     else {
       paint()
@@ -246,6 +238,7 @@ export function createFill(s, { drawing, overlay, panels, paint, commit, notify,
     } = found
     clear()
     if (!copy) {
+      // Only picking an existing face links the settings to the drawing.
       s.fillFace = { i, index }
       s.editingFill = mode === 'edit'
     }
@@ -278,7 +271,7 @@ export function createFill(s, { drawing, overlay, panels, paint, commit, notify,
     cancelPreview()
     if (s.fillCheck) return { ...base, t: 'fill', check: s.fillCheck }
     if (s.fillPick) return { ...base, t: 'fill', pick: s.fillPick }
-    const drag = { ...base, t: 'fill', faces: [], visited: new Set(), touch }
+    const drag = { ...base, t: 'fill', visited: new Set(), touch }
     if (s.fillStyle.type !== 'solid') {
       const axis = endpoints(editableFace())
       const nearest = axis && dist(base.p, axis[1]) < dist(base.p, axis[0]) ? 1 : 0
@@ -366,7 +359,7 @@ export function createFill(s, { drawing, overlay, panels, paint, commit, notify,
       endEdit()
       if (!drag.sweep) drawing.flood(drag, [drag.p])
       drawing.finishFill(drag)
-      if (editing || s.fillFace || drag.sweep) panels()
+      if (editing || drag.sweep) panels()
     }
     showGaps(drag)
     overlay()

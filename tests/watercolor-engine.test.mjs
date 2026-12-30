@@ -65,13 +65,17 @@ test('studio tip angles rotate dots and change the width of a sweep across media
     ['pastel', 'charcoal'],
     ['print', 'roller'],
   ]) {
-    const draw = (brushAngle, sweep = false) => {
+    const draw = (brushAngle, sweep = false, directionOffset) => {
       const paper = sheet(createStudioEngine)
       const start = sweep ? point(28) : point()
       const end = sweep ? point(104, 48, 60) : undefined
       if (tip === 'scrape') paper.stroke({ medium, tip: 'oilRound', size: 64 }, start, end)
       const before = paper.pixels.slice()
-      paper.stroke({ medium, tip, brushAngle, water: 0 }, start, end)
+      paper.stroke(
+        { medium, tip, brushAngle, water: 0, followDirection: directionOffset != null, directionOffset },
+        start,
+        end,
+      )
       return (x, y) => {
         const i = 4 * (x + 133 * y) + 3
         return Math.abs(paper.pixels[i] - before[i])
@@ -83,7 +87,94 @@ test('studio tip angles rotate dots and change the width of a sweep across media
     assert.equal(diagonal(74, 37), 0, label)
     assert.equal(draw(0, true)(64, 62), 0, label)
     assert.ok(draw(90, true)(64, 62) > 0, label)
+    assert.equal(draw(90, true, 0)(28, 62), 0, label)
+    assert.ok(draw(0, true, 90)(64, 62) > 0, label)
   }
+})
+
+test('turning brushes follow each segment, leave a single tap and cancel without paint', () => {
+  for (const [medium, tip] of [
+    ['watercolor', 'flat'],
+    ['oil', 'knife'],
+    ['acrylic', 'flat'],
+  ]) {
+    const paper = sheet(createStudioEngine)
+    const options = {
+      ...brush,
+      water: 0,
+      medium,
+      tip,
+      brushAngle: 90,
+      followDirection: true,
+      directionOffset: 0,
+      feel: { pressure: 0.8 },
+    }
+    const { wash, pixel } = paper
+    wash.begin(options, point(24, 22))
+    wash.move(point(24, 22, 1))
+    wash.cancel()
+    assert.equal(paper.area(), 0)
+    wash.begin(options, point(24, 22))
+    wash.move(point(102, 22, 40))
+    wash.move(point(102, 82, 80))
+    wash.end()
+    assert.ok(pixel(48, 22)[3] && pixel(102, 60)[3], medium)
+    assert.equal(pixel(48, 36)[3], 0, medium)
+    assert.equal(pixel(88, 60)[3], 0, medium)
+    paper.stroke(options, point(36, 72, 100))
+    assert.ok(pixel(49, 72)[3], medium)
+    assert.equal(pixel(36, 85)[3], 0, medium)
+  }
+})
+
+test('studio tapers are independent, keep the middle wide and do not shrink dots', () => {
+  for (const [medium, tip] of [
+    ['watercolor', 'round'],
+    ['oil', 'oilRound'],
+    ['ink', 'ink'],
+    ['acrylic', 'flat'],
+  ]) {
+    function draw(taperStart, taperEnd, dot = false) {
+      const paper = sheet(createStudioEngine)
+      const options = {
+        medium,
+        tip,
+        water: 0,
+        size: 24,
+        followDirection: true,
+        directionOffset: 90,
+        feel: { taperStart, taperEnd, smoothing: 0.5 },
+      }
+      paper.stroke(options, point(15), dot ? undefined : point(117, 48, 95))
+      return paper
+    }
+    const start = draw(1, 0),
+      end = draw(0, 1),
+      both = draw(1, 1)
+    assert.equal(start.pixel(16, 55)[3], 0, medium)
+    assert.ok(start.pixel(116, 55)[3], medium)
+    assert.ok(end.pixel(16, 55)[3], medium)
+    assert.equal(end.pixel(116, 55)[3], 0, medium)
+    assert.ok(both.pixel(66, 55)[3], medium)
+    assert.equal(both.pixel(16, 55)[3], 0, medium)
+    assert.equal(both.pixel(116, 55)[3], 0, medium)
+    assert.deepEqual(draw(1, 1, true).pixels, draw(0, 0, true).pixels)
+    assert.ok(draw(0.5, 0.5).area() > both.area())
+  }
+})
+
+test('short tapered strokes work with a single move and cancellation restores the paper', () => {
+  const { wash, pixels, area, pixel } = sheet(createStudioEngine)
+  const settings = { ...brush, medium: 'watercolor', feel: { taperStart: 1, taperEnd: 1 } }
+  wash.begin(settings, point(52))
+  wash.move(point(65, 48, 20))
+  wash.end()
+  assert.ok(area() > 20 && pixel(59, 48)[3])
+  const saved = pixels.slice()
+  wash.begin(settings, point(55))
+  wash.move(point(112, 48, 100))
+  wash.cancel()
+  assert.deepEqual(pixels, saved)
 })
 
 test('partial guide protection attenuates paint without changing the interior across media', () => {

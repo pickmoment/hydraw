@@ -78,7 +78,9 @@ test('connected tracing previews and draws just the linked guides in one undo st
   expect((await save(page)).map((item) => item.spine)).toEqual([paths[0]])
 })
 
-test('section mode highlights and traces an isolated line but never erases it', async ({ page }) => {
+test('section mode traces an isolated line and optionally erases it with preview and undo', async ({
+  page,
+}) => {
   const { click, drag } = await setup(page, '', true)
   await page.keyboard.press('b')
   await button(page, '직선').click()
@@ -98,8 +100,53 @@ test('section mode highlights and traces an isolated line but never erases it', 
   await page.keyboard.press('b')
   await button(page, '밑그림 선 지우기').click()
   await button(page, '교차점까지').click()
+  const whole = page.getByRole('checkbox', { name: '나뉘지 않은 선도 지우기' })
+  await expect(whole).toBeChecked()
+  await page.locator('#art').hover()
+  const preview = page.locator('[data-divider-section]')
+  await expect(preview).toHaveAttribute('d', original)
+  await expect(preview).toHaveAttribute('stroke', '#e44e36')
+  await drag(600, 450, 600, 200)
+  await expect(guides(page)).toHaveAttribute('d', original)
+  await whole.uncheck()
+  await page.locator('#art').hover()
+  await expect(preview).toHaveCount(0)
   await click(600, 450)
   await expect(guides(page)).toHaveAttribute('d', original)
+  await whole.check()
+  await click(600, 450)
+  await expect(guides(page)).toHaveCount(0)
+  await page.keyboard.press('Control+z')
+  await expect(guides(page)).toHaveAttribute('d', original)
+})
+
+test('section erasure trims a T arm or removes its branch without touching the other stroke', async ({
+  page,
+}) => {
+  const { click, drag } = await setup(page)
+  await page.keyboard.press('b')
+  await button(page, '직선').click()
+  await drag(200, 450, 1000, 450)
+  await drag(600, 700, 600, 450)
+  const line = await guides(page).first().getAttribute('d')
+  const branch = await guides(page).last().getAttribute('d')
+  await button(page, '밑그림 선 지우기').click()
+  await button(page, '교차점까지').click()
+  await click(600, 450)
+  await expect(guides(page)).toHaveCount(2)
+  await click(600, 600)
+  await expect(guides(page)).toHaveCount(1)
+  await expect(guides(page)).toHaveAttribute('d', line)
+  await page.keyboard.press('Control+z')
+  await expect(guides(page)).toHaveCount(2)
+  await page.getByRole('checkbox', { name: '나뉘지 않은 선도 지우기' }).uncheck()
+  await click(600, 600)
+  await expect(guides(page)).toHaveCount(2)
+  await click(400, 450)
+  const [start, end] = points(await guides(page).first().getAttribute('d'))
+  expect(start.x).toBeCloseTo(600, 0)
+  expect(end.x).toBeCloseTo(1000, 0)
+  await expect(guides(page).last()).toHaveAttribute('d', branch)
 })
 
 test('trim and trace just the section between two intersections and undo independently', async ({

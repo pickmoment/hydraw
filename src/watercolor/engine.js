@@ -24,7 +24,19 @@ function pigmentField(x, y) {
   return pool[index]
 }
 
-function brush({ tip, size, color, load, water, seed, mask, feel = defaultFeel, brushAngle }) {
+function brush({
+  tip,
+  size,
+  color,
+  load,
+  water,
+  seed,
+  mask,
+  feel = defaultFeel,
+  brushAngle,
+  axes,
+  taper,
+}) {
   const dry = tip === 'dry'
   const rinse = tip === 'water'
   const tissue = tip === 'tissue'
@@ -38,12 +50,13 @@ function brush({ tip, size, color, load, water, seed, mask, feel = defaultFeel, 
     load,
     pigment,
     feel,
+    taper,
     mask,
     rinse,
     tissue,
     dry,
     fine: tip === 'fine',
-    axes: nibAxes({ medium: 'watercolor', tip, brushAngle }),
+    axes: axes ?? nibAxes({ medium: 'watercolor', tip, brushAngle }),
     water: tissue ? 0 : dry ? water * 0.22 : rinse ? 0.6 + water * 0.4 : water,
     carried: pigment,
     density: 0,
@@ -131,8 +144,7 @@ export function createWash(canvas) {
     const { aspect, ux, uy, vx, vy } = axes
     const dx = b.x - a.x,
       dy = b.y - a.y
-    // A flat ferrule holds the bristles at a fixed slant. Measuring the
-    // distance in nib space makes strokes broad or narrow with direction.
+    // Measure distances in the current nib's coordinate system.
     const u = dx * ux + dy * uy
     const v = (dx * vx + dy * vy) / aspect
     const length2 = u * u + v * v
@@ -224,7 +236,7 @@ export function createWash(canvas) {
         ? mix(last.p, speedPressure(0.29 + 0.71 / (1 + speed * 0.8), 0.66, current.feel.speed), 0.42)
         : 0.66)
     const weight = rinse || tissue ? 1 : fine ? 0.1 + 0.9 * pressure : 0.24 + 0.76 * pressure
-    const radius = Math.max(0.7, size * 0.5 * weight)
+    const radius = Math.max(0.7, size * 0.5 * weight * (current.taper?.scale(dist) ?? 1))
     const b = { ...point, p: pressure, speed, r: radius, load: current.load }
     if (!rinse && !tissue) {
       const distance = dist || radius * 0.45
@@ -266,7 +278,9 @@ export function createWash(canvas) {
     const a = last
     const dist = Math.hypot(point.x - a.x, point.y - a.y)
     if (!dist) return
-    const count = Math.ceil(dist / Math.max(8, current.size * 0.45))
+    const count = Math.ceil(
+      dist / Math.min(current.taper?.step ?? Infinity, Math.max(8, current.size * 0.45)),
+    )
     for (let i = 1; i <= count; i++) {
       const t = i / count
       segment(
