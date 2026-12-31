@@ -426,13 +426,17 @@ test('camera zoom can accompany a node animation without duplicating the cels', 
   const form = page.locator('.motion-form')
   const save = () => downloadText(page, () => page.keyboard.press('Control+s'))
   const original = JSON.parse(await save())
+  await expect(page.locator('[data-timeline=loop]')).toHaveAttribute('aria-pressed', 'true')
   const colors = (key) =>
-    page.locator(`[data-timeline="${key}"]`).evaluate((el) => {
+    page.locator(`[data-timeline="${key}"]`).evaluate(async (el) => {
+      // The pressed state changes before its background and text finish transitioning.
+      await Promise.all(el.getAnimations().map((animation) => animation.finished))
       const style = getComputedStyle(el)
       return [style.color, style.backgroundColor]
     })
-  await expect.poll(() => colors('motion')).toEqual(await colors('nodes'))
-  expect(await colors('motion')).not.toEqual(await colors('loop'))
+  const motion = await colors('motion')
+  expect(motion).toEqual(await colors('nodes'))
+  expect(motion).not.toEqual(await colors('loop'))
   for (const [n, scale] of [
     [1, 100],
     [12, 130],
