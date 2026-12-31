@@ -1,3 +1,4 @@
+import { projectLauncher } from './project-launcher.js'
 import { templates } from '../artwork/index.js'
 import { project, render } from '../scene/index.js'
 import { layerVisible } from '../scene/hierarchy.js'
@@ -167,43 +168,36 @@ export function createDrawingLibrary({ state, modal, session, dialog }) {
 
   function gallery() {
     const recent = drawings.list().sort(byModifiedDate).slice(0, 3)
-    dialog(
-      '새 그림 시작하기',
-      `<div class="gallery-layout">
-        <div class="gallery-main">
-          <div class="gallery-size stack">${sizeFields()}</div>
-          <div class="gallery gallery-start">
-            <button data-action="new:0"><canvas aria-hidden="true"></canvas>빈 캔버스</button>
-            <button data-action="new:solid">${icon('Box', 18)}입체 모형으로 시작</button>
-            <button data-action="newSvg:gallery">${icon('FileCode2', 18)}SVG로 새 그림</button>
-            <button data-action="load">${icon('FolderOpen', 18)}프로젝트 열기</button>
-          </div>
-          <button class="soft gallery-comic" data-action="comic">${icon('PanelsTopLeft', 18)}만화 만들기 · 인스타툰 / 웹툰</button>
-          <button class="soft gallery-animation" data-action="animation:gallery">${icon('Film', 18)}애니메이션 만들기</button>
-        </div>
-        <section aria-labelledby="gallery-templates">
-          <h3 id="gallery-templates">예제 그림</h3>
-          <div class="gallery gallery-art">${templates.map((t, i) => `<button data-action="new:${i + 1}"><span class="size-preview"><canvas aria-hidden="true"></canvas></span><span class="gallery-label">${esc(t.name)}</span></button>`).join('')}</div>
-        </section>
-        <aside class="gallery-recent" aria-labelledby="gallery-recent-title">
-          <div class="line"><h3 id="gallery-recent-title">최근 그림</h3><button class="gallery-view-all" data-action="drawingList">모두 보기${icon('ChevronRight', 14)}</button></div>
-          <ul class="recent-drawings">${recent
-            .map(({ id, name, width, height }) => {
-              const key = encodeURIComponent(id)
-              const label = esc(name)
-              const active = id === drawings.id()
-              return `<li><button data-action="drawingOpen:${key}" title="${label}" ${active ? 'aria-current="true"' : ''}>
+    projectLauncher(dialog, {
+      name: '그림',
+      symbol: 'PenTool',
+      className: 'gallery-layout',
+      open: 'data-action="load"',
+      setup: sizeFields(),
+      actions: `<button class="primary" data-action="new:0"><canvas aria-hidden="true"></canvas>빈 캔버스로 시작</button>
+        <button class="soft" data-action="new:solid">${icon('Box', 17)}입체 모형</button>
+        <button class="soft" data-action="newSvg:gallery">${icon('FileCode2', 17)}SVG로 새 그림</button>`,
+      examples: templates
+        .map(
+          (t, i) =>
+            `<button data-action="new:${i + 1}"><span class="size-preview"><canvas aria-hidden="true"></canvas></span><span class="gallery-label">${esc(t.name)}</span></button>`,
+        )
+        .join(''),
+      more: `<button class="gallery-view-all" data-action="drawingList">모두 보기${icon('ChevronRight', 14)}</button>`,
+      library: `<ul class="recent-drawings">${recent
+        .map(({ id, name, width, height }) => {
+          const key = encodeURIComponent(id)
+          const label = esc(name)
+          const active = id === drawings.id()
+          return `<li><button data-action="drawingOpen:${key}" title="${label}" ${active ? 'aria-current="true"' : ''}>
               ${drawingPreview(key)}
               <span class="drawing-info"><strong>${label}</strong><small>${active ? '현재 그림' : `${width} × ${height} px`}</small></span>
               ${icon('ChevronRight', 15)}
             </button></li>`
-            })
-            .join('')}</ul>
-          <button class="soft gallery-save" data-action="save">${icon('Save', 16)}Hydraw 파일 저장</button>
-        </aside>
-      </div>`,
-    )
-    const canvases = modal.querySelectorAll('.gallery canvas')
+        })
+        .join('')}</ul>`,
+    })
+    const canvases = modal.querySelectorAll('.launcher-create canvas')
     bindSize(modal, (size) => {
       canvases.forEach((c, i) => {
         render(project(templates[i - 1], size), c, {

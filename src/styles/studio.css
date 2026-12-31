@@ -50,7 +50,7 @@
   border: 1px solid var(--line);
   border-radius: 9px;
 }
-.document-info :is(button, label) {
+.document-info > :is(button, label, div) {
   justify-content: flex-start;
   display: flex;
   align-items: center;

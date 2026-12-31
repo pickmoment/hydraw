@@ -147,7 +147,7 @@ export async function editDrawing(s, api, role, start = 'draw', item = null) {
         doc.layers.unshift(guide)
       }
     }
-    const result = await api.studio(doc, item ? 'edit' : start)
+    const result = await api.studio(doc, start)
     if (!result) return
     if (guide) {
       result.layers = result.layers.filter((l) => l.id !== guide.id || l.items.some((i) => !i.workOnly))

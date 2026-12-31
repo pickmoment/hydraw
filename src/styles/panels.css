@@ -30,6 +30,7 @@ dialog {
 }
 #panel[data-pos='file'] {
   left: 145px;
+  left: anchor(--document-menu left, 145px);
   right: auto;
   width: min(310px, calc(100% - 20px));
 }
@@ -44,6 +45,16 @@ dialog {
 }
 #panel[data-pos='file'] #panel-body {
   gap: 8px;
+}
+.menu-document {
+  display: none;
+  min-width: 0;
+  flex: 1;
+  margin-left: 10px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  color: var(--gray);
 }
 #panel .settings-jump {
   font-size: 12px;
@@ -114,14 +125,17 @@ dialog {
 .sketch-sources svg {
   color: var(--blue);
 }
-.menu-group + .menu-group {
+.menu-group + .menu-group,
+.menu-help {
   border-top: 1px solid var(--line);
-  padding-top: 8px;
+  padding-top: 5px;
 }
-.menu-group h3 {
-  margin: 0 8px 4px;
-  color: var(--gray);
-  font-size: 12px;
+.menu-file {
+  display: grid;
+  gap: 4px;
+}
+.menu-sections button {
+  font-weight: 600;
 }
 .menu-group .option {
   margin: 0 8px;
@@ -147,7 +161,7 @@ dialog {
 .menu-start {
   display: flex;
   gap: 6px;
-  margin: 10px 0 5px;
+  margin: 0 0 5px;
 }
 #panel .menu-start .action {
   flex: 1;

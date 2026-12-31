@@ -15,10 +15,15 @@ export async function workspaceOptions(page) {
   return page.locator('#panel')
 }
 
+export async function openGallery(page) {
+  await page.locator('#top .title').click()
+  await page.locator('#panel [data-action=gallery]').click()
+}
+
 export async function setup(page, svg = '', offline = false) {
   if (offline) await page.context().setOffline(true)
   await page.goto(offline ? pathToFileURL('dist/Hydraw.html').href : '/')
-  await page.locator('[data-action=gallery]').click()
+  await openGallery(page)
   await page.locator('[data-action="new:0"]').click()
   if (svg) {
     await page.locator('#file').setInputFiles({

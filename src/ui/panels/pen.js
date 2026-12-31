@@ -121,7 +121,10 @@ function sketchTools({ state: s, input }, { cmd, range, note, row, checkbox }) {
     const disabled =
       !s.showDividers || !s.currentLayer.dividers?.length || !layerEditable(s.currentLayer)
     return (
-      (s.dividerMode === 'free' ? option('길게 멈춰 도형 보정', 'holdShape') : '') +
+      (s.dividerMode === 'free'
+        ? option('길게 멈춰 도형 보정', 'holdShape') +
+          note('직선·호·원·타원, 삼각형부터 팔각형까지, 별과 하트를 그린 뒤 0.5초 멈추세요.')
+        : '') +
       row(button('gaps', '틈새 찾기', disabled) + button('sweep', '쓸어 선택', disabled)) +
       note(
         '임시 지우개를 점선까지 끌어 지우세요.' +
@@ -189,7 +192,7 @@ export function sketchSettings(context, controls) {
   }
   const insert =
     '<section class="sketch-insert"><h3>밑그림 추가</h3>' +
-    sketchSources +
+    sketchSources(s.currentLayer) +
     `<button class="soft" data-action="load:sketch">${icon('Scan', 16)}이미지로 밑그림 만들기</button></section>`
   let body = s.fromStudio ? '<button class="soft" data-action="tool:wash">화실로 돌아가기</button>' : ''
   if (!s.showDividers) body += '<button class="soft" data-action="toggleSketch">밑그림 선 표시</button>'

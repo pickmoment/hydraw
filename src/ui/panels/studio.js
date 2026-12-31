@@ -197,7 +197,11 @@ export function createStudio(context, panels) {
     const guides = `<label class="line option">스마트 안내선${checkbox(s.smartGuides, (v) => preference('smartGuides', v))}</label>`
     if (!items.length)
       return `<div class="document-info">
-      <button data-action="resize:canvas" title="그림 크기 변경">${icon('Scaling', 17)}그림 크기<span>${w} × ${h} px</span></button>
+      ${
+        s.animation
+          ? `<div>캔버스 크기<span>${w} × ${h} px</span></div>`
+          : `<button data-action="resize:canvas" title="그림 크기 변경">${icon('Scaling', 17)}그림 크기<span>${w} × ${h} px</span></button>`
+      }
       <label>배경색<input type="color" aria-label="캔버스 배경색" value="${pickerHex(bg)}"></label>
       </div>${guides}`
     const groupActions =

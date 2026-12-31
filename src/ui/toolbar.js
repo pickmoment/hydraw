@@ -1,11 +1,11 @@
 import { icon, toolArt } from './icons.js'
-import { brushName, toolTitle, sketchModeLabel } from './tool-labels.js'
+import { brushName, dockTools, fileMenuTitle, toolTitle, sketchModeLabel } from './tool-labels.js'
 import { $, btn } from './dom.js'
 import { escape as esc } from '../shared/escape.js'
 import { sound } from '../audio/sound.js'
 import { penPresets } from '../geometry/pen-style.js'
 import { pickerHex } from '../scene/gradient.js'
-import mark from './mark.svg?inline'
+import { workspaceNav } from './workspaces.js'
 
 export function createToolbar({ state, session, tools, activeLayer }) {
   const saveAlert = document.createElement('div')
@@ -15,15 +15,12 @@ export function createToolbar({ state, session, tools, activeLayer }) {
   saveAlert.hidden = true
   saveAlert.innerHTML = `<button data-action="saveRecovery" aria-label="자동 저장 복구">${icon('TriangleAlert', 17)}<span></span></button>`
   $('#stage').append(saveAlert)
-  $('#top').innerHTML =
-    `<button class="logo" data-action="gallery" aria-label="새 그림 시작하기" title="새 그림 시작하기"><img alt="" src="${mark}">Hydraw</button>
- <button hidden class="animation-return" data-action="animation:close" title="그림으로 돌아가기" aria-label="그림으로 돌아가기">${icon('ArrowLeft', 18)}<span class="label">그림으로</span></button>
+  $('#top').innerHTML = `${workspaceNav('drawing')}
  <div class="sep"></div>
  <button class="title" data-action="panel:file" title="그림 메뉴">${icon('Menu', 17)}<span></span>${icon('ChevronDown', 14)}</button>
  <span id="status"></span>
  <div class="grow"></div>
  <button hidden class="animation-save" data-action="animation:save" title="애니메이션 파일 저장" aria-label="애니메이션 파일 저장">${icon('Save', 18)}<span class="label">파일 저장</span></button>
- <button class="new-art" data-action="gallery:header" title="새 그림" aria-label="새 그림" aria-haspopup="dialog">${icon('FilePlus2', 18)}<span class="label">새 그림</span></button>
  <button class="drawing-library" data-action="drawingList" title="그림 목록" aria-label="그림 목록" aria-haspopup="dialog">${icon('Images', 18)}<span class="label">그림 목록</span></button>
  <div class="sep"></div><div class="history">${btn('undo', 'Undo2', '실행 취소 (Ctrl+Z)', '', 18)}${btn('redo', 'Redo2', '다시 실행 (Ctrl+Shift+Z)', '', 18)}</div>
  <div class="sep"></div>
@@ -32,16 +29,22 @@ export function createToolbar({ state, session, tools, activeLayer }) {
  <button class="primary" data-action="panel:export" title="내보내기" aria-label="내보내기">${icon('Download', 17)}<span class="label">내보내기</span></button>`
   function top() {
     const animation = !!state.animation
-    for (const b of document.querySelectorAll('#top .logo, #top .new-art, #top .drawing-library'))
-      b.hidden = animation
-    for (const b of document.querySelectorAll('#top .animation-save, #top .animation-return'))
-      b.hidden = !animation
+    for (const b of document.querySelectorAll('#top .logo, #top .workspaces'))
+      b.hidden = !!state.comicDraft
+    for (const b of document.querySelectorAll('#top .workspaces button')) {
+      if (b.dataset.action === (animation ? 'animation' : 'drawing'))
+        b.setAttribute('aria-current', 'true')
+      else b.removeAttribute('aria-current')
+    }
+    $('#top .drawing-library').hidden = animation || !!state.comicDraft
+    $('#top .animation-save').hidden = !animation
     const play = $('#top .play')
     play.title = animation ? '애니메이션 미리보기' : '과정 보기'
     play.setAttribute('aria-label', play.title)
     play.querySelector('span').textContent = animation ? '미리보기' : '과정 보기'
     const title = $('#top .title')
-    title.setAttribute('aria-label', '그림 메뉴 · ' + state.doc.name)
+    title.title = fileMenuTitle(state)
+    title.setAttribute('aria-label', title.title + ' · ' + state.doc.name)
     title.querySelector('span').textContent = state.doc.name
     $('.doc-size').textContent =
       `${state.doc.width.toLocaleString('en-US')} × ${state.doc.height.toLocaleString('en-US')} px`
@@ -72,7 +75,9 @@ export function createToolbar({ state, session, tools, activeLayer }) {
           ? '자동 저장 복구'
           : saved === 'saving'
             ? '저장 중'
-            : '이 브라우저에 자동 저장됨'
+            : saved === 'blank'
+              ? '편집하면 자동 저장됩니다'
+              : '이 브라우저에 자동 저장됨'
     const headerStatus = $('#status')
     if (headerStatus.title !== label)
       headerStatus.innerHTML = warning
@@ -199,8 +204,7 @@ export function createToolbar({ state, session, tools, activeLayer }) {
   }
   const bar = $('#dock')
   bar.innerHTML =
-    Object.keys(tools)
-      .filter((k) => k !== 'touch')
+    dockTools
       .map(
         (k) =>
           `<button class="tool" data-action="tool:${k}">${toolArt(k)}<span>${toolTitle(k)}</span><i class="tool-settings-hint" aria-hidden="true">${icon('ChevronDown', 11)}</i></button>`,

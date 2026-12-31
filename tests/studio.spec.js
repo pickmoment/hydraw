@@ -1,4 +1,10 @@
-import { toolOptions, currentFrame, savedProject, openProjectFile } from './canvas-helpers.js'
+import {
+  openGallery,
+  toolOptions,
+  currentFrame,
+  savedProject,
+  openProjectFile,
+} from './canvas-helpers.js'
 import { oval } from '../src/artwork/shapes.js'
 import { test, expect } from '@playwright/test'
 import sharp from 'sharp'
@@ -44,7 +50,7 @@ test('desktop and mobile studio', async ({ page }) => {
 })
 
 async function blank(page) {
-  await action(page, 'gallery')
+  await openGallery(page)
   await action(page, 'new:0')
   await expect(page.locator('#modal')).not.toBeVisible()
 }
@@ -352,7 +358,7 @@ test('shapes, node editing, layers, boards and symmetry', async ({ page }) => {
   expect((await snapshot(page)).layers.flatMap((l) => l.items).filter((i) => i.points)).toHaveLength(6)
 })
 test('templates, PNG, editable SVG, project round trip and video preview', async ({ page }) => {
-  await action(page, 'gallery')
+  await openGallery(page)
   await action(page, 'new:2')
   const exportFile = async (k) => {
     await action(page, 'panel:export')
@@ -447,7 +453,7 @@ test('custom palette, clipped paint, brush editing and pressure', async ({ page 
   expect(pts.at(-1).tiltX).toBe(22)
 })
 test('color cat line art without flooding background', async ({ page }) => {
-  await action(page, 'gallery')
+  await openGallery(page)
   await action(page, 'new:2')
   await action(page, 'tool:fill')
   await page.locator('#colors .swatch').nth(2).click()
@@ -571,7 +577,7 @@ test.describe('custom canvas dimensions', () => {
   }
 
   async function createCanvas(page, width, height, template = 0) {
-    await action(page, 'gallery')
+    await openGallery(page)
     await enterSize(page, width, height)
     await action(page, 'new:' + template)
     await expect(page.locator('#modal')).toBeHidden()
@@ -579,7 +585,7 @@ test.describe('custom canvas dimensions', () => {
   }
 
   test('gallery disables creation for missing input and accepts the size limits', async ({ page }) => {
-    await action(page, 'gallery')
+    await openGallery(page)
     await expect(page.locator('#canvasWidth')).toHaveValue('1200')
     await expect(page.locator('#canvasHeight')).toHaveValue('900')
     const create = page.locator('[data-action="new:0"]')
@@ -679,7 +685,7 @@ test.describe('custom canvas dimensions', () => {
 
   test('mobile presets, aspect lock, swap and cancel resize', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await action(page, 'gallery')
+    await openGallery(page)
     await page.locator('#sizePreset').selectOption({ label: '풀 HD · 1920 × 1080' })
     await page.locator('#swapSize').click()
     await page.locator('#lockSize').check()

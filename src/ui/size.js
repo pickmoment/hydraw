@@ -15,7 +15,7 @@ export function sizeFields({ width, height } = defaultSize) {
   const field = (id, label, value) => `<label>${label} (px)
     <input type="number" inputmode="numeric" required min="1" max="${maxSide}" step="1" id="${id}" value="${value}"></label>`
   return `<div class="size-fields">
-    <label class="size-presets">그림 크기
+    <label class="size-presets">캔버스 크기
       <select id="sizePreset"><option value="">직접 입력</option>
       ${presets.map(([name, w, h], i) => `<option value="${i}">${name} · ${w} × ${h}</option>`).join('')}</select>
     </label>
@@ -49,7 +49,7 @@ export function bindSize(modal, preview) {
   function refresh() {
     const size = readSize(modal)
     for (const button of modal.querySelectorAll(
-      '.gallery [data-action^="new:"], [data-action="newSvg:gallery"], [data-action="applySize"]',
+      '.gallery-layout [data-action^="new:"], [data-action="newSvg:gallery"], #animationBlank, [data-action="applySize"]',
     ))
       button.disabled = !size
     swap.disabled = !size

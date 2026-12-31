@@ -37,14 +37,14 @@
     font-size: 0;
     gap: 0;
   }
-  .focus-toggle,
-  #top .new-art .label {
+  .focus-toggle {
     display: none;
   }
   .logo img {
     width: 27px;
   }
   header .title {
+    min-width: 34px;
     font-size: 13px;
     gap: 4px;
     padding: 0 6px;
@@ -62,14 +62,13 @@
   #utility {
     display: none;
   }
-  #top .history {
+  :is(#top, .toon-head) .history {
     gap: 0;
   }
-  #top .play,
-  #top .primary,
-  #top .new-art,
+  :is(#top, .toon-head) .play,
+  :is(#top, .toon-head) .primary,
   #top .drawing-library,
-  #top .history button {
+  :is(#top, .toon-head) .history button {
     padding: 0;
     width: 34px;
     height: 34px;
@@ -249,6 +248,33 @@
     padding: 0 7px;
   }
 }
+@media (max-width: 560px) {
+  :is(#top, .toon-head) .logo,
+  #top #status {
+    display: none;
+  }
+  .workspaces {
+    margin-left: 0;
+    gap: 0;
+    padding: 2px;
+  }
+  .workspaces button {
+    padding: 0 6px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 420px) {
+  header {
+    padding: 0 6px;
+    gap: 2px;
+  }
+  :is(#top, .toon-head):has(.workspaces:not([hidden])) .title span {
+    display: none;
+  }
+  .menu-document {
+    display: block;
+  }
+}
 @media (max-width: 380px) and (orientation: portrait) {
   #stage #save-alert {
     top: 49px;
@@ -274,16 +300,15 @@
   .title span {
     max-width: 25vw;
   }
-  #top .history button,
-  #top .play,
-  #top .new-art,
-  #top .primary {
+  :is(#top, .toon-head) .history button,
+  :is(#top, .toon-head) .play,
+  :is(#top, .toon-head) .primary {
     width: 31px;
     min-width: 31px;
   }
 }
-@media (max-width: 340px) {
-  #top .new-art {
+@media (max-width: 371px) {
+  :is(#top, .toon-head):has(.workspaces:not([hidden])) .play {
     display: none;
   }
 }

@@ -199,6 +199,43 @@ test('holding freehand previews a rectangle and moving again removes the shape p
   }
 })
 
+test('holding a pentagram and an arc commits editable star and arc guides', async ({ page }) => {
+  const { xy } = await setup(page, '', true)
+  await page.keyboard.press('b')
+  async function hold(sample, count) {
+    for (let i = 0; i <= count; i++) {
+      await page.mouse.move(...xy(...sample(i / count)), { steps: i && count === 5 ? 6 : 1 })
+      if (!i) await page.mouse.down()
+    }
+    const preview = page.locator('[data-held-shape]')
+    await expect(preview).toBeVisible()
+    const d = await preview.getAttribute('d')
+    await page.mouse.up()
+    const stored = editablePath((await paths(page)).at(-1))[0]
+    const expected = editablePath(d)[0]
+    expect(stored.nodes).toHaveLength(expected.nodes.length)
+    for (const [i, node] of stored.nodes.entries()) {
+      expect(node.x).toBeCloseTo(expected.nodes[i].x, 2)
+      expect(node.y).toBeCloseTo(expected.nodes[i].y, 2)
+    }
+    return stored
+  }
+  const star = await hold(
+    (t) => [300 + 180 * Math.sin(4 * Math.PI * t), 450 - 180 * Math.cos(4 * Math.PI * t)],
+    5,
+  )
+  expect(star.closed).toBe(true)
+  expect(star.nodes).toHaveLength(10)
+  const arc = await hold(
+    (t) => [830 + 180 * Math.cos(Math.PI * t), 450 - 180 * Math.sin(Math.PI * t)],
+    22,
+  )
+  expect(arc.closed).toBe(false)
+  expect(arc.nodes.length).toBeLessThanOrEqual(4)
+  await page.keyboard.press('Control+z')
+  await expect(guides(page)).toHaveCount(1)
+})
+
 test('narrow screen keeps the edit bar within the workspace and opens simplification', async ({
   page,
 }) => {

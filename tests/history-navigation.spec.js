@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { setup, save } from './canvas-helpers.js'
+import { openGallery, setup, save } from './canvas-helpers.js'
 
 const saved = (page) => expect(page.locator('#status')).toHaveAttribute('title', /저장됨/)
 const title = (page) => page.locator('#top .title')
@@ -9,7 +9,7 @@ async function prepareTrail(page) {
   await page.keyboard.press('p')
   await click(250, 300)
   const first = await save(page)
-  await page.locator('[data-action=gallery]').click()
+  await openGallery(page)
   await page.locator('[data-action="new:2"]').click()
   await saved(page)
   await page.addInitScript(() => {

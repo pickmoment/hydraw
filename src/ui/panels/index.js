@@ -1,7 +1,7 @@
-import { toolTitle } from '../tool-labels.js'
+import { fileMenuTitle, toolTitle } from '../tool-labels.js'
 import { icon } from '../icons.js'
 import { createControls } from './controls.js'
-import { filePanel, exportPanel, soundPanel } from './file.js'
+import { filePanel, bindFileMenu, exportPanel, soundPanel } from './file.js'
 import { toolPanel, symmetryPanel, dividerSelectionControls } from './tools.js'
 import { layersPanel, bindLayerSheet } from './layers.js'
 import { boardPanel } from './board.js'
@@ -11,13 +11,7 @@ import { bindGeometry } from './geometry.js'
 import { studioTitle } from '../../watercolor/panel.js'
 
 const panels = {
-  file: {
-    title: '그림 메뉴',
-    render: filePanel,
-    mount({ panel, installButton }) {
-      if (installButton) panel.querySelector('.menu-group').append(installButton)
-    },
-  },
+  file: { render: filePanel, mount: bindFileMenu },
   export: { title: '내보내기', render: exportPanel },
   sound: { title: '소리', render: soundPanel },
   tool: {
@@ -69,9 +63,11 @@ export function showPanels(context) {
       ? '텍스트'
       : key === 'tool'
         ? toolTitle(state.tool)
-        : title
+        : key === 'file'
+          ? fileMenuTitle(state)
+          : title
   const closeButton = controls.cmd(icon('X', 18), close, 'panel-close', '닫기')
-  const jump = (selector, symbol, label, target = 'button') =>
+  const jump = (selector, symbol, label, target = 'button:enabled') =>
     controls.cmd(
       icon(symbol, 15) + label,
       () => {
@@ -83,14 +79,11 @@ export function showPanels(context) {
       'settings-jump',
     )
   const settingsJump =
-    key === 'file'
-      ? jump('.menu-insert', 'Plus', '삽입') +
-        jump('.menu-settings', 'Settings2', '화면 설정', '.segment .active')
-      : key === 'tool' && state.tool === 'sketch'
-        ? jump('.sketch-insert', 'Plus', '삽입')
-        : wash
-          ? jump('.wash-mixer', 'Palette', '혼색판', 'canvas')
-          : ''
+    key === 'tool' && state.tool === 'sketch'
+      ? jump('.sketch-insert', 'Plus', '삽입')
+      : wash
+        ? jump('.wash-mixer', 'Palette', '혼색판', 'canvas')
+        : ''
   const settingsKey = key === 'tool' ? `${state.tool}:${isText}` : ''
   const collapsed =
     !panel.hidden &&

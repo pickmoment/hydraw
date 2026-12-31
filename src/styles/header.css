@@ -16,6 +16,8 @@ header {
   display: none;
 }
 .logo {
+  display: flex;
+  align-items: center;
   gap: 7px;
   font:
     800 20px 'Nunito Variable',
@@ -27,14 +29,41 @@ header {
   width: 28px;
   height: 28px;
 }
-.new-art,
+.workspaces {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--soft);
+  margin-left: 6px;
+}
+.workspaces button {
+  gap: 5px;
+  padding: 0 10px;
+  color: var(--gray);
+  white-space: nowrap;
+  min-height: 32px;
+  font-weight: 600;
+}
+.workspaces [aria-current] {
+  background: var(--surface);
+  color: var(--blue);
+  box-shadow: 0 1px 4px #1820341a;
+}
 .drawing-library {
   color: var(--gray);
   padding: 0 9px;
   white-space: nowrap;
 }
-@media (max-width: 1080px) {
-  :is(.new-art, .drawing-library) .label {
+@media (max-width: 1250px) {
+  .drawing-library .label,
+  #status span {
+    display: none;
+  }
+}
+@media (max-width: 1050px) {
+  .workspaces svg,
+  :is(#top, .toon-head) .play .label {
     display: none;
   }
 }
@@ -46,7 +75,8 @@ header {
   flex: none;
 }
 header .title {
-  min-width: 0;
+  anchor-name: --document-menu;
+  min-width: 68px;
   flex-shrink: 1;
   font-size: 14px;
   font-weight: 650;
@@ -62,7 +92,7 @@ header .title[aria-expanded='true'] {
 .title[aria-expanded='true'] svg:last-child {
   transform: rotate(180deg);
 }
-#top .primary[aria-expanded='true'] {
+:is(#top, .toon-head) .primary[aria-expanded='true'] {
   background: #393bb0;
   color: white;
 }
@@ -115,17 +145,17 @@ header .title[aria-expanded='true'] {
   flex: 1;
   min-width: 0;
 }
-#top .history {
+:is(#top, .toon-head) .history {
   display: flex;
   gap: 2px;
 }
-#top .play {
+:is(#top, .toon-head) .play {
   padding: 0 12px;
   gap: 8px;
   font-weight: 600;
   margin-left: 0;
 }
-#top .primary {
+:is(#top, .toon-head) .primary {
   padding: 0 15px;
   gap: 8px;
   font-weight: 600;

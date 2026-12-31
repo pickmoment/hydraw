@@ -16,6 +16,7 @@ async function convert(page, { shortcut = false, drawing } = {}) {
     entry = page.getByRole('button', { name: '이미지로 밑그림 만들기', exact: true })
   } else {
     await page.locator('#top .title').click()
+    await page.locator('#panel').getByRole('button', { name: '삽입', exact: true }).click()
     entry = page.getByRole('button', { name: /^이미지.*변환/ })
     await expect(entry).toHaveCount(1)
   }

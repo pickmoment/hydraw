@@ -4,14 +4,62 @@ import { defaultSize, validSize, sameSize } from '../../shared/dimensions.js'
 import { fingerSettings } from './finger.js'
 import { sketchSources } from './sketch-sources.js'
 
+export function bindFileMenu({ panel, installButton, state }) {
+  const name = document.createElement('span')
+  name.className = 'menu-document'
+  name.textContent = state.doc.name
+  panel.querySelector('#panel-title').after(name)
+  if (installButton) panel.querySelector('.menu-group').append(installButton)
+  const buttons = panel.querySelectorAll('.menu-sections button')
+  function select(current) {
+    for (const button of buttons) {
+      const active = button === current
+      button.setAttribute('aria-pressed', active)
+      button.classList.toggle('active', active)
+      panel.querySelector('#' + button.getAttribute('aria-controls')).hidden = !active
+    }
+  }
+  for (const button of buttons) {
+    button.onclick = () => {
+      select(button)
+      panel.scrollTop = 0
+      const section = panel.querySelector('#' + button.getAttribute('aria-controls'))
+      const first = section.querySelector('.segment .active') ?? section.querySelector('button:enabled')
+      first?.focus({ preventScroll: true })
+    }
+  }
+}
+
 export function filePanel(context, controls) {
-  const { state, preference } = context
-  const { action, segment, checkbox } = controls
+  const { $, action } = controls
+  // Keep the current section when changing theme or touch settings rebuilds the panel.
+  const current = $('.menu-sections .active')?.getAttribute('aria-controls') ?? 'menu-file'
+  const sections = [
+    ['menu-file', '파일', documentActions(context.state, controls)],
+    ['menu-insert', '삽입', insertActions(context.state, controls)],
+    ['menu-settings', '화면 설정', workspaceSettings(context, controls)],
+  ]
+  const buttons = sections.map(
+    ([id, label]) =>
+      `<button aria-controls="${id}" aria-pressed="${current === id}" class="${current === id ? 'active' : ''}">${label}</button>`,
+  )
+  const pages = sections.map(
+    ([id, , body]) => `<div id="${id}" class="${id}" ${current === id ? '' : 'hidden'}>${body}</div>`,
+  )
+  return `<div class="segment menu-sections" role="group" aria-label="메뉴 선택">${buttons.join('')}</div>
+    ${pages.join('')}
+    <div class="menu-group menu-help">${action('help', 'CircleHelp', '도움말 및 단축키', '?')}</div>`
+}
+
+function documentActions(state, { action }) {
   const { doc } = state
   return (
     (state.animation
-      ? '<div class="menu-group">' +
-        action('animation:close', 'ArrowLeft', '그림으로 돌아가기') +
+      ? '<div class="menu-group"><div class="menu-start">' +
+        action('animation:library', 'FilePlus2', '새 애니메이션') +
+        action('animation:list', 'Images', '작품 목록') +
+        '</div>' +
+        action('animation:import', 'FolderOpen', '프로젝트 열기 <small>.hydraw-anim</small>') +
         action('animation:motion', 'Film', '모션과 카메라 편집')
       : state.comicDraft
         ? '<div class="menu-group">' +
@@ -21,8 +69,6 @@ export function filePanel(context, controls) {
           action('gallery', 'FilePlus2', '새 그림') +
           action('drawingList', 'Images', '그림 목록') +
           '</div>' +
-          action('comic', 'PanelsTopLeft', '만화 만들기 <small>인스타툰 · 웹툰</small>') +
-          action('animation', 'Film', '애니메이션 만들기') +
           action('load', 'FolderOpen', '프로젝트 열기 <small>.hydraw</small>', 'Ctrl O')) +
     action('save', 'Save', state.animation ? '애니메이션 파일 저장' : 'Hydraw 파일 저장', 'Ctrl S') +
     action(
@@ -32,7 +78,7 @@ export function filePanel(context, controls) {
         ? '내보내기 <small>WebM, GIF, PNG</small>'
         : '내보내기 <small>PNG, SVG, WebM</small>',
     ) +
-    '</div><div class="menu-group"><h3>현재 그림</h3>' +
+    '</div><div class="menu-group">' +
     '<div class="menu-pair">' +
     (state.comicDraft ? '' : action('rename', 'FilePenLine', '이름 변경')) +
     action('artLooks', 'Palette', '화풍 편집') +
@@ -41,15 +87,29 @@ export function filePanel(context, controls) {
       ? ''
       : action('resize', 'Scaling', `그림 크기 <small>${doc.width} × ${doc.height} px</small>`)) +
     action('panel:board', 'PanelsTopLeft', '그림판 <small>재질과 배경색</small>') +
-    '</div><div class="menu-group menu-insert"><h3>밑그림 및 파일 삽입</h3>' +
-    sketchSources +
+    '</div>'
+  )
+}
+
+function insertActions(state, { action }) {
+  return (
+    '<div class="menu-group">' +
+    sketchSources(state.currentLayer) +
     action('load:svg', 'FileCode2', '현재 그림에 SVG 추가') +
     action('load:vectorize', 'Scan', '이미지 변환 <small>도형 · 밑그림</small>') +
     '<div class="menu-photo">' +
     action('load:image', 'Images', '사진 밑그림 추가') +
     '<label class="line option">사진을 작업용으로만 추가<input type="checkbox" id="photoWorkOnly" aria-describedby="photoWorkHint"></label>' +
     '<p id="photoWorkHint" class="small">작업용 사진은 화면과 Hydraw 파일에만 남고, 내보낸 이미지와 영상에서는 빠져요.</p></div>' +
-    '</div><div class="menu-group menu-settings"><h3>작업 화면</h3>' +
+    '</div>'
+  )
+}
+
+function workspaceSettings(context, controls) {
+  const { state, preference } = context
+  const { action, segment, checkbox } = controls
+  return (
+    '<div class="menu-group">' +
     '<div role="group" aria-label="화면 테마">' +
     segment({ system: '시스템', light: '라이트', dark: '다크' }, state.theme, (v) =>
       preference('theme', v),
@@ -64,7 +124,6 @@ export function filePanel(context, controls) {
     (state.hasTouch ? fingerSettings(context, controls) : '') +
     action('focusMode', 'Focus', '집중 모드', '1') +
     action('panel:sound', sound.volume ? 'Volume2' : 'VolumeX', '소리 설정') +
-    action('help', 'CircleHelp', '도움말 및 단축키', '?') +
     '</div>'
   )
 }

@@ -370,6 +370,7 @@ export function createSketch(
     if (drag.task) return tools.up(drag, p)
     if (drag.temporary && !s.quickErase) return
     move(drag, p, shift)
+    const held = s.shapePreview?.drag === drag
     resetShape()
     s.sketchAlignment = null
     if (drag.ruler) {
@@ -410,7 +411,7 @@ export function createSketch(
         if (tap) s.dividerEdit.contour = editablePath(paths[s.dividerEdit.index])[0]
         else s.dividerEdit.d = s.dividerDraft
       } else if (
-        (tap && (drag.points?.length ?? 0) < 5) ||
+        (tap && !held && (drag.points?.length ?? 0) < 5) ||
         (drag.end && dist(drag.p, end) * s.view.s < 0.5)
       ) {
         const index = hit(p, drag.tolerance)

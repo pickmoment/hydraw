@@ -1,7 +1,9 @@
 import { bindSize, readSize, sizeFields } from '../ui/size.js'
 import { icon } from '../ui/icons.js'
 import { project } from '../scene/model.js'
-import { createAnimation, readAnimation } from './model.js'
+import { createAnimation, readAnimation, frameAt } from './model.js'
+import { projectLauncher, exampleCard, emptyLibrary } from '../ui/project-launcher.js'
+import { render } from '../scene/render.js'
 import { bounce } from './sample.js'
 
 // Keep a small listing separate from the editable data so opening the gallery
@@ -52,27 +54,19 @@ export function downloadAnimation(movie) {
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)
 }
 
-export function animationLibrary({ modal, dialog, state }, start, size) {
-  dialog(
-    '애니메이션 만들기',
-    `<div class="animation-library stack">
-    <p class="small">한 장씩 그리거나 레이어에 움직임을 더하세요. 원래 그림은 그대로 남아요.</p>
-    <div class="animation-choices">
-      <button class="primary" id="animateDrawing">${icon('Film', 17)}현재 그림으로 시작</button>
-      <button class="soft" id="animationSample">${icon('Play', 17)}통통 튀는 공 예제</button>
-    </div>
-    <details ${size ? 'open' : ''}><summary>빈 애니메이션 만들기</summary>
-      ${sizeFields(size ?? state.doc)}
-      <button class="soft" id="animationBlank">${icon('FilePlus2', 17)}빈 캔버스로 시작</button>
-    </details>
-    <div class="line"><h3>내 애니메이션</h3>
-      <button class="soft" id="animationImport">${icon('FolderOpen', 16)}파일 열기</button>
-      <input type="file" hidden accept=".hydraw-anim" id="animationFile">
-    </div>
-    <p class="small">브라우저에 자동 저장됩니다. 다른 기기로 옮길 때는 .hydraw-anim 파일을 저장하세요.</p>
-    <div role="alert"></div><div class="animation-list stack">목록을 불러오는 중…</div>
-  </div>`,
-  )
+export function animationLibrary({ modal, dialog, state }, drawing, mode, start) {
+  projectLauncher(dialog, {
+    name: '애니메이션',
+    symbol: 'Film',
+    className: 'animation-library',
+    open: 'id="animationImport"',
+    setup: sizeFields(drawing),
+    actions: `<button class="primary" id="animationBlank">${icon('FilePlus2', 17)}빈 캔버스로 시작</button>
+      <button class="soft" id="animateDrawing" title="현재 그림의 레이어를 복사합니다. 원본은 그대로 남아요.">${icon('Layers', 17)}현재 그림으로 시작</button>`,
+    examples: exampleCard('id="animationSample"', '통통 튀는 공', '16프레임 · 12 fps'),
+    library: `<input type="file" hidden accept=".hydraw-anim" id="animationFile">
+      <div class="animation-list launcher-list">목록을 불러오는 중…</div>`,
+  })
   const root = modal.querySelector('.animation-library')
   const find = (q) => root.querySelector(q)
   const error = (message) => (find('[role=alert]').textContent = message)
@@ -82,8 +76,10 @@ export function animationLibrary({ modal, dialog, state }, start, size) {
     modal.close()
     start(movie, revision)
   }
-  find('#animateDrawing').onclick = () => open(createAnimation(state.doc))
-  find('#animationSample').onclick = () => open(bounce())
+  find('#animateDrawing').onclick = () => open(createAnimation(drawing))
+  const sample = bounce()
+  render(frameAt(sample, 3), find('#animationSample canvas'), { s: 0.24 })
+  find('#animationSample').onclick = () => open(sample)
   const blank = find('#animationBlank')
   bindSize(modal, () => {})
   blank.onclick = () => {
@@ -92,7 +88,7 @@ export function animationLibrary({ modal, dialog, state }, start, size) {
     else error('캔버스 크기를 확인하세요.')
   }
   const file = find('#animationFile')
-  find('#animationImport').onclick = () => file.click()
+  modal.querySelector('#animationImport').onclick = () => file.click()
   file.onchange = async () => {
     const f = file.files[0]
     file.value = ''
@@ -105,18 +101,20 @@ export function animationLibrary({ modal, dialog, state }, start, size) {
       error('파일을 열 수 없어요. .hydraw-anim 파일을 확인해 주세요.')
     }
   }
+  if (mode === 'list') find('.launcher-switch [data-view=resume]').click()
+  if (mode === 'import') file.click()
   const list = find('.animation-list')
   transaction('readonly', (titles) => titles.getAll())
     .then((entries) => {
-      list.textContent = entries.length ? '' : '아직 저장된 애니메이션이 없어요.'
+      list.innerHTML = entries.length ? '' : emptyLibrary()
       for (const { docId, name, modified, count, fps, revision } of entries.sort(
         (a, b) => b.modified - a.modified,
       )) {
         const row = document.createElement('div')
-        row.className = 'row'
-        row.innerHTML = `<button class="grow"><span></span><small></small></button>
+        row.className = 'launcher-row'
+        row.innerHTML = `<button class="grow"><strong></strong><small></small></button>
         <button class="danger" aria-label="애니메이션 삭제">${icon('Trash2', 16)}</button>`
-        row.querySelector('span').textContent = name
+        row.querySelector('strong').textContent = name
         row.querySelector('small').textContent =
           count + '장 · ' + fps + ' fps · ' + new Date(modified).toLocaleDateString('ko-KR')
         row.firstElementChild.onclick = async () => {
@@ -126,6 +124,10 @@ export function animationLibrary({ modal, dialog, state }, start, size) {
           } catch {
             error('작품을 열 수 없어요. 목록을 다시 열어 주세요.')
           }
+        }
+        if (docId === state.animation?.history.movie.base.docId) {
+          row.lastElementChild.disabled = true
+          row.lastElementChild.title = '편집 중인 작품입니다'
         }
         row.lastElementChild.onclick = async () => {
           if (!confirm('‘' + name + '’ 애니메이션을 삭제할까요? 삭제하면 되돌릴 수 없어요.')) return
@@ -139,7 +141,7 @@ export function animationLibrary({ modal, dialog, state }, start, size) {
               }
             })
             row.remove()
-            if (!list.children.length) list.textContent = '아직 저장된 애니메이션이 없어요.'
+            if (!list.children.length) list.innerHTML = emptyLibrary()
           } catch {
             error('작품을 삭제할 수 없어요. 목록을 다시 열어 주세요.')
           }

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { setup, save, toolOptions } from './canvas-helpers.js'
+import { openGallery, setup, save, toolOptions } from './canvas-helpers.js'
 
 test('sketch tool label fits the toolbar and opens the matching options', async ({ page }) => {
   await page.goto('/')
@@ -75,16 +75,17 @@ test('guide opens the parts panel without changing the drawing', async ({ page }
 
 test('new drawing shortcut offers file opening independently of size', async ({ page }) => {
   await page.goto('/')
-  await page.locator('.new-art').click()
+  await openGallery(page)
   await expect(page.locator('#part-library')).toBeHidden()
-  await expect(page.locator('.gallery canvas')).toHaveCount(5)
+  await expect(page.locator('.launcher-create canvas')).toHaveCount(5)
   await page.locator('#canvasWidth').fill('0')
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
-    page.locator('.gallery').getByText('프로젝트 열기').click(),
+    page.getByRole('button', { name: '프로젝트 열기' }).click(),
   ])
-  await expect(page.locator('#modal')).toBeHidden()
   await chooser.setFiles([])
+  await expect(page.locator('#modal')).toBeVisible()
+  await expect(page.locator('#canvasWidth')).toHaveValue('0')
 })
 
 test('narrow desktop settings keep controls inside the available width', async ({ page }) => {

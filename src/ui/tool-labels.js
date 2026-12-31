@@ -1,3 +1,6 @@
+export const fileMenuTitle = (state) =>
+  state.animation ? '애니메이션 메뉴' : state.comicDraft ? '만화 컷 메뉴' : '그림 메뉴'
+
 export const drawModes = { free: '자유곡선', line: '직선', bezier: '베지어' }
 export const sketchModes = { ...drawModes, ruler: '자 도구' }
 export const rulerKinds = {
@@ -22,6 +25,7 @@ export const tools = {
   wash: '화실',
   eraser: '지우개',
 }
+export const dockTools = Object.keys(tools).filter((tool) => tool !== 'touch')
 export function toolTitle(tool) {
   return tool === 'fill' || tool === 'touch' ? '채색' : tools[tool]
 }

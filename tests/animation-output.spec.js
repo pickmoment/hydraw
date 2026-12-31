@@ -25,8 +25,9 @@ test('offline animation preview exports music to WebM and transparent frames to 
   page,
 }) => {
   await setup(page, '', true)
-  await page.locator('#top .title').click()
-  await page.locator('[data-action=animation]').click()
+  await page.locator('#top [data-action=animation]').click()
+  await page.getByRole('button', { name: /^애니메이션 메뉴/ }).click()
+  await page.locator('[data-action="animation:library"]').click()
   await page.locator('#animationSample').click()
   await page.locator('[data-timeline=play]').click()
   const dialog = page.locator('.animation-output')

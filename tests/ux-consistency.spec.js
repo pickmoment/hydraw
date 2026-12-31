@@ -1,3 +1,4 @@
+import { openGallery } from './canvas-helpers.js'
 import { test, expect } from '@playwright/test'
 
 test('Tab leaves the canvas and focus mode has an independent shortcut and exit', async ({ page }) => {
@@ -38,7 +39,7 @@ test('the first tips yield to input, preserve selection as the default and do no
   await page.goto('/')
   const hint = page.locator('#toast.hint.show')
   await expect(hint).toContainText('예제 그림')
-  await page.locator('#top .logo').click()
+  await openGallery(page)
   await expect(hint).toHaveCount(0)
   await page.locator('[data-action="new:0"]').click()
   await expect(page.locator('#dock .active')).toHaveText('선택')
@@ -51,7 +52,7 @@ test('the first tips yield to input, preserve selection as the default and do no
   await expect(hint).toHaveCount(0)
   await expect(page.locator('#panel h2')).toHaveText('펜')
   await page.reload()
-  await page.locator('#top .logo').click()
+  await openGallery(page)
   await page.locator('[data-action="new:0"]').click()
   await expect(hint).toHaveCount(0)
   await pen.click()

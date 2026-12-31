@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { setup, save, savedProject, openProjectFile } from './canvas-helpers.js'
+import { openGallery, setup, save, savedProject, openProjectFile } from './canvas-helpers.js'
 
 const action = (page, key) => page.locator(`[data-action="${key}"]`).first().click()
 const title = (page) => page.locator('#top .title')
@@ -81,7 +81,7 @@ test('mobile matches independent copies and deletes drawings only after confirma
 
 test('editing after undoing creation keeps the other drawing in the library', async ({ page }) => {
   await setup(page)
-  await action(page, 'gallery')
+  await openGallery(page)
   await action(page, 'new:0')
   await saved(page)
   await page.reload()

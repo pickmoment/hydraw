@@ -175,7 +175,7 @@ export function createDrawingActions({
       }
       case 'load': {
         const workOnly = v === 'image' && document.querySelector('#photoWorkOnly')?.checked
-        if (modal.open) modal.close()
+        if (modal.open && v) modal.close()
         close()
         files.load(v, undefined, workOnly)
         break

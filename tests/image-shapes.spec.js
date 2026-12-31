@@ -4,6 +4,7 @@ import { setup, save, savedProject, openProjectFile, toolOptions } from './canva
 
 async function choose(page, file) {
   await page.locator('#top .title').click()
+  await page.locator('#panel').getByRole('button', { name: '삽입', exact: true }).click()
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
     page.getByRole('button', { name: '이미지 변환 도형 · 밑그림', exact: true }).click(),

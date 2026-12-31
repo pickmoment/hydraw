@@ -9,20 +9,11 @@
   min-width: max-content;
   padding-inline: 10px;
 }
-#top:has(.comic-return) :is(.logo, .new-art, .drawing-library, .sep) {
+#top:has(.comic-return) .sep {
   display: none;
 }
 body:has(.comic-return) #shapes-new {
   display: none;
-}
-.toon-editor .toon-tools [data-cmd='studio'] {
-  color: var(--blue);
-  background: var(--pale);
-  font-weight: 700;
-}
-.toon-editor .toon-tools [data-cmd='studio']:hover {
-  color: white;
-  background: var(--accent);
 }
 .toon-sources,
 .toon-design,

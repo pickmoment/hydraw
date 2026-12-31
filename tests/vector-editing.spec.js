@@ -1,9 +1,9 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import { setup, save, toolOptions } from './canvas-helpers.js'
+import { openGallery, setup, save, toolOptions } from './canvas-helpers.js'
 
 async function blankDrawing(page) {
-  await page.locator('[data-action="gallery"]').click()
+  await openGallery(page)
   await page.locator('[data-action="new:0"]').click()
 }
 

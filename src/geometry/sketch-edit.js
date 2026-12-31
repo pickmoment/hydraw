@@ -1,5 +1,5 @@
 import paper from 'paper'
-import { ellipse, length, pos, reducePoints, smoothNodes } from './common.js'
+import { length, reducePoints, smoothNodes } from './common.js'
 import { nodesPath } from './path-data.js'
 import { targets, snapPrecision } from './divider-snap.js'
 
@@ -150,54 +150,4 @@ export function redundantGuides(paths, indices, minLength) {
   return changes
 }
 
-export function heldShape(points, scale) {
-  const a = points[0],
-    b = points.at(-1)
-  let left = a.x,
-    right = a.x,
-    top = a.y,
-    bottom = a.y,
-    travel = 0
-  for (const [i, p] of points.entries()) {
-    left = Math.min(left, p.x)
-    right = Math.max(right, p.x)
-    top = Math.min(top, p.y)
-    bottom = Math.max(bottom, p.y)
-    if (i) travel += length(points[i - 1], p)
-  }
-  const w = right - left,
-    h = bottom - top,
-    diagonal = Math.hypot(w, h)
-  if (diagonal * scale < 24) return
-  if (
-    length(a, b) > diagonal * 0.85 &&
-    travel < length(a, b) * 1.15 &&
-    reducePoints(points, Math.max(3 / scale, diagonal * 0.065)).length === 2
-  )
-    return 'M' + pos(a) + 'L' + pos(b)
-  if (
-    points.length < 5 ||
-    Math.min(w, h) * scale < 12 ||
-    length(a, b) > diagonal * 0.19 ||
-    travel < 1.35 * (w + h) ||
-    travel > 2.6 * (w + h)
-  )
-    return
-  const x = (left + right) / 2,
-    y = (top + bottom) / 2
-  const samples = points.map((p) => [Math.abs(((p.x - x) * 2) / w), Math.abs(((p.y - y) * 2) / h)])
-  if (
-    [
-      [left, top],
-      [left, bottom],
-      [right, top],
-      [right, bottom],
-    ].every(([cx, cy]) => points.some((p) => Math.hypot((p.x - cx) / w, (p.y - cy) / h) < 0.13)) &&
-    samples.every(([u, v]) => Math.max(u, v) > 0.73)
-  )
-    return 'M' + pos({ x: left, y: top }) + 'H' + right + 'V' + bottom + 'H' + left + 'Z'
-  if (samples.every(([u, v]) => Math.abs(Math.hypot(u, v) - 1) < 0.22)) {
-    if (Math.abs(w - h) < 0.09 * Math.max(w, h)) return ellipse(x, y, (w + h) / 4, (w + h) / 4)
-    return ellipse(x, y, w / 2, h / 2)
-  }
-}
+export { heldShape } from './held-shape.js'

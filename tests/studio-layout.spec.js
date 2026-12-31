@@ -1,11 +1,12 @@
 import { test, expect } from '@playwright/test'
-import { setup, save } from './canvas-helpers.js'
+import { openGallery, setup, save } from './canvas-helpers.js'
 
 test('mobile gallery reopens a recent drawing and focus mode restores the dock', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await setup(page)
-  await page.locator('#top .logo').click()
+  await openGallery(page)
   const gallery = page.locator('.gallery-layout')
+  await gallery.getByRole('button', { name: '이어 하기' }).click()
   await expect(gallery.locator('.recent-drawings canvas')).toHaveCount(2)
   expect(
     await page.locator('#modal').evaluate((el) => el.scrollWidth - el.clientWidth),
@@ -13,6 +14,7 @@ test('mobile gallery reopens a recent drawing and focus mode restores the dock',
   await gallery.locator('.recent-drawings').getByText('해안의 오후').click()
   await expect(page.locator('#top .title')).toHaveText('해안의 오후')
   await page.locator('#top .title').click()
+  await page.locator('#panel').getByRole('button', { name: '화면 설정', exact: true }).click()
   await page.locator('#panel').getByText('집중 모드').click()
   await expect(page.locator('#dock')).toBeHidden()
   await page.locator('#exit-focus').click()
@@ -84,6 +86,7 @@ test('resizing the inspector preserves manual zoom, focus mode and saved workspa
   expect((await art.boundingBox()).x).toBeCloseTo(zoomed.x + 6, 1)
   expect((await art.boundingBox()).width).toBe(zoomed.width)
   await page.locator('#top .title').click()
+  await page.locator('#panel').getByRole('button', { name: '화면 설정', exact: true }).click()
   const file = page.locator('#panel')
   await file.getByText('다크', { exact: true }).click()
   await file.getByLabel('배경 점 격자').check()
@@ -101,7 +104,7 @@ test('resizing the inspector preserves manual zoom, focus mode and saved workspa
   await page.keyboard.press('1')
   await expect(sidebar).toBeVisible()
   expect(await art.boundingBox()).toEqual(box)
-  await page.locator('.logo').click()
+  await openGallery(page)
   await expect(page.locator('.gallery-layout')).toBeVisible()
 })
 

@@ -1,6 +1,6 @@
 import { importParts } from './personal-parts.js'
 import { test, expect } from '@playwright/test'
-import { setup, savedProject, toolOptions } from './canvas-helpers.js'
+import { openGallery as openDrawingGallery, setup, savedProject, toolOptions } from './canvas-helpers.js'
 import { editablePath } from '../src/geometry/curves.js'
 
 const guides = (page) => page.locator('[data-divider]')
@@ -36,7 +36,7 @@ test('save, export, reuse and restore a personal part in an offline mobile drawi
   expect((await savedProject(page)).layers[0].dividers).toEqual([source])
   await page.evaluate(() => localStorage.setItem('hydraw-sketch-element-broken', '{'))
   await page.reload()
-  await page.locator('#top [data-action=gallery]').click()
+  await openDrawingGallery(page)
   await modal.locator('[data-action="new:0"]').click()
   await openGallery(page)
   await lib.locator('[data-tab=mine]').click()

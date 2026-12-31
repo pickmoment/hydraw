@@ -4,7 +4,7 @@ import { storyboard } from './story.js'
 import { designPage, saveTemplate } from './page-design.js'
 import { editDrawing } from './drawing.js'
 import { clamp, layout, clonePanel, move, newPage, resizeItem, swapContent, uid, tail } from './model.js'
-import { scriptDialog } from './ui.js'
+import { insertTools, popup, scriptDialog } from './ui.js'
 import {
   chooseSource,
   insertDrawing,
@@ -81,6 +81,23 @@ export function command(key, s, api, session, state) {
   const pages = book.pages
   const delta = ['prev', 'prevOrder', 'priorFrame'].includes(cmd) ? -1 : 1
   switch (cmd) {
+    case 'tool': {
+      // Continue the selected drawing, or the only drawing on an otherwise unselected panel.
+      const drawings = panel.items.filter((i) => i.type === 'drawing' && i.role === 'art')
+      const target =
+        item?.type === 'drawing' ? item : !item && drawings.length === 1 ? drawings[0] : null
+      return editDrawing(s, api, target?.role ?? 'art', value, target)
+    }
+    case 'insert': {
+      const menu = popup(`${pi + 1}컷에 추가`, insertTools())
+      menu.querySelector('.toon-additions').onclick = (event) => {
+        const button = event.target.closest('button')
+        if (!button) return
+        menu.close()
+        command(button.dataset.cmd, s, api, session, state)
+      }
+      return
+    }
     case 'preview':
     case 'export':
       return openPublisher({
@@ -91,7 +108,6 @@ export function command(key, s, api, session, state) {
         renderProgress: api.renderProgress,
       })
     case 'studio':
-      if (item?.type === 'drawing') return editDrawing(s, api, item.role, 'edit', item)
       return chooseSource(s, api, session, state, 'art')
     case 'editDrawing':
       if (item?.type === 'drawing') return editDrawing(s, api, item.role, 'edit', item)
@@ -175,7 +191,7 @@ export function command(key, s, api, session, state) {
     case 'layout':
       layout(book, page, +value)
       s.pi = 0
-      api.select(null, true, 'frames')
+      api.select(null, s.tool === 'frames', s.tool)
       break
     case 'copyFrame':
       s.clip = clonePanel(panel)

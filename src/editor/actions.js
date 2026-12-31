@@ -15,7 +15,6 @@ import { alignEndpoints } from '../geometry/divider-snap.js'
 import { createDrawingActions } from './drawing-actions.js'
 import { createGuideActions } from './guide-actions.js'
 import { chooseMedium } from '../watercolor/panel.js'
-import { readSize } from '../ui/size.js'
 
 export function createActions(context) {
   const {
@@ -41,6 +40,31 @@ export function createActions(context) {
   } = context
   const { openModel, copyPenGuides } = createGuideActions(context)
   const drawingAction = createDrawingActions({ ...context, openSolid: () => openModel('addSolid') })
+
+  let switching = false
+  async function switchMode(mode) {
+    if (switching || input.isDragging() || modal.open || state.comicDraft) return
+    switching = true
+    try {
+      close()
+      if (state.animation) {
+        if (mode === 'animation' || !(await state.animation.send('close'))) return
+      }
+      if (mode === 'comic') {
+        if (context.comic) return context.comic.resume()
+        const { openComic } = await import('../comic/index.js')
+        await openComic(context, switchMode)
+      } else if (mode === 'animation') {
+        const { openAnimation } = await import('../animation/editor.js')
+        if (!input.isDragging() && !modal.open) openAnimation(context)
+      }
+    } catch (error) {
+      console.error(error)
+      notify('작업 화면을 열지 못했어요.')
+    } finally {
+      switching = false
+    }
+  }
 
   return async function action(key) {
     const [a, v] = key.split(':')
@@ -89,6 +113,7 @@ export function createActions(context) {
     ) {
       if (!(await input.text.finish())) return
     }
+    if (['drawing', 'comic', 'animation'].includes(key)) return switchMode(key)
     if (state.animation) {
       if (a === 'animation') return state.animation.send(v)
       if (a === 'save' || a === 'rename') return state.animation.send(a)
@@ -133,32 +158,6 @@ export function createActions(context) {
       }
     }
     switch (a) {
-      case 'animation': {
-        if (input.isDragging()) return
-        const size = v === 'gallery' ? readSize(modal) : undefined
-        const original = state.doc
-        close()
-        try {
-          const { openAnimation } = await import('../animation/editor.js')
-          if (state.doc === original && !state.animation && !input.isDragging())
-            openAnimation(context, size)
-        } catch (error) {
-          console.error(error)
-          notify('애니메이션 작업 화면을 열지 못했어요.')
-        }
-        break
-      }
-      case 'comic':
-        close()
-        modal.close()
-        try {
-          const { openComic } = await import('../comic/index.js')
-          await openComic(context.session, state, context.editComicDrawing)
-        } catch (error) {
-          console.error(error)
-          notify('만화 작업 화면을 열지 못했어요.')
-        }
-        break
       case 'focusMode':
         focusMode()
         break

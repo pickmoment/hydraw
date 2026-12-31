@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { setup, save } from './canvas-helpers.js'
+import { openGallery, setup, save } from './canvas-helpers.js'
 
 const svg = {
   name: '나뭇잎.SVG',
@@ -27,6 +27,7 @@ test('project open and photo import reject an SVG even when the picker filter is
   await project.setFiles(svg)
   await expect(page.locator('#toast')).toContainText('.hydraw')
   await page.locator('#top .title').click()
+  await page.locator('#panel').getByRole('button', { name: '삽입', exact: true }).click()
   const photo = await choose(
     page,
     page.getByRole('button', { name: '사진 밑그림 추가' }),
@@ -57,6 +58,7 @@ test('unsupported project and backup versions leave the current drawing intact',
 test('adding SVG to the current drawing keeps its name and is one undo step', async ({ page }) => {
   await setup(page)
   await page.locator('#top .title').click()
+  await page.locator('#panel').getByRole('button', { name: '삽입', exact: true }).click()
   const chooser = await choose(page, page.getByRole('button', { name: '현재 그림에 SVG 추가' }), '.svg')
   await chooser.setFiles(svg)
   await expect(page.locator('#toast')).toContainText('새 레이어')
@@ -69,7 +71,7 @@ test('adding SVG to the current drawing keeps its name and is one undo step', as
 
 test('failed SVG creation leaves the library and next import target intact', async ({ page }) => {
   await page.goto('/')
-  await page.locator('#top .new-art').click()
+  await openGallery(page)
   const chooser = await choose(page, page.getByRole('button', { name: 'SVG로 새 그림' }), '.svg')
   await chooser.setFiles({ ...svg, buffer: Buffer.from('<svg/>') })
   await expect(page.locator('#toast')).toContainText('SVG를 가져올 수 없어요')
@@ -88,7 +90,8 @@ for (const fromGallery of [true, false]) {
     await page.goto('/')
     await expect(page.locator('#top .title')).toBeVisible()
     const previous = await save(page)
-    await page.locator(fromGallery ? '#top .logo' : '#top .drawing-library').click()
+    if (fromGallery) await openGallery(page)
+    else await page.locator('#top .drawing-library').click()
     const button = page.getByRole('button', { name: 'SVG로 새 그림' })
     await expect(button).toBeVisible()
     expect(await button.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)

@@ -252,10 +252,12 @@ function editComicDrawing(doc, start) {
         resolve(result)
       },
     }
-    displayDoc(draft.history.get(), start === 'draw' ? 'pen' : defaultTool, false)
+    const initial = start === 'draw' ? 'pen' : Object.hasOwn(tools, start) ? start : defaultTool
+    displayDoc(draft.history.get(), initial, false)
     // A closed comic dialog can retain focus until the next render.
     // Route shortcuts to the draft as soon as its canvas is available.
     art.focus({ preventScroll: true })
+    if (initial === 'wash') $('#dock [data-action="tool:wash"]').click()
     if (['parts', 'addFigure', 'addSolid'].includes(start)) action(start)
   })
 }
@@ -352,7 +354,7 @@ function open(p) {
     ) {
       const first = [
         ...panel.querySelectorAll(
-          ':is(#panel-body, #properties) :is(button, select, input):enabled:not(.panel-close)',
+          ':is(#panel-body, #properties) :is(button, select, input):enabled:not(.panel-close, .menu-sections button)',
         ),
       ].find((item) => item.getClientRects().length)
       ;(first ?? panel.querySelector('.panel-close')).focus({ preventScroll: true })
@@ -582,7 +584,7 @@ new ResizeObserver(() => positionToolPanel(panel)).observe(panel)
 update()
 input.fit()
 if (state.doc.docId === starterId)
-  hintOnce('welcome', '예제 그림에서 편집할 레이어를 고르거나 왼쪽 위 로고로 새 그림을 시작하세요.')
+  hintOnce('welcome', '예제 그림에서 편집할 레이어를 고르거나 제목 메뉴에서 ‘새 그림’을 선택하세요.')
 initFonts()
   .then(() => {
     if (state.tool === 'text') panels()

@@ -1,6 +1,16 @@
 import './editor.css'
 import './motion.css'
-import { AnimationHistory, capture, editCel, changeLength, frameAt, maxFrames, rates } from './model.js'
+import { project } from '../scene/model.js'
+import {
+  AnimationHistory,
+  createAnimation,
+  capture,
+  editCel,
+  changeLength,
+  frameAt,
+  maxFrames,
+  rates,
+} from './model.js'
 import { animationLibrary, downloadAnimation, saveAnimation } from './library.js'
 import { motionDoc, openMotion } from './motion.js'
 import { withoutWorkOnlyPhotos } from '../scene/photo-mode.js'
@@ -9,11 +19,17 @@ import { render } from '../scene/render.js'
 import { layerEditable } from '../scene/hierarchy.js'
 import { pendingImages } from '../scene/raster.js'
 
-export function openAnimation(context, size) {
-  animationLibrary(context, (movie, revision) => edit(context, movie, revision), size)
+export function openAnimation(context) {
+  const session = context.animationSession
+  edit(
+    context,
+    session?.history.movie ?? createAnimation(project()),
+    session?.revision,
+    session ?? { blank: true },
+  )
 }
 
-function edit(context, initial, revision) {
+function edit(context, initial, revision, session = {}) {
   const { state, input, modal, close, displayDoc, update, status, notify, drawingName, parts } = context
   const original = {
     doc: state.doc,
@@ -26,16 +42,16 @@ function edit(context, initial, revision) {
     rays: state.rays,
     perspective: state.perspective,
   }
-  const history = new AnimationHistory(initial)
+  const history = session.history ?? new AnimationHistory(initial)
   const timeline = createTimeline(send, input.reflow)
   const ghost = document.createElement('canvas')
   ghost.id = 'animation-ghost'
   ghost.ariaHidden = 'true'
   document.querySelector('#art').after(ghost)
-  let onion = false,
+  let onion = session.onion ?? false,
     lastLayer,
     pending,
-    saved = revision ? initial : null
+    saved = session.history ? session.saved : revision || session.blank ? initial : null
   const guard = (e) => {
     if (saved !== history.movie || input.text.active || state.curve) {
       e.preventDefault()
@@ -57,15 +73,16 @@ function edit(context, initial, revision) {
       return true
     },
     get saved() {
+      if (!revision && saved === history.movie && !pending) return 'blank'
       return saved === history.movie && !pending ? 'saved' : pending ? 'saving' : 'failed'
     },
   })
-  displayDoc(history.get(), 'pen', false)
+  displayDoc(history.get(), session.tool ?? 'pen', false)
   refresh()
-  if (!revision) persist()
+  if (saved !== history.movie) persist()
   else status()
   input.fit()
-  if (innerHeight >= 500)
+  if (!session.history && innerHeight >= 500)
     notify('시간 칸을 고르고 그리면 그 레이어에 새 셀이 생겨요. 움직임은 재생으로 확인하세요.', true)
 
   function persist() {
@@ -142,6 +159,19 @@ function edit(context, initial, revision) {
     const row = base.layers.findIndex((l) => l.id === layerId)
     const track = movie.tracks[row]
     switch (action) {
+      case 'library':
+      case 'list':
+      case 'import':
+        if (pending) await pending
+        if (state.animation !== editor || modal.open) return
+        animationLibrary(context, original.doc, action, async (next, rev) => {
+          if (state.animation !== editor || next.base.docId === history.movie.base.docId) return
+          if (await send('close')) {
+            context.animationSession = null
+            edit(context, next, rev)
+          }
+        })
+        return
       case 'close':
         if (pending) await pending
         if (state.animation !== editor || modal.open || input.isDragging()) return
@@ -150,6 +180,7 @@ function edit(context, initial, revision) {
           !confirm('자동 저장되지 않은 변경이 있습니다. 파일로 저장하지 않고 나갈까요?')
         )
           return
+        context.animationSession = { history, revision, onion, tool: state.tool, saved }
         window.removeEventListener('beforeunload', guard)
         close()
         state.animation = null
@@ -159,7 +190,7 @@ function edit(context, initial, revision) {
         Object.assign(state, original)
         update()
         notify('')
-        return
+        return true
       case 'save':
         try {
           downloadAnimation(movie)

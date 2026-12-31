@@ -1,5 +1,12 @@
 import { expect, test } from '@playwright/test'
-import { openProjectFile, save, savedProject, setup, toolOptions } from './canvas-helpers.js'
+import {
+  openGallery,
+  openProjectFile,
+  save,
+  savedProject,
+  setup,
+  toolOptions,
+} from './canvas-helpers.js'
 
 const editor = (page) => page.locator('.solid-editor')
 const guides = (page) => page.locator('[data-divider]')
@@ -211,7 +218,7 @@ test('create a fillable outline separately and save it as a personal part offlin
 
 test('start a custom drawing, add a posed mannequin, adjust a limb and apply', async ({ page }) => {
   await page.goto('/')
-  await page.locator('.new-art').click()
+  await openGallery(page)
   await page.locator('#canvasWidth').fill('900')
   await page.locator('[data-action="new:solid"]').click()
   await press(page, 'library')

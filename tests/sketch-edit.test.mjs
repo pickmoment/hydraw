@@ -99,12 +99,70 @@ test('held strokes recognize lines, circles, ellipses and rectangles but reject 
   assert.equal(heldShape(points([0, 0], [40, 2], [80, 0]), 1), 'M0 0L80 0')
   assert.equal(heldShape(points([0, 0], [5, 0]), 1), undefined)
   assert.equal(heldShape(points([0, 0], [30, 50], [60, 0], [90, 50]), 1), undefined)
-  assert.equal(heldShape(loop(55, 55).slice(0, 44), 1), undefined)
+  const arc = path(heldShape(loop(55, 55).slice(0, 44), 1))
+  assert.ok(!arc.closed && arc.curves.every((c) => !c.isStraight()))
+  assert.ok(Math.abs(arc.length - (55 * 43 * Math.PI) / 32) < 0.2)
   const circle = path(heldShape(loop(55, 56), 1))
   assert.ok(circle.closed && circle.bounds.width === circle.bounds.height)
+  for (const height of [20, 35, 50, 65, 80]) {
+    const loopPath = path(heldShape(loop(100, height), 1))
+    assert.ok(loopPath.closed && loopPath.curves.every((c) => !c.isStraight()))
+  }
   const oval = path(heldShape(loop(85, 40), 1))
   assert.equal(oval.bounds.width, 170)
   assert.equal(oval.bounds.height, 80)
   const rect = path(heldShape(points([10, 10], [110, 10], [110, 90], [10, 90], [10, 10]), 1))
   assert.ok(rect.closed && rect.curves.every((c) => c.isStraight()))
+})
+
+function trace(vertices) {
+  const result = []
+  for (const [i, a] of vertices.entries()) {
+    const b = vertices[(i + 1) % vertices.length]
+    for (let j = 0; j < 10; j++)
+      result.push({
+        x: a.x + ((b.x - a.x) * j) / 10 + Math.sin(i + j),
+        y: a.y + ((b.y - a.y) * j) / 10 + Math.cos(i + j),
+      })
+  }
+  return result.slice(4).concat(result.slice(0, 5))
+}
+const ring = (n, step = 1, star = false) =>
+  Array.from({ length: n }, (_, i) => {
+    const angle = 0.34 + (Math.PI * 2 * i * step) / n,
+      r = star && i % 2 ? 42 : 90
+    return { x: 120 + r * Math.cos(angle), y: 180 + r * Math.sin(angle) }
+  })
+test('holding straight-sided loops tolerates jitter, either direction and a seam between corners', () => {
+  for (const n of [3, 4, 5, 6, 7, 8]) {
+    const samples = trace(ring(n))
+    for (const stroke of [samples, samples.toReversed()]) {
+      const result = path(heldShape(stroke, 0.8))
+      assert.ok(result.closed && result.curves.every((c) => c.isStraight()), n + ' sides')
+      assert.equal(result.segments.length, n)
+      if (n === 4) {
+        const [a, b, c] = result.segments.map((s) => s.point)
+        assert.ok(Math.abs(b.subtract(a).dot(c.subtract(b))) < 0.3)
+        assert.ok(Math.abs(b.x - a.x) > 10 && Math.abs(b.y - a.y) > 10)
+      }
+    }
+  }
+})
+test('held stars accept both outlines and single-stroke pentagrams', () => {
+  for (const vertices of [ring(10, 1, true), ring(5, 2)]) {
+    const shape = path(heldShape(trace(vertices).reverse(), 1))
+    assert.ok(shape.closed)
+    assert.equal(shape.segments.length, 10)
+    assert.equal(shape.getCrossings().length, 0)
+  }
+})
+test('held heart has a curved outline and the notch stays above its tip', () => {
+  const heart = path(
+    'M50 95 C40 80 0 55 0 29 C0 0 30 -10 50 18 C70 -10 100 0 100 29 C100 55 60 80 50 95Z',
+  )
+  const sample = Array.from({ length: 81 }, (_, i) => heart.getPointAt((heart.length * i) / 80))
+  const result = path(heldShape(sample, 1))
+  assert.ok(result.closed && result.curves.every((c) => !c.isStraight()))
+  assert.equal(result.segments.length, 4)
+  assert.ok(result.getNearestPoint([50, 18]).getDistance([50, 18]) < 4)
 })

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { setup, savedProject, openProjectFile, save } from './canvas-helpers.js'
+import { openGallery, setup, savedProject, openProjectFile, save } from './canvas-helpers.js'
 import { parts, importParts, findPart } from './personal-parts.js'
 
 const library = (page) => page.locator('#part-library')
@@ -142,7 +142,7 @@ test('start with parts at a custom size, place by keyboard and trim overlapping 
   page,
 }) => {
   await page.goto('/')
-  await page.locator('.new-art').click()
+  await openGallery(page)
   await page.locator('#canvasWidth').fill('800')
   await page.locator('#canvasHeight').fill('800')
   await page.locator('[data-action="new:0"]').click()

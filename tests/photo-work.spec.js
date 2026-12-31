@@ -17,6 +17,7 @@ async function addPhoto(page, workOnly = false) {
     .png()
     .toBuffer()
   await page.locator('#top .title').click()
+  await page.locator('#panel').getByRole('button', { name: '삽입', exact: true }).click()
   if (workOnly) await page.getByRole('checkbox', { name: '사진을 작업용으로만 추가' }).check()
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),

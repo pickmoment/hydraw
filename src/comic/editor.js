@@ -9,11 +9,11 @@ import { command } from './commands.js'
 import { createReel } from './reel.js'
 import './reel.css'
 
-export function editBook(book, images, db, session, state, onHome, editDrawing) {
+export function editBook(book, images, db, session, state, onHome, editDrawing, switchMode, fresh) {
   const el = document.createElement('dialog')
   el.className = 'toon-editor'
   el.setAttribute('aria-label', '만화 편집기')
-  el.innerHTML = editorUI(book)
+  el.innerHTML = editorUI(book, state.keys)
   document.body.append(el)
   el.showModal()
   const find = (q) => el.querySelector(q)
@@ -24,7 +24,24 @@ export function editBook(book, images, db, session, state, onHome, editDrawing) 
   const canvas = find('.toon-canvas'),
     title = find('.toon-title'),
     status = find('[role=status]')
-  const button = (cmd) => find('[data-cmd="' + cmd + '"]')
+  const menu = find('.toon-menu')
+  const trigger = find('.toon-head .title')
+  function updateTitle() {
+    const name = book.title || '제목 없음'
+    trigger.querySelector('span').textContent = name
+    trigger.setAttribute('aria-label', '만화 메뉴 · ' + name)
+  }
+  function toggleMenu(open) {
+    menu.hidden = !open
+    trigger.setAttribute('aria-expanded', String(open))
+    if (open) {
+      showPanel(null)
+      menu.style.setProperty('--menu-left', trigger.getBoundingClientRect().left + 'px')
+      menu.querySelector('[data-cmd=home]').focus()
+    } else trigger.focus({ preventScroll: true })
+  }
+  const button = (cmd) =>
+    find('.toon-work [data-cmd="' + cmd + '"]') ?? find('.toon-head [data-cmd="' + cmd + '"]')
   const s = {
     book,
     index: 0,
@@ -86,7 +103,7 @@ export function editBook(book, images, db, session, state, onHome, editDrawing) 
     renderProgress: (i, count, scale = 1) =>
       drawPage(document.createElement('canvas'), book, i, images, scale, count),
     editText() {
-      el.classList.add('show-options')
+      showPanel('options')
       inspect()
       const input = find('.speech-text')
       input?.focus()
@@ -115,7 +132,7 @@ export function editBook(book, images, db, session, state, onHome, editDrawing) 
   let noteTimer,
     saveTimer,
     revision = 0,
-    saved = -1,
+    saved = fresh ? 0 : -1,
     closed = false
   function note(message) {
     const label = find('.toon-note')
@@ -156,25 +173,41 @@ export function editBook(book, images, db, session, state, onHome, editDrawing) 
       (book.title || '만화') + '.hydraw-comic',
     )
   }
-  async function leave(home) {
+  function pagehide() {
+    if (saved !== revision) save()
+  }
+  function destroy() {
+    resize.disconnect()
+    thumbs.disconnect()
+    reel?.close()
+    window.removeEventListener('pagehide', pagehide)
+    clearTimeout(noteTimer)
+    clearTimeout(saveTimer)
+    el.close()
+    el.remove()
+  }
+  async function leave(mode) {
     if (closed) return
     closed = true
     if (saved !== revision && !(await save())) {
-      if (!confirm('자동 저장을 사용할 수 없어요. 만화 파일을 내려받고 닫을까요?')) {
+      if (!confirm('자동 저장을 사용할 수 없어요. 만화 파일을 내려받고 계속할까요?')) {
         closed = false
         return
       }
       exportFile()
     }
-    resize.disconnect()
-    thumbs.disconnect()
-    reel?.close()
-    window.removeEventListener('pagehide', save)
-    clearTimeout(noteTimer)
-    el.close()
-    el.remove()
-    if (home) onHome()
-    else db?.close()
+    if (mode === 'drawing' || mode === 'animation') {
+      el.close()
+      el.remove()
+      return switchMode(mode)
+    }
+    try {
+      await onHome(mode)
+    } catch {
+      note('만화 목록을 열 수 없어요.')
+    } finally {
+      closed = false
+    }
   }
   const history = []
   let cursor = -1,
@@ -203,6 +236,7 @@ export function editBook(book, images, db, session, state, onHome, editDrawing) 
     lastField = null
     Object.assign(book, structuredClone(entry.data))
     title.value = book.title
+    updateTitle()
     navigate(entry.index)
     s.pi = entry.pi
     s.id = entry.id
@@ -225,14 +259,21 @@ export function editBook(book, images, db, session, state, onHome, editDrawing) 
     if (!reel) s.zoom = 1
     reel?.update(!inline)
     select(null)
-    el.classList.remove('show-pages', 'show-options')
+  }
+  function showPanel(name) {
+    for (const key of ['pages', 'options']) {
+      const trigger = find('.toon-footer [data-cmd=' + key + ']')
+      const open = key === name && !!trigger.offsetWidth
+      el.classList.toggle('show-' + key, open)
+      trigger.setAttribute('aria-expanded', String(open))
+    }
+    if (name === 'pages') strip.children[s.index]?.focus()
   }
   function select(item, options = false, tool = 'select') {
     s.id = item?.id
     s.tool = tool
     side.scrollTop = 0
-    el.classList.toggle('show-options', options)
-    el.classList.remove('show-pages')
+    showPanel(options ? 'options' : null)
   }
   function paint() {
     if (!el.open) return
@@ -276,19 +317,26 @@ export function editBook(book, images, db, session, state, onHome, editDrawing) 
       delete: book.pages.length === 1,
     }))
       button(cmd).disabled = disabled
-    const active =
-      s.item?.type === 'drawing'
-        ? 'studio'
-        : ['pen', 'erase'].includes(s.tool)
-          ? 'quick'
-          : (s.item?.type ?? s.tool)
-    for (const btn of el.querySelectorAll('.toon-tools button'))
-      btn.classList.toggle('active', btn.dataset.cmd === active)
+    const active = ['outline', 'frames'].includes(s.tool)
+      ? 'frames'
+      : ['pen', 'erase'].includes(s.tool)
+        ? 'insert'
+        : s.tool === 'pan'
+          ? 'pan'
+          : 'select'
+    for (const cmd of ['select', 'frames', 'insert', 'pan']) {
+      const btn = button(cmd)
+      btn.classList.toggle('active', cmd === active)
+      btn.setAttribute('aria-pressed', String(cmd === active))
+    }
   }
   function inspect() {
     if (s.tool === 'background' && !s.panel.background) s.tool = 'select'
     inspectView(side, s, api)
     buttons()
+    // Replacing an inspector control can leave shortcuts routed outside the dialog.
+    if (el.open && document.activeElement === document.body)
+      find('.toon-overlay').focus({ preventScroll: true })
   }
   function refresh() {
     inspect()
@@ -315,7 +363,8 @@ export function editBook(book, images, db, session, state, onHome, editDrawing) 
       if (rebuild) thumbs.observe(row)
       thumbnail(i)
     }
-    if (+old !== s.index) strip.children[s.index].scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    if (el.classList.contains('show-pages') && +old !== s.index)
+      strip.children[s.index].scrollIntoView({ block: 'nearest', inline: 'nearest' })
     find('.toon-footer > span').textContent = s.index + 1 + ' / ' + book.pages.length
   }
   let dragIndex
@@ -347,14 +396,23 @@ export function editBook(book, images, db, session, state, onHome, editDrawing) 
         return step(key === 'undo' ? -1 : 1)
       case 'save':
         return exportFile()
-      case 'exit':
+      case 'menu':
+        return toggleMenu(menu.hidden)
+      case 'menuClose':
+      case 'comic':
+        return
+      case 'drawing':
+      case 'animation':
+      case 'list':
+      case 'openFile':
       case 'home':
-        return leave(key === 'home')
+        return leave(key)
       case 'pages':
       case 'options':
-        el.classList.remove(key === 'pages' ? 'show-options' : 'show-pages')
-        el.classList.toggle('show-' + key)
+        showPanel(el.classList.contains('show-' + key) ? null : key)
         return
+      case 'pan':
+        return command(s.tool === 'pan' ? 'select' : 'pan', s, api, session, state)
       case 'fit':
       case 'in':
       case 'out':
@@ -367,23 +425,65 @@ export function editBook(book, images, db, session, state, onHome, editDrawing) 
   }
   title.oninput = () => {
     book.title = title.value
+    updateTitle()
     commit(false)
   }
+  el.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (!menu.hidden && !e.target.closest('.toon-menu,.toon-head .title')) {
+        toggleMenu(false)
+        if (stage.contains(e.target)) e.stopPropagation()
+      }
+      if (el.matches('.show-pages') && !e.target.closest('.toon-pages, [data-cmd="pages"]'))
+        showPanel(null)
+    },
+    true,
+  )
   el.onclick = (e) => {
     e.stopPropagation()
     const button = e.target.closest('[data-cmd]')
-    if (button) act(button.dataset.cmd)
+    if (!button) return
+    if (button.closest('.toon-menu')) toggleMenu(false)
+    if (button.closest('.toon-pages') && button.dataset.cmd === 'pages')
+      find('.toon-footer [data-cmd=pages]').focus()
+    act(button.dataset.cmd)
   }
   el.oncancel = (e) => {
     e.preventDefault()
-    if (matchMedia('(max-width:900px)').matches && el.matches('.show-options,.show-pages'))
-      el.classList.remove('show-options', 'show-pages')
-    else act('exit')
+    if (!menu.hidden) return toggleMenu(false)
+    if (el.matches('.show-options,.show-pages')) {
+      const key = el.matches('.show-pages') ? 'pages' : 'options'
+      showPanel(null)
+      find('.toon-footer [data-cmd=' + key + ']').focus()
+    } else if (s.item || s.tool !== 'select') act('select')
+    else find('.toon-overlay').focus()
   }
   el.onkeydown = (e) => {
     if (!el.open) return
     e.stopPropagation()
     if (e.isComposing || e.target.matches('input,select,textarea')) return
+    if (e.altKey) return
+    if (!e.ctrlKey && !e.metaKey) {
+      const toolbar = e.target.closest('.toon-drawing-tools')
+      if (toolbar && e.key.startsWith('Arrow')) {
+        e.preventDefault()
+        const buttons = [...toolbar.children]
+        const delta = ['ArrowUp', 'ArrowLeft'].includes(e.key) ? -1 : 1
+        const next = buttons[(buttons.indexOf(e.target) + delta + buttons.length) % buttons.length]
+        for (const button of buttons) button.tabIndex = button === next ? 0 : -1
+        next.focus()
+        return
+      }
+      const tool = Object.keys(state.keys).find(
+        (t) => t !== 'draw' && state.keys[t] === e.key.toUpperCase(),
+      )
+      if (tool) {
+        e.preventDefault()
+        if (!e.repeat) act(tool === 'transform' ? 'select' : 'tool:' + tool)
+        return
+      }
+    }
     const key =
       e.ctrlKey || e.metaKey
         ? { z: e.shiftKey ? 'redo' : 'undo', y: 'redo', d: 'copy', s: 'save' }[e.key.toLowerCase()]
@@ -398,8 +498,22 @@ export function editBook(book, images, db, session, state, onHome, editDrawing) 
   }
   const resize = new ResizeObserver(paint)
   resize.observe(stage)
-  window.addEventListener('pagehide', save)
+  window.addEventListener('pagehide', pagehide)
+  updateTitle()
   record()
+  showPanel(null)
   refresh()
-  save()
+  if (fresh) status.textContent = '편집하면 자동 저장됩니다'
+  else save()
+  return {
+    id: book.id,
+    destroy,
+    resume() {
+      if (el.open) return
+      closed = false
+      document.body.append(el)
+      el.showModal()
+      refresh()
+    },
+  }
 }

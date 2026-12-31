@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import { expectDamageSaved, setup, save } from './canvas-helpers.js'
+import { openGallery, expectDamageSaved, setup, save } from './canvas-helpers.js'
 
 const saved = (page) => expect(page.locator('#status')).toHaveAttribute('title', /저장됨/)
 const list = (page) => page.locator('[data-action=drawingList]').first().click()
@@ -16,7 +16,7 @@ test('saving an older tab retains a new drawing added in another tab', async ({ 
   const other = await context.newPage()
   await other.goto('/')
   await expect(title(other)).toHaveText('제목 없는 그림')
-  await page.locator('[data-action=gallery]').click()
+  await openGallery(page)
   await page.locator('[data-action="new:2"]').click()
   await saved(page)
   await dot(other, 130)
