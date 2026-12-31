@@ -1,6 +1,7 @@
 import { icon } from '../icons.js'
 import { edgeScale } from '../../effects/edges.js'
 import { nodeEdit, deletionLimit, hasHandles, setNodeType } from '../../scene/node-edit.js'
+import { canMergeNodes, mergeNodes, mergeOverlaps } from '../../scene/node-merge.js'
 import { colored } from '../../scene/object.js'
 import { canBake, previewNodeReduction, reduceSelectedNodes } from '../../scene/path-operations.js'
 import { isPen } from '../../scene/source.js'
@@ -77,15 +78,20 @@ export function nodeOptions(i, context, controls) {
   const count = edit.selected.size
   const min = count && deletionLimit(edit)
   const adding = s.picking === 'node'
+  const mergeable = count === 2 && canMergeNodes(edit)
   const help = adding
     ? '점을 추가할 선을 누르세요. Esc로 취소합니다.'
-    : min
-      ? min === 3
-        ? '닫힌 윤곽은 노드를 3개 이상 남겨야 합니다.'
-        : '열린 선은 노드를 2개 이상 남겨야 합니다.'
-      : count
-        ? '드래그나 방향키로 옮기고 Delete로 지웁니다.'
-        : 'Shift로 여러 점을 선택하고, 선을 더블클릭해 점을 추가하세요.'
+    : count === 2
+      ? mergeable
+        ? '두 점의 중간에서 합칩니다. 열린 선의 양 끝을 합치면 선이 닫혀요.'
+        : '이웃한 두 점이나 열린 선의 양 끝을 고르세요. 합친 뒤 닫힌 선은 3개, 열린 선은 2개 이상 남아야 해요.'
+      : min
+        ? min === 3
+          ? '닫힌 윤곽은 노드를 3개 이상 남겨야 합니다.'
+          : '열린 선은 노드를 2개 이상 남겨야 합니다.'
+        : count
+          ? '드래그나 방향키로 옮기고 Delete로 지웁니다.'
+          : 'Shift로 여러 점을 선택하고, 선을 더블클릭해 점을 추가하세요.'
   const add = cmd(
     icon('Plus', 16) + (adding ? '추가 취소' : '노드 추가'),
     () => {
@@ -106,6 +112,19 @@ export function nodeOptions(i, context, controls) {
     if (!setNodeType(edit, curved)) return
     commit()
     reopen()
+  }
+  function mergeSelected() {
+    if (!mergeNodes(edit)) return
+    commit()
+    reopen()
+    notify('두 노드를 하나로 합쳤어요.')
+  }
+  function clean() {
+    const removed = mergeOverlaps(edit)
+    if (!removed) return notify('이 경로에 합칠 수 있는 겹친 노드가 없어요.')
+    commit()
+    reopen()
+    notify(`겹친 노드를 합쳐 ${removed}개 줄였어요.`)
   }
   const resize = (action, label, symbol, key) =>
     `<button class="soft grow" data-action="scaleNodes:${action}" title="${label} (${key})" ${adding ? 'disabled' : ''}>${icon(symbol, 15)}${label}</button>`
@@ -137,6 +156,20 @@ export function nodeOptions(i, context, controls) {
       cmd('직선 노드', () => changeType(false), 'soft grow', '', adding || !canStraighten) +
         cmd('곡선 노드', () => changeType(true), 'soft grow', '', adding || !canCurve),
     ) +
+    row(
+      cmd('노드 합치기', mergeSelected, 'soft grow', '', adding || !mergeable) +
+        cmd('겹친 노드 합치기', clean, 'soft grow', '', adding),
+    ) +
+    '<label class="row">' +
+    checkbox(edit.multi, (v) => {
+      edit.multi = v
+    }) +
+    '여러 노드 선택</label>' +
+    '<label class="row">' +
+    checkbox(s.autoMergeNodes, (v) => {
+      s.autoMergeNodes = v
+    }) +
+    '끌어 놓을 때 자동 합치기 (4px)</label>' +
     '<label class="row">' +
     checkbox(s.allHandles, (v) => {
       s.allHandles = v

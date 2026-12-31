@@ -2,9 +2,20 @@ import './timeline.css'
 import { icon } from '../ui/icons.js'
 import { escape as esc } from '../shared/escape.js'
 import { maxFrames, rates } from './model.js'
+import { maxDepth } from './onion.js'
 
 function button(action, symbol, title, label = '') {
   return `<button data-timeline="${action}" title="${title}" aria-label="${title}">${icon(symbol, 17)}${label ? `<span>${label}</span>` : ''}</button>`
+}
+
+function depthButtons(side, label) {
+  return `<div class="tl-depth" role="group" aria-label="${label} 그림 수">
+    <span>${label}</span>
+    ${Array.from(
+      { length: maxDepth + 1 },
+      (_, n) => `<button data-side="${side}" value="${n}" aria-label="${label} ${n}장">${n}</button>`,
+    ).join('')}
+  </div>`
 }
 
 function controls() {
@@ -22,20 +33,33 @@ function controls() {
     </select>
     ${button('loop', 'RotateCcw', '반복 재생', '반복')}
     <div class="tl-edits">
-      ${button('onion', 'Layers', '어니언 스킨 · 앞뒤 프레임을 겹쳐 보기', '어니언 스킨')}
+      <div class="tl-onion-toggle">
+        ${button('onion', 'Layers', '어니언 스킨 · 앞뒤 프레임을 겹쳐 보기', '어니언 스킨')}
+        <button popovertarget="tl-onion" aria-label="어니언 스킨 설정" title="어니언 스킨 설정">${icon('ChevronDown', 15)}</button>
+      </div>
       ${button('blank', 'FilePlus2', '빈 셀 만들기 · 현재 칸에 셀이 있으면 다음 칸에 만들기', '빈 셀')}
       ${button('duplicate', 'Copy', '셀 복제 · 현재 그림을 다음 프레임으로 복사', '셀 복제')}
-      ${button('motion', 'WandSparkles', '모션 · 레이어와 카메라 키프레임 편집', '모션')}
+      ${button('nodes', 'Spline', '노드 모션 · 그림의 모양, 위치와 등장 방식 바꾸기', '노드 모션')}
+      ${button('motion', 'WandSparkles', '레이어·카메라 모션 · 레이어 전체를 움직이거나 화면 확대', '레이어·카메라')}
     </div>
     <button data-timeline="more" popovertarget="tl-more" title="프레임 편집 및 도움말" aria-label="프레임 편집 및 도움말">${icon('Ellipsis', 19)}<span>더보기</span></button>
     ${button('collapse', 'ChevronDown', '타임라인 접기')}
   </div>
+  <div popover id="tl-onion" role="group" aria-label="어니언 스킨 설정">
+    <div class="line"><strong>어니언 스킨</strong>
+      <select aria-label="어니언 스킨 기준"><option value="cel">그림 셀</option><option value="frame">프레임</option></select>
+    </div>
+    ${depthButtons('before', '이전')}
+    ${depthButtons('after', '다음')}
+    <p class="small"></p>
+  </div>
   <div popover id="tl-more">
+    ${button('outside', 'Maximize2', '화면 밖 요소까지 보기 · 선택 도구로 전환', '화면 밖 요소까지 보기')}
     ${button('insert', 'Plus', '모든 레이어의 그림을 유지한 채 다음에 한 프레임 삽입', '다음 프레임 삽입')}
     ${button('delete', 'Trash2', '모든 레이어에서 현재 프레임 삭제', '현재 프레임 삭제')}
     ${button('clear', 'Eraser', '현재 레이어의 셀을 제거하고 앞 그림 유지', '셀 제거 · 앞 그림 유지')}
     ${button('export', 'Download', '애니메이션 내보내기', '애니메이션 내보내기')}
-    <p>레이어의 칸을 누르고 그림을 수정하면 새 셀이 생겨요. 다음 셀까지 같은 그림이 이어집니다.</p>
+    <p>그림을 수정하면 새 셀이 생겨요. 점선은 노드 모션 구간이에요. 중간 칸을 수정하면 그 지점에 새 셀이 생깁니다.</p>
     <div><i class="tl-cel"></i>그림 셀 <i class="tl-key"></i>모션 키 · 눈금의 ◆는 카메라</div>
   </div>`
 }
@@ -49,6 +73,19 @@ export function createTimeline(send, reflow) {
   document.body.append(root)
   const grid = root.querySelector('.tl-grid')
   const more = root.querySelector('#tl-more')
+  const onion = root.querySelector('#tl-onion')
+  const arrow = root.querySelector('[popovertarget=tl-onion]')
+  const unit = onion.querySelector('select')
+  onion.onbeforetoggle = (e) => {
+    if (e.newState === 'open')
+      onion.style.setProperty('--anchor', arrow.getBoundingClientRect().left + 'px')
+  }
+  onion.onkeydown = (e) => e.stopPropagation()
+  onion.onclick = (e) => {
+    const button = e.target.closest('[data-side]')
+    if (button) send('onionRange', { [button.dataset.side]: Number(button.value) })
+  }
+  unit.onchange = () => send('onionRange', { unit: unit.value })
   const [position, length] = root.querySelectorAll('input')
   const fps = root.querySelector('select')
   const control = (key) => root.querySelector(`[data-timeline="${key}"]`)
@@ -71,12 +108,16 @@ export function createTimeline(send, reflow) {
       if (!cell) return
       const first = Math.max(0, Math.floor(grid.scrollLeft / cell) - 1)
       const end = Math.min(current.count, Math.ceil((grid.scrollLeft + grid.clientWidth) / cell) + 1)
+      const deadline = performance.now() + 6
       for (let i = first; i < end; i++) {
         const tick = ruler.children[i]
         if (painted.has(tick)) continue
         if (!tick.firstElementChild) tick.prepend(document.createElement('canvas'))
         current.thumbnail(tick.firstElementChild, i)
         painted.add(tick)
+        // Recheck the visible range next paint, allowing scroll and input
+        // between batches even when one drawing is expensive.
+        if (i + 1 < end && performance.now() >= deadline) return previews()
       }
     })
   }
@@ -200,12 +241,40 @@ export function createTimeline(send, reflow) {
     }
   }
 
-  // Keep the ruler and rows mounted when scrubbing. Held frames need no DOM nodes.
+  function cursor({ index, count, tracks, layerId }) {
+    const ruler = grid.firstElementChild
+    ruler.lastElementChild.setAttribute('aria-valuenow', index + 1)
+    grid.style.setProperty('--cursor', index)
+    ruler.querySelector('.tl-now')?.classList.remove('tl-now')
+    ruler.lastElementChild.children[index].classList.add('tl-now')
+    if (document.activeElement !== position) position.value = index + 1
+    control('previous').disabled = !index
+    control('next').disabled = index === count - 1
+    control('clear').disabled = !tracks[layerId]?.some((c) => c.index === index)
+  }
+
+  // Scrubbing changes only the cursor and its controls, not every layer row.
   function render(view) {
     const { doc, count, index, layerId, tracks, motion } = view
+    if (
+      current?.movie === view.movie &&
+      current.layerId === layerId &&
+      current.index !== index &&
+      current.onion === view.onion &&
+      current.onionRange === view.onionRange
+    ) {
+      current = view
+      cursor(view)
+      return reveal()
+    }
     const moved = current?.index !== index || current?.layerId !== layerId
     const motionChanged = current?.motion !== motion
-    if (current?.movie !== view.movie) painted = new WeakSet()
+    if (
+      current?.movie.tracks !== view.movie.tracks ||
+      current.movie.base !== view.movie.base ||
+      motionChanged
+    )
+      painted = new WeakSet()
     if (motionChanged) {
       motionKeys = new Map(motion?.tracks?.map((t) => [t.id, t.keys.map((k) => k.index)]))
     }
@@ -234,10 +303,7 @@ export function createTimeline(send, reflow) {
     }
     const ruler = grid.firstElementChild
     ruler.querySelector('small').textContent = `${+(count / view.fps).toFixed(2)}초`
-    ruler.lastElementChild.setAttribute('aria-valuenow', index + 1)
-    grid.style.setProperty('--cursor', index)
-    ruler.querySelector('.tl-now')?.classList.remove('tl-now')
-    ruler.lastElementChild.children[index].classList.add('tl-now')
+    cursor(view)
     if (changed || motionChanged) {
       for (const tick of ruler.querySelectorAll('.tl-camera')) tick.classList.remove('tl-camera')
       for (const i of keysFor('camera')) ruler.lastElementChild.children[i]?.classList.add('tl-camera')
@@ -248,16 +314,19 @@ export function createTimeline(send, reflow) {
       row.firstElementChild.setAttribute('aria-pressed', String(id === layerId))
       const keys = keysFor(id).filter((i) => i < count)
       const cels = tracks[id] || []
-      const markerKey = cels.join() + '/' + keys.join()
+      const markerKey = cels.map((c) => c.index + (c.nodeEase ? 't' : '')).join() + '/' + keys.join()
       const track = row.lastElementChild
       if (track.dataset.markers === markerKey) continue
       track.dataset.markers = markerKey
       track.innerHTML =
         cels
-          .map((i, j) => {
-            const end = cels[j + 1] ?? count
+          .map(({ index: i }, j) => {
+            const next = cels[j + 1]
+            const end = next?.index ?? count
             const span = end === i + 1 ? end : `${i + 1}~${end}`
-            return `<i class="tl-cel" style="--at:${i};--hold:${end - i - 1}" title="${span}프레임 · 그림 셀"></i>`
+            const tween = next?.nodeEase
+            const title = tween ? `${i + 1}→${end + 1}프레임 · 노드 모션` : `${span}프레임 · 그림 셀`
+            return `<i class="tl-cel${tween ? ' tl-tween' : ''}" style="--at:${i};--hold:${end - i - 1}" title="${title}"></i>`
           })
           .join('') +
         keys
@@ -266,14 +335,22 @@ export function createTimeline(send, reflow) {
     }
     fps.value = view.fps
     position.max = count
-    if (document.activeElement !== position) position.value = index + 1
     if (document.activeElement !== length) length.value = count
     for (const key of ['loop', 'onion']) control(key).setAttribute('aria-pressed', String(view[key]))
-    control('previous').disabled = !index
-    control('next').disabled = index === count - 1
+    const range = view.onionRange
+    unit.value = range.unit
+    arrow.title = `어니언 스킨 설정 · 이전 ${range.before}장 · 다음 ${range.after}장`
+    for (const button of onion.querySelectorAll('[data-side]')) {
+      const side = button.dataset.side
+      button.setAttribute('aria-pressed', String(range[side] === Number(button.value)))
+      button.disabled = button.value === '0' && !range[side === 'before' ? 'after' : 'before']
+    }
+    onion.querySelector('p').textContent =
+      range.unit === 'cel'
+        ? '직접 그린 셀을 겹쳐 봐요. 0을 고르면 그 방향은 숨겨요.'
+        : '노드 모션의 중간 프레임까지 겹쳐 봐요. 0은 숨겨요.'
     control('insert').disabled = count >= maxFrames
     control('delete').disabled = count <= 1
-    control('clear').disabled = !tracks[layerId]?.includes(index)
     if (changed || moved) reveal()
     else previews()
   }

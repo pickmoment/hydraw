@@ -2,6 +2,59 @@ import { test, expect } from '@playwright/test'
 import { setup, save, toolOptions } from './canvas-helpers.js'
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 
+test('merge a selected pair and undo without deleting the rest of the path', async ({ page }) => {
+  const { click } = await setup(page, '<path fill="#4477dd" d="M300 300H500H700V600H300Z"/>')
+  const original = await save(page)
+  await click(480, 420)
+  await toolOptions(page)
+  await button(page, '노드 편집').click()
+  const merge = button(page, '노드 합치기')
+  const anchors = page.locator('#overlay [data-handle=node]')
+  await expect(anchors).toHaveCount(5)
+  await click(300, 300)
+  await expect(merge).toBeDisabled()
+  await page.keyboard.down('Shift')
+  await click(500, 300)
+  await page.keyboard.up('Shift')
+  await merge.click()
+  await expect(anchors).toHaveCount(4)
+  await expect(page.locator('#overlay [data-selected]')).toHaveAttribute('cx', '400')
+  await page.keyboard.press('Control+z')
+  expect(await save(page)).toEqual(original)
+})
+
+test('clean overlapping nodes and select pairs without a modifier key', async ({ page }) => {
+  const { click } = await setup(page, '<path fill="#4477dd" d="M300 300H500H500H700V600H300Z"/>')
+  await click(480, 420)
+  await toolOptions(page)
+  await button(page, '노드 편집').click()
+  const anchors = page.locator('#overlay [data-handle=node]')
+  await expect(anchors).toHaveCount(6)
+  await button(page, '겹친 노드 합치기').click()
+  await expect(anchors).toHaveCount(5)
+  await page.getByRole('checkbox', { name: '여러 노드 선택' }).check()
+  await click(300, 300)
+  await click(500, 300)
+  await button(page, '노드 합치기').click()
+  await expect(anchors).toHaveCount(4)
+})
+
+test('automatic merge on drop can be enabled and undone in one step', async ({ page }) => {
+  const { click, drag } = await setup(page, '<path fill="#4477dd" d="M300 300H500H700V600H300Z"/>')
+  const original = await save(page)
+  await click(480, 420)
+  await toolOptions(page)
+  await button(page, '노드 편집').click()
+  const auto = page.getByRole('checkbox', { name: /자동 합치기/ })
+  await expect(auto).not.toBeChecked()
+  await auto.check()
+  await drag(500, 300, 301, 300)
+  await expect(page.locator('#overlay [data-handle=node]')).toHaveCount(4)
+  await expect(page.locator('#overlay [data-selected]')).toHaveAttribute('cx', '300')
+  await page.keyboard.press('Control+z')
+  expect(await save(page)).toEqual(original)
+})
+
 test('strength previews without editing and repeated simplification uses the current pen path', async ({
   page,
 }) => {

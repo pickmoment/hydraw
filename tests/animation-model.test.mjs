@@ -6,9 +6,85 @@ import {
   changeLength,
   editCel,
   frameAt,
+  playbackFrames,
   readAnimation,
 } from '../src/animation/model.js'
-import { bounce } from '../src/animation/sample.js'
+import { bounce, smile } from '../src/animation/sample.js'
+import { createOnionSampler, onionLayers } from '../src/animation/onion.js'
+
+test('playback shares holds but always follows layer opacity, camera and drawing changes', () => {
+  const movie = smile()
+  const frame = playbackFrames(movie)
+  assert.equal(frame(6), frame(10))
+  assert.notEqual(frame(3), frame(4))
+  assert.equal(frame(4), frame(4))
+  const key = (index) => ({
+    index,
+    x: 0,
+    y: 0,
+    rotation: 0,
+    scale: 100,
+    opacity: 100,
+    tint: 0,
+    ease: 'linear',
+  })
+  const track = (id, changes) => ({
+    id,
+    pivotX: 0,
+    pivotY: 0,
+    keys: [key(6), { ...key(10), ...changes }],
+  })
+  const moving = (tracks) => playbackFrames({ ...movie, motion: { tracks } })
+  const fade = moving([track(movie.base.layers[1].id, { opacity: 0 })])
+  assert.equal(fade(6).layers[1].opacity, 1)
+  assert.equal(fade(8).layers[1].opacity, 0.5)
+  const pan = moving([track('camera', { x: 40 })])
+  assert.notEqual(pan(6), pan(8))
+  assert.equal(pan(8).layers[0].items[0].m[4], -20)
+})
+
+test('onion sampling reuses only overlapping frames and invalidates after an endpoint edit', () => {
+  const movie = smile()
+  const sample = createOnionSampler()
+  const range = { before: 2, after: 2, unit: 'frame' }
+  const at = (source, index, find) =>
+    sample(source, 1, index, range).find((p) => p.cel.index === find).cel
+  const before = at(movie, 2, 3)
+  assert.equal(at(movie, 3, 3), before)
+  const end = structuredClone(frameAt(movie, 6))
+  end.layers[1].items[0].opacity = 0
+  const edited = capture(movie, end, 6)
+  const revised = at(edited, 3, 3)
+  assert.notEqual(revised, before)
+  assert.equal(revised.items[0].opacity, 0.5)
+  assert.equal(at(movie, 3, 3).items[0].opacity, undefined)
+  sample(movie, 1, 16, range)
+  assert.notEqual(at(movie, 3, 3), before)
+})
+
+test('onion layers fall off with distance and stop at timeline edges', () => {
+  const movie = bounce()
+  const range = { before: 4, after: 2, unit: 'cel' }
+  const layers = onionLayers(movie, 2, 2, range)
+  assert.deepEqual(
+    layers.map((l) => l.cel.index),
+    [0, 4, 1, 3],
+  )
+  assert.ok(layers[0].alpha < layers[2].alpha)
+  assert.equal(layers[0].color, layers[2].color)
+  assert.notEqual(layers[0].color, layers[1].color)
+  assert.deepEqual(onionLayers(movie, 2, 15, { ...range, before: 0 }), [])
+})
+
+test('onion skin can inspect interpolated nodes or jump by drawing and skip repeated holds', () => {
+  const movie = smile()
+  const indices = (index, unit) =>
+    onionLayers(movie, 1, index, { before: 2, after: 1, unit }).map((l) => l.cel.index)
+  assert.deepEqual(indices(3, 'frame'), [1, 2, 4])
+  assert.deepEqual(indices(3, 'cel'), [0, 6])
+  assert.deepEqual(indices(9, 'frame'), [])
+  assert.deepEqual(indices(9, 'cel'), [0, 12])
+})
 
 test('animation changes fork only the modified drawing and follow a layer reorder', () => {
   const movie = bounce()
@@ -75,6 +151,8 @@ test('changing a photo to work-only protects its earlier and later cels', () => 
   doc.layers[0].items.at(-1).workOnly = true
   const changed = capture(copy, doc, 5)
   for (const i of [0, 5, 11]) assert.equal(frameAt(changed, i).layers[0].items.at(-1).workOnly, true)
+  const frame = playbackFrames(changed)
+  for (const i of [0, 5, 11]) assert.ok(!frame(i).layers[0].items.some((item) => item.id === 'photo'))
   assert.equal(photo.workOnly, undefined)
 })
 

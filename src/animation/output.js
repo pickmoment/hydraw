@@ -1,8 +1,7 @@
 import './output.css'
 import { icon } from '../ui/icons.js'
 import { download } from '../comic/store.js'
-import { withoutWorkOnlyPhotos } from '../scene/photo-mode.js'
-import { render } from '../scene/render.js'
+import { createFrameRenderer } from '../scene/render.js'
 import { pixelSize } from '../scene/canvas.js'
 import { movieSize } from '../movie/painter.js'
 import { exportAnimation } from './output-files.js'
@@ -23,6 +22,7 @@ function readMusic(file) {
 
 export function openOutput({
   frameAt,
+  tracks,
   count,
   fps,
   name,
@@ -32,8 +32,9 @@ export function openOutput({
   saveAudio,
   mode = 'play',
 }) {
-  const frame = (i) => withoutWorkOnlyPhotos(frameAt(i))
-  const doc = frame(0)
+  const render = createFrameRenderer()
+  const doc = frameAt(0)
+  let displayed
   const edge = Math.max(doc.width, doc.height)
   const dialog = document.createElement('dialog')
   dialog.className = 'animation-output'
@@ -104,7 +105,11 @@ export function openOutput({
 
   function draw(i) {
     index = i
-    render(frame(i), canvas, { s: Math.min(1, 900 / edge) })
+    const picture = frameAt(i)
+    if (picture !== displayed) {
+      render(picture, canvas, { s: Math.min(1, 900 / edge) })
+      displayed = picture
+    }
     seek.value = i
     seek.style.setProperty('--p', (count === 1 ? 100 : (i * 100) / (count - 1)) + '%')
     get('output').textContent = `${i + 1} / ${count} 프레임`
@@ -256,7 +261,8 @@ export function openOutput({
       const include = format.value === 'webm' && audio && sound.checked
       if (include) decoded ??= await decodeMusic(audio.data)
       const blob = await exportAnimation({
-        frameAt: frame,
+        frameAt,
+        tracks,
         count,
         fps,
         loop: repeat.checked,

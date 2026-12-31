@@ -1,7 +1,37 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import sharp from 'sharp'
+import { unzipSync } from 'fflate'
 import { setup } from './canvas-helpers.js'
+
+test('node motion opens the smile progressively in exported PNGs', async ({ page }) => {
+  await setup(page, '', true)
+  await page.locator('#top [data-action=animation]').click()
+  await page.getByRole('button', { name: /^애니메이션 메뉴/ }).click()
+  await page.locator('[data-action="animation:library"]').click()
+  await page.locator('#nodeSample').click()
+  await page.locator('#top .primary').click()
+  const dialog = page.locator('.animation-output')
+  await dialog.locator('[name=format]').selectOption('zip')
+  await dialog.locator('[name=size]').selectOption('480')
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    dialog.locator('[data-save]').click(),
+  ])
+  const frames = unzipSync(await readFile(await file.path()))
+  // Measure the dark ink at the center of the mouth in the actual export.
+  const heights = []
+  for (const n of [1, 4, 7]) {
+    const pixels = await sharp(frames['frame-000' + n + '.png'])
+      .extract({ left: 240, top: 176, width: 1, height: 72 })
+      .extractChannel('red')
+      .raw()
+      .toBuffer()
+    heights.push(pixels.filter((r) => r < 100).length)
+  }
+  expect(heights[0]).toBeLessThan(heights[1])
+  expect(heights[1]).toBeLessThan(heights[2])
+})
 
 function tone() {
   const wav = Buffer.alloc(16044)

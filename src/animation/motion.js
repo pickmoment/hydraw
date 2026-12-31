@@ -3,14 +3,9 @@ import { geometry, transformedBounds } from '../scene/geometry.js'
 import { pigment } from '../scene/gradient.js'
 import { render } from '../scene/render.js'
 import { escape as esc } from '../shared/escape.js'
+import { validEase, progress } from './easing.js'
+import { easingField, bindEasing } from './easing-editor.js'
 
-const ease = {
-  linear: ['일정하게', (t) => t],
-  in: ['천천히 시작', (t) => t * t],
-  out: ['천천히 끝', (t) => t * (2 - t)],
-  smooth: ['부드럽게', (t) => t * t * (3 - 2 * t)],
-  hold: ['유지 · 장면 전환', () => 0],
-}
 const rest = {
   x: 0,
   y: 0,
@@ -35,8 +30,7 @@ function validState(k) {
     coord(k.rotation) &&
     inRange(k.scale, 1, 2000) &&
     inRange(k.opacity, 0, 100) &&
-    typeof k.ease === 'string' &&
-    Object.hasOwn(ease, k.ease) &&
+    validEase(k.ease) &&
     ['inherit', 'show', 'hide'].includes(k.visibility) &&
     hex(k.color) &&
     inRange(k.tint, 0, 100)
@@ -141,7 +135,7 @@ function sample(track, index) {
   const b = keys[i]
   if (!i || b.index === index) return b
   const a = keys[i - 1]
-  const t = ease[a.ease][1]((index - a.index) / (b.index - a.index))
+  const t = progress(a.ease, (index - a.index) / (b.index - a.index))
   const key = { ...a, index }
   for (const k of ['x', 'y', 'rotation', 'scale', 'opacity', 'tint']) key[k] = mix(a[k], b[k], t)
   // Weight hue by tint strength so untinted keys don't introduce a color cast.
@@ -269,11 +263,12 @@ export function openMotion({ doc, motion = {}, index, count, layerId, save, noti
   const modal = document.querySelector('#modal')
   const layers = [...doc.layers].reverse()
   const layerOption = (l) => option(l.id, l.name)
-  modal.innerHTML = `<div class="heading"><h2 id="modal-title">모션 · ${index + 1} / ${count} 프레임</h2>
+  modal.innerHTML = `<div class="heading"><h2 id="modal-title">레이어·카메라 · ${index + 1} / ${count} 프레임</h2>
     <button type="button" aria-label="닫기" class="motion-close">×</button></div>
     <form class="motion-form">
     <section class="stack">
-      <select name="targetId" aria-label="모션 대상">${layers.map(layerOption).join('')}${option('camera', '카메라')}</select>
+      <label>모션 대상<select name="targetId">${layers.map(layerOption).join('')}${option('camera', '카메라')}</select></label>
+      <div class="small" data-motion-help></div>
       <div class="motion-preview"><div><canvas aria-label="모션 미리보기"></canvas><i></i></div></div>
       <div class="line"><span class="small">미리보기에서 끌어 이동</span>
         <button type="button" class="soft" name="pivot" aria-pressed="false">회전축 지정</button></div>
@@ -297,9 +292,7 @@ export function openMotion({ doc, motion = {}, index, count, layerId, save, noti
         <label>벡터 색상<input type="color" name="color"></label>
         ${number('tint', '색상 강도 (%)', 0, 100)}
       </div>
-      <label>다음 키까지<select name="ease">${Object.entries(ease)
-        .map(([k, [title]]) => option(k, title))
-        .join('')}</select></label>
+      ${easingField('ease', '다음 키까지 · 속도 스타일')}
       <details data-layer><summary>관절 · 모든 프레임에 적용</summary>
         <label>부모 레이어<select name="parentId"></select></label>
         <div class="motion-grid">${number('pivotX', '회전축 X')}${number('pivotY', '회전축 Y')}</div>
@@ -312,6 +305,7 @@ export function openMotion({ doc, motion = {}, index, count, layerId, save, noti
       <button class="primary">키프레임 저장</button></footer></form>`
   const form = modal.querySelector('.motion-form')
   const f = form.elements
+  const timing = bindEasing(f.ease)
   const canvas = form.querySelector('canvas')
   const marker = form.querySelector('i')
   const status = form.querySelector('[role=status]')
@@ -347,10 +341,15 @@ export function openMotion({ doc, motion = {}, index, count, layerId, save, noti
     const track = trackFor(id)
     const state = sample(track, index)
     f.targetId.value = id
+    form.querySelector('[data-motion-help]').textContent =
+      id === 'camera'
+        ? '화면 전체를 움직여요. 시작 칸에서 크기 100%를 저장한 뒤 끝 칸에서 130%를 저장하면 재생할 때 확대돼요.'
+        : '레이어 전체를 함께 움직여요. 시작 칸에서 키를 저장한 뒤 끝 칸에서 미리보기를 끌고 다시 저장하세요. 셀 복제 없이 재생할 수 있어요.'
     for (const el of form.querySelectorAll('[data-layer]')) el.hidden = id === 'camera'
     f.pivot.hidden = id === 'camera'
     pivotMode(false)
-    for (const k of Object.keys(rest)) f[k].value = state[k]
+    for (const k of Object.keys(rest)) if (k !== 'ease') f[k].value = state[k]
+    timing.load(state.ease)
     for (const k of ['pivotX', 'pivotY']) f[k].value = track[k]
     const allowed = layers.filter((layer) => {
       for (let p = layer.id; p; p = findTrack(draft, p)?.parent) if (p === id) return false
@@ -367,6 +366,7 @@ export function openMotion({ doc, motion = {}, index, count, layerId, save, noti
     const state = {}
     for (const [k, v] of Object.entries(rest))
       state[k] = typeof v === 'number' ? f[k].valueAsNumber : f[k].value
+    state.ease = timing.read()
     const track = setKey(trackFor(id), index, state)
     track.pivotX = f.pivotX.valueAsNumber
     track.pivotY = f.pivotY.valueAsNumber

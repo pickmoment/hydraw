@@ -1,6 +1,9 @@
 import { frameRecord, itemRecord, sameFrame, sameItem } from '../storage/records.js'
 import { restoreHistory } from '../storage/project.js'
-import { shiftMotion, validMotion } from './motion.js'
+import { motionDoc, shiftMotion, validMotion } from './motion.js'
+import { withoutWorkOnlyPhotos } from '../scene/photo-mode.js'
+import { stepFrame, validNodeEase } from './easing.js'
+import { entrances, tweenCel } from './node-motion.js'
 
 export const maxFrames = 600
 export const rates = [6, 8, 12, 24]
@@ -24,22 +27,126 @@ export function createAnimation(source) {
   return { version: 1, base, tracks, count: 24, fps: 12, loop: true, motion: {}, audio: null }
 }
 
-// Keys hold until the next drawing. The editor always receives a private working copy.
+// A drawing holds unless the following key requests node interpolation.
 export function held(track, index) {
   return track.findLast((c) => c.index <= index) ?? empty
+}
+export function drawingAt(track, index, base) {
+  const i = track.findLastIndex((c) => c.index <= index)
+  if (i < 0) return empty
+  const start = track[i],
+    end = track[i + 1]
+  return start.index < index && end?.nodeEase ? tweenCel(start, end, index, base) : start
 }
 export function frameAt({ base, tracks }, index) {
   return {
     ...base,
     layers: base.layers.map((layer, i) => {
-      const { items, dividers, parts } = held(tracks[i], index)
+      const { items, dividers, parts } = drawingAt(tracks[i], index, base)
       return { ...layer, items, ...(dividers?.length && { dividers }), ...(parts?.length && { parts }) }
     }),
   }
 }
 
+// Render-only frames from one immutable movie. Retain just the last exposure.
+// Compare after motion so even a held cel follows camera and opacity keys.
+export function playbackFrames(movie) {
+  let lastIndex, previous, picture
+  return (index) => {
+    if (index === lastIndex) return picture
+    const doc = motionDoc(frameAt(movie, index), movie.motion, index)
+    lastIndex = index
+    if (
+      previous &&
+      doc.layers.every((layer, i) => {
+        const old = previous.layers[i]
+        return (
+          layer.items === old.items && layer.visible === old.visible && layer.opacity === old.opacity
+        )
+      })
+    )
+      return picture
+    previous = doc
+    picture = withoutWorkOnlyPhotos(doc)
+    return picture
+  }
+}
+
 function put(track, cel) {
   return [...track.filter((c) => c.index !== cel.index), cel].sort((a, b) => a.index - b.index)
+}
+
+const validEntrance = (value) => typeof value === 'string' && Object.hasOwn(entrances, value)
+
+// The destination owns the transition from its immediate predecessor.
+// A new span on a held frame pins its start, leaving earlier timing intact.
+export function nodeMotion(movie, row, from, to, mode, entrance) {
+  const track = movie.tracks[row]
+  if (
+    !track ||
+    !Number.isInteger(from) ||
+    !Number.isInteger(to) ||
+    from < 0 ||
+    from >= movie.count ||
+    to <= from ||
+    to >= maxFrames ||
+    !validNodeEase(mode) ||
+    (entrance !== undefined && !validEntrance(entrance))
+  )
+    return movie
+  const source = held(track, from)
+  const next = track.find((c) => c.index > from)
+  if (next && next.index < to) return movie
+  const existing = next?.index === to
+  entrance ??= existing && next.nodeEase ? (next.entrance ?? 'cut') : 'fade'
+  if (existing) {
+    if ((source.index ?? 0) !== from) return movie
+    if (
+      JSON.stringify(next.nodeEase ?? 'hold') === JSON.stringify(mode) &&
+      (mode === 'hold' || (next.entrance ?? 'cut') === entrance)
+    )
+      return movie
+  } else if (mode === 'hold' || next?.nodeEase || to - from < 2) {
+    return movie
+  }
+  const tracks = movie.tracks.slice()
+  const start =
+    source.index === from
+      ? track
+      : put(track, { ...source, index: from, nodeEase: undefined, entrance: undefined })
+  const dest = existing ? next : source
+  tracks[row] = put(start, {
+    ...dest,
+    index: to,
+    nodeEase: mode === 'hold' ? undefined : mode,
+    entrance: mode === 'hold' ? undefined : entrance,
+  })
+  return { ...movie, tracks, count: Math.max(movie.count, to + 1) }
+}
+
+// A newly painted in-between already includes the original position at that
+// time. Keep one arc or one cut across the two shorter spans.
+function putDrawing(track, cel) {
+  const ease = cel.nodeEase
+  if (ease?.type !== 'jump' && ease?.type !== 'step') return put(track, cel)
+  const start = held(track, cel.index)
+  if (start.index === cel.index) return put(track, cel)
+  const end = track.find((c) => c.index > cel.index)
+  const from = start.index,
+    to = end.index
+  function part(a, b) {
+    if (ease.type === 'jump') {
+      // The deviation of a parabola from its chord scales with duration squared.
+      const height = ease.height * ((b - a) / (to - from)) ** 2
+      return { type: 'jump', height: Math.max(0.001, +height.toFixed(3)) }
+    }
+    const cut = stepFrame(from, to, ease.at)
+    // Round down to the dialog's 0.1% resolution so we never miss the cut frame.
+    const at = cut > a && cut <= b ? Math.floor((1000 * (cut - a)) / (b - a)) / 1000 : 1
+    return { type: 'step', at }
+  }
+  const updated = put(track, { ...end, nodeEase: part(cel.index, to) })
+  return put(updated, { ...cel, nodeEase: part(from, cel.index) })
 }
 
 // Only fork cels whose actual artwork changed. A layer rename, lock or reorder
@@ -51,7 +158,7 @@ export function capture(movie, doc, index) {
   const prior = new Map(movie.base.layers.map((layer, i) => [layer.id, movie.tracks[i]]))
   const tracks = doc.layers.map((layer) => {
     const track = prior.get(layer.id) ?? []
-    const before = held(track, index)
+    const before = drawingAt(track, index, movie.base)
     const byId = new Map(before.items.map((item) => [item.id, item]))
     const items = layer.items.map((item) => {
       const saved = byId.get(item.id)
@@ -70,7 +177,14 @@ export function capture(movie, doc, index) {
     )
       return track
     changed = true
-    return put(track, { index, items, dividers: dividers?.slice(), parts: structuredClone(parts) })
+    return putDrawing(track, {
+      index,
+      items,
+      dividers: dividers?.slice(),
+      parts: structuredClone(parts),
+      ...(before.index === index &&
+        before.nodeEase && { nodeEase: before.nodeEase, entrance: before.entrance }),
+    })
   })
   if (!changed) return movie
   // A photo marked for reference must also disappear from earlier frames.
@@ -96,8 +210,9 @@ export function editCel(movie, layerIndex, index, action) {
     tracks[layerIndex] = track.filter((c) => c.index !== index)
     if (track.length === tracks[layerIndex].length) return movie
   } else {
-    const source = action === 'duplicate' ? held(track, index - 1) : empty
-    tracks[layerIndex] = put(track, { ...source, index })
+    const { items, dividers, parts } =
+      action === 'duplicate' ? drawingAt(track, index - 1, movie.base) : empty
+    tracks[layerIndex] = put(track, { items, dividers, parts, index })
   }
   return { ...movie, tracks, count: Math.max(movie.count, index + 1) }
 }
@@ -166,11 +281,20 @@ export function readAnimation(data) {
   const clean = metadata(readDrawing(base))
   const drawings = tracks.map((track, i) => {
     check(Array.isArray(track) && track.length <= count)
-    return track.map(({ index, items, parts, dividers }, j) => {
+    return track.map(({ index, items, parts, dividers, nodeEase, entrance }, j) => {
+      check(nodeEase === undefined || (nodeEase !== 'hold' && validNodeEase(nodeEase)))
+      check(entrance === undefined || (nodeEase && validEntrance(entrance)))
       check(Number.isInteger(index) && index >= 0 && index < count && (!j || index > track[j - 1].index))
       const layer = { ...clean.layers[i], items, parts, dividers }
       const cel = readDrawing({ ...clean, layers: [layer] }).layers[0]
-      return { index, items: cel.items, parts: cel.parts, dividers: cel.dividers }
+      return {
+        index,
+        items: cel.items,
+        parts: cel.parts,
+        dividers: cel.dividers,
+        ...(nodeEase && { nodeEase }),
+        ...(entrance && { entrance }),
+      }
     })
   })
   return { version, base: clean, tracks: drawings, count, fps, loop, motion, audio }

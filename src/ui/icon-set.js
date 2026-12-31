@@ -3,6 +3,7 @@ export {
   MessageCircle,
   Cat,
   WandSparkles,
+  Spline,
   BookOpen,
   Mountain,
   Library,

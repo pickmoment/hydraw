@@ -209,7 +209,8 @@ test.describe('touch watercolor', () => {
       }
     }
     await expect.poll(() => blue(page)).toBeGreaterThan(10)
-    await page.waitForSelector('#status[title*=저장됨]')
+    // The narrow layout hides the status badge while autosave still updates its title.
+    await expect(page.locator('#status')).toHaveAttribute('title', /자동 저장됨/)
     await page.reload()
     await expect.poll(() => blue(page)).toBeGreaterThan(10)
   })

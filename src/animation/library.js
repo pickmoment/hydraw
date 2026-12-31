@@ -4,7 +4,7 @@ import { project } from '../scene/model.js'
 import { createAnimation, readAnimation, frameAt } from './model.js'
 import { projectLauncher, exampleCard, emptyLibrary } from '../ui/project-launcher.js'
 import { render } from '../scene/render.js'
-import { bounce } from './sample.js'
+import { bounce, smile } from './sample.js'
 
 // Keep a small listing separate from the editable data so opening the gallery
 // never loads every soundtrack, photo and vector drawing into memory.
@@ -63,7 +63,9 @@ export function animationLibrary({ modal, dialog, state }, drawing, mode, start)
     setup: sizeFields(drawing),
     actions: `<button class="primary" id="animationBlank">${icon('FilePlus2', 17)}빈 캔버스로 시작</button>
       <button class="soft" id="animateDrawing" title="현재 그림의 레이어를 복사합니다. 원본은 그대로 남아요.">${icon('Layers', 17)}현재 그림으로 시작</button>`,
-    examples: exampleCard('id="animationSample"', '통통 튀는 공', '16프레임 · 12 fps'),
+    examples:
+      exampleCard('id="animationSample"', '통통 튀는 공', '16프레임 · 12 fps') +
+      exampleCard('id="nodeSample"', '활짝 웃는 공', '노드 모션 · 24프레임'),
     library: `<input type="file" hidden accept=".hydraw-anim" id="animationFile">
       <div class="animation-list launcher-list">목록을 불러오는 중…</div>`,
   })
@@ -80,6 +82,9 @@ export function animationLibrary({ modal, dialog, state }, drawing, mode, start)
   const sample = bounce()
   render(frameAt(sample, 3), find('#animationSample canvas'), { s: 0.24 })
   find('#animationSample').onclick = () => open(sample)
+  const expression = smile()
+  render(frameAt(expression, 6), find('#nodeSample canvas'), { s: 0.24 })
+  find('#nodeSample').onclick = () => open(expression)
   const blank = find('#animationBlank')
   bindSize(modal, () => {})
   blank.onclick = () => {

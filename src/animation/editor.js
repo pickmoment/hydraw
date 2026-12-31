@@ -6,18 +6,20 @@ import {
   createAnimation,
   capture,
   editCel,
+  nodeMotion,
   changeLength,
-  frameAt,
+  playbackFrames,
   maxFrames,
   rates,
 } from './model.js'
 import { animationLibrary, downloadAnimation, saveAnimation } from './library.js'
-import { motionDoc, openMotion } from './motion.js'
-import { withoutWorkOnlyPhotos } from '../scene/photo-mode.js'
+import { openMotion } from './motion.js'
+import { openNodeMotion } from './node-dialog.js'
+import { createOutside, drawingExtent } from './outside.js'
 import { createTimeline } from './timeline.js'
-import { render } from '../scene/render.js'
+import { createFrameRenderer } from '../scene/render.js'
 import { layerEditable } from '../scene/hierarchy.js'
-import { pendingImages } from '../scene/raster.js'
+import { createGhostPainter, onionSettings, saveOnionSettings } from './onion.js'
 
 export function openAnimation(context) {
   const session = context.animationSession
@@ -44,11 +46,15 @@ function edit(context, initial, revision, session = {}) {
   }
   const history = session.history ?? new AnimationHistory(initial)
   const timeline = createTimeline(send, input.reflow)
+  const paintThumbnail = createFrameRenderer()
+  const outside = createOutside()
   const ghost = document.createElement('canvas')
+  const drawGhost = createGhostPainter(ghost)
   ghost.id = 'animation-ghost'
   ghost.ariaHidden = 'true'
   document.querySelector('#art').after(ghost)
   let onion = session.onion ?? false,
+    onionRange = session.onionRange ?? onionSettings(),
     lastLayer,
     pending,
     saved = session.history ? session.saved : revision || session.blank ? initial : null
@@ -63,6 +69,7 @@ function edit(context, initial, revision, session = {}) {
   const editor = (state.animation = {
     history,
     send,
+    paintOutside: outside.paint,
     syncLayer() {
       if (state.animation === editor && lastLayer !== state.pin) refresh()
     },
@@ -108,6 +115,7 @@ function edit(context, initial, revision, session = {}) {
   function refresh() {
     const { movie, index } = history
     const { base, tracks, count, fps, loop, motion } = movie
+    const frame = playbackFrames(movie)
     lastLayer = state.pin
     timeline.render({
       doc: state.doc,
@@ -116,18 +124,17 @@ function edit(context, initial, revision, session = {}) {
       fps,
       loop,
       onion,
+      onionRange,
       motion,
       layerId: lastLayer,
-      tracks: Object.fromEntries(
-        base.layers.map((layer, i) => [layer.id, tracks[i].map((c) => c.index)]),
-      ),
+      tracks: Object.fromEntries(base.layers.map((layer, i) => [layer.id, tracks[i]])),
       movie,
       thumbnail(canvas, t) {
-        const doc = withoutWorkOnlyPhotos(motionDoc(frameAt(movie, t), motion, t))
-        render(doc, canvas, { s: Math.min(136 / doc.width, 82 / doc.height) })
+        const doc = frame(t)
+        paintThumbnail(doc, canvas, { s: Math.min(136 / doc.width, 82 / doc.height) })
       },
     })
-    drawGhost(ghost, onion, movie, index, lastLayer)
+    drawGhost(onion && onionRange, movie, index, lastLayer)
   }
   function show(id) {
     if (parts.isOpen()) parts.close()
@@ -180,11 +187,12 @@ function edit(context, initial, revision, session = {}) {
           !confirm('자동 저장되지 않은 변경이 있습니다. 파일로 저장하지 않고 나갈까요?')
         )
           return
-        context.animationSession = { history, revision, onion, tool: state.tool, saved }
+        context.animationSession = { history, revision, onion, onionRange, tool: state.tool, saved }
         window.removeEventListener('beforeunload', guard)
         close()
         state.animation = null
         ghost.remove()
+        outside.remove()
         timeline.destroy()
         displayDoc(original.doc, original.tool, false)
         Object.assign(state, original)
@@ -222,6 +230,15 @@ function edit(context, initial, revision, session = {}) {
       case 'onion':
         onion = !onion
         return refresh()
+      case 'onionRange':
+        onionRange = { ...onionRange, ...value }
+        saveOnionSettings(onionRange)
+        onion = true
+        return refresh()
+      case 'outside':
+        context.tool('transform')
+        input.fitPoints(drawingExtent(state.doc))
+        return notify('화면 밖의 흐린 그림도 선택하고 옮길 수 있어요.')
       case 'loop':
         return change({ ...movie, loop: !loop })
       case 'fps':
@@ -255,6 +272,13 @@ function edit(context, initial, revision, session = {}) {
           return
         return change(editCel(movie, row, t, action), t)
       }
+      case 'nodes':
+        if (!layerEditable(state.currentLayer)) return notify('레이어를 표시하고 잠금을 해제하세요.')
+        return openNodeMotion(context, track, index, fps, (from, to, mode, copy, entrance) => {
+          const next = nodeMotion(movie, row, from, to, mode, entrance)
+          if (next === movie) return
+          change(next, copy ? to : index)
+        })
       case 'motion':
         return openMotion({
           doc: history.get(),
@@ -271,7 +295,8 @@ function edit(context, initial, revision, session = {}) {
           const { openOutput } = await import('./output.js')
           if (state.animation !== editor || movie !== history.movie || modal.open) return
           await openOutput({
-            frameAt: (t) => motionDoc(frameAt(movie, t), motion, t),
+            frameAt: playbackFrames(movie),
+            tracks: movie.tracks,
             count,
             fps,
             name: base.name,
@@ -287,49 +312,5 @@ function edit(context, initial, revision, session = {}) {
           notify('재생 화면을 열지 못했어요.')
         }
     }
-  }
-}
-
-// Separate canvas keeps the tinted neighbours out of colour picking and export.
-async function drawGhost(canvas, enabled, movie, index, id) {
-  const token = (canvas.requestId = Symbol())
-  canvas.hidden = true
-  if (!enabled) return
-  const { base, tracks } = movie
-  const row = base.layers.findIndex((l) => l.id === id)
-  if (row < 0 || !base.layers[row].visible) return
-  const track = tracks[row]
-  const neighbors = [
-    [track.findLast((c) => c.index < index), '#3377fa'],
-    [track.find((c) => c.index > index), '#e34276'],
-  ]
-  const s = Math.min(1, 1600 / Math.max(base.width, base.height))
-  canvas.width = Math.ceil(base.width * s)
-  canvas.height = Math.ceil(base.height * s)
-  const ctx = canvas.getContext('2d')
-  ctx.globalAlpha = 0.28
-  const active = frameAt(movie, index).layers[row]
-  // Keep the current ink crisp wherever the drawings overlap.
-  for (const [cel, color] of [...neighbors, [active, null]]) {
-    if (!cel?.items.length) continue
-    const items = cel.items.filter((i) => !i.workOnly)
-    await Promise.all(pendingImages(items))
-    if (token !== canvas.requestId || !canvas.isConnected) return
-    const tile = document.createElement('canvas')
-    render({ ...base, board: undefined, layers: [{ ...base.layers[row], clip: false, items }] }, tile, {
-      s,
-      transparent: true,
-    })
-    if (color) {
-      const g = tile.getContext('2d')
-      g.globalCompositeOperation = 'source-in'
-      g.fillStyle = color
-      g.fillRect(0, 0, tile.width, tile.height)
-    } else {
-      ctx.globalAlpha = 1
-      ctx.globalCompositeOperation = 'destination-out'
-    }
-    ctx.drawImage(tile, 0, 0)
-    canvas.hidden = false
   }
 }

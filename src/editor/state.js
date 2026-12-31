@@ -78,6 +78,7 @@ export function createState(doc) {
     nodeScaleStep: 1,
     cutIndex: 0,
     allHandles: false,
+    autoMergeNodes: false,
     simplify: 40,
     mode: 'move',
     sym: false,

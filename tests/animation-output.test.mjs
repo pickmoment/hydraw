@@ -27,6 +27,18 @@ test('GIF preserves frame order, loop mode and timing at fractional frame delays
   }
 })
 
+test('reusing GIF palettes on holds preserves all frames and fractional delays byte-for-byte', async () => {
+  const full = gifSequence(24, true),
+    cached = gifSequence(24, true)
+  for (let i = 0; i < 24; i++) {
+    const image = { data: Uint8ClampedArray.of(i < 12 ? 50 : 180, 0, 0, 255), width: 1, height: 1 }
+    full.add(image)
+    if (i % 12) cached.repeat()
+    else cached.add(image)
+  }
+  assert.deepEqual(await cached.finish().arrayBuffer(), await full.finish().arrayBuffer())
+})
+
 test('long WebM timelines restart signed 16-bit block timecodes on key frames', () => {
   const chunks = Array.from({ length: 600 }, (_, i) => ({
     time: Math.round((i * 1000) / 6),

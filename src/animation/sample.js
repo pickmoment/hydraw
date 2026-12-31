@@ -1,6 +1,42 @@
 import { project } from '../scene/model.js'
-import { dot, layer, line, oval, paint, white } from '../artwork/shapes.js'
+import { dot, layer, line, oval, paint, path, white } from '../artwork/shapes.js'
 import { createAnimation } from './model.js'
+
+export function smile() {
+  const ink = '#30304b'
+  const ball = layer(
+    '얼굴',
+    oval(600, 788, 204, 24, '#d6d3ed'),
+    oval(600, 428, 304, 304, '#ff8059', ink, 20),
+    oval(495, 234, 78, 30, '#ffb090'),
+    oval(414, 486, 38, 22, '#ed584c'),
+    oval(786, 486, 38, 22, '#ed584c'),
+  )
+  const face = layer(
+    '눈과 입',
+    line('M440 418C445 418 478 418 483 418', 26, ink),
+    line('M717 418C722 418 755 418 760 418', 26, ink),
+    path('M500 488C562 486 638 486 700 488C638 496 562 496 500 488Z', ink, ink, 14),
+  )
+  const movie = createAnimation(project({ layers: [ball, face] }))
+  movie.base.name = '활짝 웃는 공'
+  movie.base.bg = '#f7f6fc'
+  movie.base.layers[0].locked = true
+  const [rest] = movie.tracks[1]
+  const smiling = [
+    'M438 423C450 373 501 373 516 423',
+    'M684 423C699 373 750 373 762 423',
+    'M500 452C562 476 638 476 700 452C688 612 512 612 500 452Z',
+  ]
+  const items = rest.items.map((item, i) => ({ ...item, d: smiling[i] }))
+  movie.tracks[1] = [
+    rest,
+    { index: 6, items, nodeEase: 'smooth' },
+    { index: 12, items },
+    { ...rest, index: 18, nodeEase: 'smooth' },
+  ]
+  return movie
+}
 
 export function bounce() {
   const ink = '#30304b'

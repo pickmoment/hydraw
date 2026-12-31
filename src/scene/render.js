@@ -19,22 +19,22 @@ function overlaps(a, b) {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 }
 
-function paintLayer(doc, l, s, keep, eraser) {
+function paintLayer(doc, l, s, cache, eraser) {
   const preview = eraser?.items
-  const views = l.items.map(evaluate)
   const { width, height } = doc
-  const old = keep && tiles.get(l.id)
+  const old = cache?.get(l.id)
   const sameSize = old && old.width === width && old.height === height && old.scale === s
-  if (
+  const reusable =
     sameSize &&
     old.board === doc.board &&
     old.look === doc.look &&
     old.lookStrength === doc.lookStrength &&
-    !preview &&
-    old.views &&
-    old.views.length === views.length &&
-    old.views.every((v, k) => v === views[k])
-  )
+    !preview
+  // Only animation snapshots have immutable item arrays. The live editor
+  // still checks individual views for in-place edits and eraser previews.
+  if (reusable && old.items === l.items) return old.canvas
+  const views = l.items.map(evaluate)
+  if (reusable && old.views?.length === views.length && old.views.every((v, k) => v === views[k]))
     return old.canvas
   const c = sameSize ? old.canvas : bitmap(s, doc)
   const ctx = c.getContext('2d')
@@ -67,9 +67,10 @@ function paintLayer(doc, l, s, keep, eraser) {
     for (const stroke of preview) drawItem(ctx, stroke)
     ctx.restore()
   }
-  if (keep)
-    tiles.set(l.id, {
-      views: preview ? null : views,
+  if (cache)
+    cache.set(l.id, {
+      views: cache === tiles && !preview ? views : null,
+      items: cache === tiles ? null : l.items,
       board: doc.board,
       look: doc.look,
       lookStrength: doc.lookStrength,
@@ -99,6 +100,22 @@ function withStroke(doc, layer, canvas, items) {
   ctx.globalCompositeOperation = 'source-over'
   drawStroke(ctx, doc, items)
   return preview
+}
+
+// One private pool per animation consumer. Never displace editor/pen tiles or
+// retain an entire movie's worth of full-resolution intermediate bitmaps.
+export function createFrameRenderer() {
+  const frameTiles = new Map()
+  let width, height
+  return (doc, target, options = {}) => {
+    const size = pixelSize(options.s ?? 1, doc)
+    if (size.width !== width || size.height !== height) {
+      frameTiles.clear()
+      width = size.width
+      height = size.height
+    }
+    return render(doc, target, { ...options, frameTiles })
+  }
 }
 
 export function render(doc, target, options = {}) {
@@ -145,7 +162,15 @@ export function render(doc, target, options = {}) {
     let canvas = settled?.get(l)
     if (!canvas) {
       const layer = live ? { ...l, items: l.items.slice(0, -pen.items.length) } : l
-      canvas = paintLayer(doc, layer, s, keep, eraser?.layer === l ? eraser : null)
+      const pool = options.frameTiles
+      const keepFrame = pool && (pool.has(l.id) || (pool.size + 1) * w * h <= 8_000_000)
+      canvas = paintLayer(
+        doc,
+        layer,
+        s,
+        keep ? tiles : keepFrame ? pool : null,
+        eraser?.layer === l ? eraser : null,
+      )
       settled?.set(l, canvas)
     }
     const direct = live && l === layers.at(-1) && !l.clip && l.opacity === 1 && l.blend === 'normal'

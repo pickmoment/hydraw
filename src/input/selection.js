@@ -91,7 +91,7 @@ export function createSelection(
     }
     if (isNodeMode(s.mode) && handle?.n) {
       const chosen = s.nodeEdit.selected
-      const toggle = e.shiftKey && handle.t === 'node'
+      const toggle = (e.shiftKey || s.nodeEdit.multi) && handle.t === 'node'
       if (toggle && chosen.has(handle.n)) chosen.delete(handle.n)
       else {
         if (!toggle && !chosen.has(handle.n)) chosen.clear()

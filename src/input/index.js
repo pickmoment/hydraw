@@ -24,6 +24,7 @@ import { snapPoint } from '../geometry/divider-snap.js'
 import { guideAssist } from '../geometry/divider-section.js'
 import { placeVanishingPoint } from './perspective.js'
 import { isNodeMode } from '../scene/node-edit.js'
+import { mergeDroppedNode } from '../scene/node-merge.js'
 import { hit } from '../scene/hit-test.js'
 import { toggleFace, paintFaces } from '../scene/selected-paint.js'
 import { isPen } from '../scene/source.js'
@@ -326,7 +327,19 @@ export function setupInput({
       if (s.picking === 'origin') moveOrigin(p)
       return
     }
-    const margin = e.target !== art && !guides.handles.some((h) => dist(p, h.p) < 12 / view.s)
+    // Keep empty workspace available for panning while off-canvas artwork
+    // uses the same hit testing and selection gestures as the paper.
+    const margin =
+      e.target !== art &&
+      !guides.handles.some((h) => dist(p, h.p) < 12 / view.s) &&
+      !(
+        s.animation &&
+        s.tool === 'transform' &&
+        !s.picking &&
+        !s.hand &&
+        !space &&
+        (guides.insideFrame(p) || hit(s.doc, p, null, true, 4 / view.s, true))
+      )
     if (e.button === 1 || space || s.hand || margin) {
       // Defer a workspace click until release so panning and pinching keep the current tool.
       const canClick = e.button === 0 && !space && margin
@@ -747,6 +760,13 @@ export function setupInput({
         s.nodeEdit.selected.clear()
         s.nodeEdit.selected.add(drag.handle.n)
       }
+      if (
+        drag.t === 'node' &&
+        drag.lastNodePoint &&
+        s.autoMergeNodes &&
+        mergeDroppedNode(s.nodeEdit, view.s)
+      )
+        notify('겹친 노드를 합쳤어요.')
       if (drag.t === 'pen') drawing.finish(drag)
       if (drag.eraser) {
         const layer = drag.eraser.layer
@@ -890,6 +910,7 @@ export function setupInput({
       if (finger.active || touchCursor.active) cancel()
     },
     fit,
+    fitPoints,
     fitSelection,
     zoom,
     overlay,

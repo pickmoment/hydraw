@@ -6,6 +6,65 @@ import paper from 'paper'
 import { editSelection } from '../src/scene/selection.js'
 import { penDefaults } from '../src/geometry/pen-style.js'
 import { refresh } from '../src/scene/source.js'
+import { canMergeNodes, mergeNodes, mergeDroppedNode, mergeOverlaps } from '../src/scene/node-merge.js'
+
+test('merging two nodes keeps the outer tangent vectors, holes and selection', () => {
+  const item = {
+    d: 'M0 0C2 0 8 3 10 5L20 15C23 19 28 10 30 0Z M5 5H8V9Z',
+    contourFills: ['red', 'blue'],
+  }
+  const edit = nodeEdit({}, item)
+  const [outer, hole] = edit.contours
+  edit.selected.add(outer.nodes[2]).add(outer.nodes[1])
+  assert.ok(mergeNodes(edit))
+  assert.deepEqual([...edit.selected], [{ x: 15, y: 10, inX: 13, inY: 8, outX: 18, outY: 14 }])
+  assert.equal(outer.nodes.length, 3)
+  assert.equal(edit.contours[1], hole)
+  assert.deepEqual(editablePath(item.d), edit.contours)
+  edit.selected.add(outer.nodes[0])
+  assert.equal(mergeNodes(edit), false)
+})
+
+test('joining open ends closes a loop or connects reversed subpaths without branches', () => {
+  const item = { d: 'M0 0V10H20V2' }
+  const edit = nodeEdit({}, item)
+  const nodes = edit.contours[0].nodes
+  edit.selected.add(nodes[0]).add(nodes[2])
+  assert.equal(canMergeNodes(edit), false)
+  edit.selected.delete(nodes[2])
+  edit.selected.add(nodes[3])
+  assert.ok(mergeNodes(edit))
+  assert.equal(item.d, 'M10 1L0 10L20 10Z')
+  const split = nodeEdit({}, { d: 'M10 0C8 4 2 4 0 0 M30 0C28 3 22 3 20 0' })
+  split.selected.add(split.contours[0].nodes[0]).add(split.contours[1].nodes[1])
+  assert.ok(mergeNodes(split))
+  assert.equal(split.item.d, 'M0 0C2 4 13 4 15 0C17 3 28 3 30 0')
+})
+
+test('cleanup combines repeated points and open seams while keeping real curves and crossings', () => {
+  const edit = nodeEdit(
+    {},
+    { d: 'M0 0H10H10H10L10 20H0V0 M110 0H100 M110 0H120 M120 0H130 M200 0C210 10 220 10 200 0L230 0' },
+  )
+  assert.equal(mergeOverlaps(edit), 5)
+  assert.equal(
+    edit.item.d,
+    'M0 0L10 0L10 20L0 20ZM100 0L110 0L120 0L130 0M200 0C210 10 220 10 200 0L230 0',
+  )
+  assert.equal(mergeOverlaps(edit), 0)
+  const crossing = nodeEdit({}, { d: 'M0 0L10 10L0 20L20 20L10 10L20 0' })
+  assert.equal(mergeOverlaps(crossing), 0)
+})
+
+test('merging on drop uses screen distances and only edits the selected cut', () => {
+  const item = { d: 'M1 1H10V20Z', m: [4, 0, 0, 2, 50, 40], cuts: ['M0 0H1H20V20Z', 'M0 0H1H20V20Z'] }
+  const edit = nodeEdit({ mode: 'cuts', cutIndex: 1 }, item)
+  edit.selected.add(edit.contours[0].nodes[1])
+  assert.equal(mergeDroppedNode(edit, 2), false)
+  assert.ok(mergeDroppedNode(edit, 1))
+  assert.equal(item.d, 'M1 1H10V20Z')
+  assert.deepEqual(item.cuts, ['M0 0H1H20V20Z', 'M0 0L20 0L20 20Z'])
+})
 
 function nodeState(item, mode = 'nodes') {
   return {

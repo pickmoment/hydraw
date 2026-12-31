@@ -82,6 +82,21 @@ test('translation, opacity, vector tint and cuts are sampled without mutating th
   assert.deepEqual(doc, before)
 })
 
+test('layer and camera keys both use custom timing without changing the initial pose', () => {
+  const ease = [0, 1, 0, 1]
+  const motion = {
+    tracks: [
+      track('arm', [key(0, { ease }), key(8, { x: 80 })]),
+      track('camera', [key(0, { ease }), key(8, { y: 40 })]),
+    ],
+  }
+  assert.equal(validMotion(motion, 9), true)
+  assert.deepEqual(motionDoc(doc, motion, 1).layers[0].items[0].m, [1, 0, 0, 1, 72, -32])
+  assert.deepEqual(layer.items[0].m, [1, 0, 0, 1, 2, 3])
+  ease[0] = -1
+  assert.equal(validMotion(motion, 9), false)
+})
+
 test('a parent rotates its child about the joint before camera zoom and pan', () => {
   const motion = {
     tracks: [

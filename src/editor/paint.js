@@ -35,6 +35,7 @@ export function createPainter(state, art) {
         : state.doc
       const preview = state.washPreview?.(doc) ?? doc
       render(preview, art, { s, keep: true, eraser, pen })
+      state.animation?.paintOutside(preview, state.view)
     })
   }
 
