@@ -7,6 +7,7 @@ import { bindCanvas } from './gestures.js'
 import { inspectView } from './inspector.js'
 import { command } from './commands.js'
 import { createReel } from './reel.js'
+import { bookSnapshots } from './snapshots.js'
 import './reel.css'
 
 export function editBook(book, images, db, session, state, onHome, editDrawing, switchMode, fresh) {
@@ -58,13 +59,19 @@ export function editBook(book, images, db, session, state, onHome, editDrawing, 
       return this.page.panels[this.pi]
     },
     get item() {
-      return this.panel.items.find((i) => i.id === this.id)
+      if (this.id) return this.panel.items.find((i) => i.id === this.id)
     },
   }
+  const snapshots = bookSnapshots(book)
+  let stripDirty = true
   const api = {
     pageTemplate: (entry) => designPage(s, api, entry.kind, entry),
     editDrawing: () => act('editDrawing'),
-    invalidate: () => reel?.update(),
+    invalidate() {
+      snapshots.invalidate()
+      stripDirty = true
+      reel?.update()
+    },
     images,
     session,
     state,
@@ -84,14 +91,17 @@ export function editBook(book, images, db, session, state, onHome, editDrawing, 
     select,
     navigate,
     browse(index, inline = false) {
-      navigate(index, inline)
+      navigate(index, { inline, browsing: true })
       // Browsing is not a separate edit. Undo the next change on the page
       // the artist actually entered, even if they arrived by scrolling.
       Object.assign(history[cursor], { index, pi: 0, id: null })
       refresh()
     },
     paint,
-    refresh,
+    refreshSelection() {
+      inspect()
+      gestures.overlay()
+    },
     inspect,
     renderPage: (i, scale = 1) => drawPage(document.createElement('canvas'), book, i, images, scale),
     reference(item) {
@@ -213,15 +223,18 @@ export function editBook(book, images, db, session, state, onHome, editDrawing, 
   let cursor = -1,
     lastField,
     lastChange = 0
-  function record() {
-    // Image pixels are immutable, shared by undo states, and pruned on disk.
-    const { assets, ...rest } = book
+  function record(changed) {
     const active = document.activeElement
     const field = active?.matches('input,textarea') ? active : null
     const now = Date.now()
     if (!field || lastField !== field || now - lastChange > 900 || cursor !== history.length - 1)
       cursor++
-    history.splice(cursor, Infinity, { data: structuredClone(rest), index: s.index, pi: s.pi, id: s.id })
+    history.splice(cursor, Infinity, {
+      data: snapshots.capture(changed),
+      index: s.index,
+      pi: s.pi,
+      id: s.id,
+    })
     if (history.length > 45) {
       history.shift()
       cursor--
@@ -234,7 +247,7 @@ export function editBook(book, images, db, session, state, onHome, editDrawing, 
     if (!entry) return
     cursor += dir
     lastField = null
-    Object.assign(book, structuredClone(entry.data))
+    snapshots.restore(entry.data)
     title.value = book.title
     updateTitle()
     navigate(entry.index)
@@ -244,7 +257,7 @@ export function editBook(book, images, db, session, state, onHome, editDrawing, 
     refresh()
   }
   function commit(full = true) {
-    record()
+    record(s.page)
     schedule()
     if (full) refresh()
     else {
@@ -253,11 +266,12 @@ export function editBook(book, images, db, session, state, onHome, editDrawing, 
       buttons()
     }
   }
-  function navigate(index, inline = false) {
+  function navigate(index, { inline = false, browsing = false } = {}) {
     s.index = index
     s.pi = 0
     if (!reel) s.zoom = 1
-    reel?.update(!inline)
+    if (!browsing) stripDirty = true
+    reel?.update({ reveal: !inline, rebuild: !browsing })
     select(null)
   }
   function showPanel(name) {
@@ -275,6 +289,7 @@ export function editBook(book, images, db, session, state, onHome, editDrawing, 
     side.scrollTop = 0
     showPanel(options ? 'options' : null)
   }
+  let onion
   function paint() {
     if (!el.open) return
     const { page, index } = s
@@ -293,11 +308,15 @@ export function editBook(book, images, db, session, state, onHome, editDrawing, 
     drawPage(canvas, book, index, images, scale)
     if (s.onion && index) {
       const ctx = canvas.getContext('2d')
+      const previous = history[cursor].data.pages[index - 1]
+      if (onion?.page !== previous || onion.scale !== scale || onion.index !== index)
+        onion = { page: previous, index, scale, canvas: api.renderPage(index - 1, scale) }
+      ctx.save()
       ctx.resetTransform()
       ctx.globalAlpha = 0.24
-      const prev = api.renderPage(index - 1, scale)
-      ctx.drawImage(prev, 0, 0, canvas.width, canvas.height)
-    }
+      ctx.drawImage(onion.canvas, 0, 0, canvas.width, canvas.height)
+      ctx.restore()
+    } else onion = null
     gestures.overlay()
   }
   function thumbnail(i) {
@@ -341,7 +360,7 @@ export function editBook(book, images, db, session, state, onHome, editDrawing, 
   function refresh() {
     inspect()
     paint()
-    const old = strip.querySelector('.active')?.dataset.page
+    const old = strip.querySelector('.active')
     const rebuild = strip.children.length !== book.pages.length
     if (rebuild) {
       thumbs.disconnect()
@@ -352,19 +371,27 @@ export function editBook(book, images, db, session, state, onHome, editDrawing, 
         )
         .join('')
     }
-    for (let i = 0; i < book.pages.length; i++) {
-      const row = strip.children[i]
-      row.classList.toggle('active', i === s.index)
-      const height = book.pages[i].height
-      const factor = Math.min(110 / book.width, 140 / height)
-      const image = row.querySelector('canvas')
-      image.style.width = book.width * factor + 'px'
-      image.style.height = height * factor + 'px'
-      if (rebuild) thumbs.observe(row)
-      thumbnail(i)
+    const active = strip.children[s.index]
+    if (old !== active) {
+      old?.classList.remove('active')
+      active.classList.add('active')
     }
-    if (el.classList.contains('show-pages') && +old !== s.index)
-      strip.children[s.index].scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    if (stripDirty || rebuild) {
+      for (let i = 0; i < book.pages.length; i++) {
+        const row = strip.children[i]
+        const height = book.pages[i].height
+        const factor = Math.min(110 / book.width, 140 / height)
+        const image = row.querySelector('canvas')
+        image.style.width = book.width * factor + 'px'
+        image.style.height = height * factor + 'px'
+        if (rebuild) thumbs.observe(row)
+        thumbnail(i)
+      }
+      stripDirty = false
+    } else thumbnail(s.index)
+    if (el.classList.contains('show-pages') && old !== active) {
+      active.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
     find('.toon-footer > span').textContent = s.index + 1 + ' / ' + book.pages.length
   }
   let dragIndex
@@ -426,7 +453,9 @@ export function editBook(book, images, db, session, state, onHome, editDrawing, 
   title.oninput = () => {
     book.title = title.value
     updateTitle()
-    commit(false)
+    record()
+    schedule()
+    buttons()
   }
   el.addEventListener(
     'pointerdown',

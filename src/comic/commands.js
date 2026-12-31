@@ -149,11 +149,11 @@ export function command(key, s, api, session, state) {
     case 'select':
     case 'pan':
       api.select(null, !['pan', 'select'].includes(cmd), cmd)
-      api.refresh()
+      api.refreshSelection()
       return
     case 'outline':
       api.select(null, false, 'outline')
-      api.refresh()
+      api.refreshSelection()
       return
     case 'rectangle':
       panel.shape = null
@@ -176,7 +176,7 @@ export function command(key, s, api, session, state) {
       break
     case 'layer':
       api.select(panel.items[value], true)
-      api.refresh()
+      api.refreshSelection()
       return
     case 'allFont':
       api.invalidate()
@@ -196,7 +196,7 @@ export function command(key, s, api, session, state) {
     case 'copyFrame':
       s.clip = clonePanel(panel)
       api.note('컷을 복사했어요. 다른 컷을 선택해 붙여넣으세요.')
-      api.refresh()
+      api.refreshSelection()
       return
     case 'pasteFrame':
       if (!s.clip) return

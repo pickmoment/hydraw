@@ -1,27 +1,34 @@
 import { framePath } from './render.js'
 import { clamp, moveDivider, resizeItem, splitPanel, tail, uid } from './model.js'
+import { copyPanels } from './snapshots.js'
 
 const hasTail = (i) => i.type === 'bubble' && !['plain', 'caption'].includes(i.style)
 const relative = (a, b) => ({ x: a.x - b.x, y: a.y - b.y })
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
-function nearStroke(item, q, tolerance) {
-  const points = item.points
-  let a
-  for (const [x, y] of points) {
-    const b = { x: x * item.w, y: y * item.h }
-    a ??= b
-    const dx = b.x - a.x,
-      dy = b.y - a.y
-    const t = clamp(((q.x - a.x) * dx + (q.y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1)
-    if (distance(q, { x: a.x + t * dx, y: a.y + t * dy }) <= tolerance + item.weight / 2) return true
-    a = b
+function nearStroke(item, x, y, radius) {
+  const { w, h, points } = item
+  if (x < -radius || y < -radius || x > w + radius || y > h + radius) return false
+  if (item.flip) x = w - x
+  let ax = points[0][0] * w,
+    ay = points[0][1] * h
+  const limit = radius * radius
+  for (const point of points) {
+    const bx = point[0] * w,
+      by = point[1] * h
+    const dx = bx - ax,
+      dy = by - ay
+    const t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1)
+    if ((x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2 <= limit) return true
+    ax = bx
+    ay = by
   }
   return false
 }
 function hit(item, p, r) {
-  const q = relative(p, item)
-  if (item.type === 'stroke') return nearStroke(item, q, r)
-  return q.x >= 0 && q.y >= 0 && q.x <= item.w && q.y <= item.h
+  const x = p.x - item.x,
+    y = p.y - item.y
+  if (item.type === 'stroke') return nearStroke(item, x, y, r + item.weight / 2)
+  return x >= 0 && y >= 0 && x <= item.w && y <= item.h
 }
 
 export function bindCanvas(canvas, s, api) {
@@ -50,8 +57,10 @@ export function bindCanvas(canvas, s, api) {
   function overlay() {
     const { panel, page, item } = s,
       scale = unit()
-    canvas.width = canvas.parentElement.firstElementChild.width
-    canvas.height = canvas.parentElement.firstElementChild.height
+    const { width, height } = canvas.parentElement.firstElementChild
+    if (canvas.width !== width) canvas.width = width
+    if (canvas.height !== height) canvas.height = height
+    ctx.clearRect(0, 0, width, height)
     ctx.save()
     ctx.scale(canvas.width / s.book.width, canvas.height / page.height)
     ctx.lineWidth = 2 * scale
@@ -84,28 +93,29 @@ export function bindCanvas(canvas, s, api) {
   function divider(q) {
     if (s.tool !== 'frames') return
     const { page, book } = s
+    const tolerance = Math.max(9 * unit(), page.gutter / 2)
     for (const p of page.panels) {
       for (const axis of [0, 1]) {
         const value = p.cell[axis + 2]
         if (value >= 1 || !page.panels.some((y) => y.cell[axis] === value)) continue
         const extent = (axis ? page.height : book.width) - page.margin * 2 + page.gutter
         const offset = page.margin - page.gutter / 2
-        if (
-          Math.abs((axis ? q.y : q.x) - value * extent - offset) < Math.max(9 * unit(), page.gutter / 2)
-        )
+        if (Math.abs((axis ? q.y : q.x) - value * extent - offset) < tolerance)
           return { axis, value, extent, offset, mode: 'divider' }
       }
     }
   }
   function erase(q) {
     const { panel } = s
-    const i = panel.items.findLastIndex(
-      (i) => i.type === 'stroke' && hit(i, relative(q, panel), 6 * unit()),
-    )
+    const point = relative(q, panel)
+    const radius = 6 * unit()
+    const i = panel.items.findLastIndex((i) => i.type === 'stroke' && hit(i, point, radius))
     if (i >= 0) {
       panel.items.splice(i, 1)
       drag.changed = true
+      return true
     }
+    return false
   }
   const inside = (p, q) => ctx.isPointInPath(framePath(p, s.page.radius), q.x - p.x, q.y - p.y)
   canvas.onpointerdown = (e) => {
@@ -117,13 +127,17 @@ export function bindCanvas(canvas, s, api) {
     }
     canvas.focus({ preventScroll: true })
     const q = position(e)
+    const previousPanel = s.pi,
+      previousId = s.id
     let mode = s.tool
-    const handle = handles().find((h) => distance(q, h) < 14 * unit())
+    const scale = unit()
+    const handle = handles().find((h) => distance(q, h) < 14 * scale)
     const boundary = divider(q)
     if (boundary) boundary.original = s.page.panels
-    const bleed = s.page.panels.findLast((p) =>
-      p.items.some((i) => i.overflow && hit(i, relative(q, p), 5 * unit())),
-    )
+    const bleed =
+      mode === 'select' &&
+      !handle &&
+      s.page.panels.findLast((p) => p.items.some((i) => i.overflow && hit(i, relative(q, p), 5 * scale)))
     const p = handle
       ? s.panel
       : (s.tool === 'select' && bleed) || s.page.panels.find((p) => inside(p, q))
@@ -135,23 +149,28 @@ export function bindCanvas(canvas, s, api) {
     else if (handle) mode = handle.mode
     else if (mode === 'frames') mode = 'cut'
     else if (mode === 'select') {
+      const point = relative(q, p)
       const item =
-        p.items.findLast((i) => i.overflow && hit(i, relative(q, p), 5 * unit())) ??
-        p.items.findLast((i) => hit(i, relative(q, p), 5 * unit()) && inside(p, q))
+        p.items.findLast((i) => i.overflow && hit(i, point, 5 * scale)) ??
+        p.items.findLast((i) => hit(i, point, 5 * scale))
       s.id = item?.id
       mode = item ? 'move' : 'select'
     }
     canvas.setPointerCapture(e.pointerId)
     drag = { ...boundary, pointer: e.pointerId, mode, from: q, last: q, base: s.item && { ...s.item } }
-    if (mode === 'pen' || mode === 'outline') drag.points = [relative(q, p)]
-    if (mode === 'erase') erase(q)
-    api.inspect()
-    api.paint()
+    if (mode === 'pen' || mode === 'outline') {
+      const start = relative(q, p)
+      drag.points = [start]
+      drag.path = new Path2D()
+      drag.path.moveTo(start.x, start.y)
+    }
+    if (previousPanel !== s.pi || previousId !== s.id) api.inspect()
+    if (mode === 'erase' && erase(q)) api.paint()
+    else overlay()
   }
   canvas.onpointermove = (e) => {
-    const q = position(e)
     if (!drag) {
-      const d = divider(q)
+      const d = s.tool === 'frames' && divider(position(e))
       canvas.style.cursor = d
         ? d.axis
           ? 'ns-resize'
@@ -164,23 +183,32 @@ export function bindCanvas(canvas, s, api) {
       return
     }
     if (e.pointerId !== drag.pointer) return
-    const { mode, base, from } = drag,
-      { item, panel } = s
+    const { mode } = drag
     if (mode === 'pan') {
       canvas.closest('.toon-stage').scrollBy(drag.x - e.clientX, drag.y - e.clientY)
       drag.x = e.clientX
       drag.y = e.clientY
       return
     }
+    if (mode === 'select' || mode === 'background') return
+    const q = position(e)
     drag.last = q
-    if (mode === 'erase') erase(q)
+    if (mode === 'erase' && !erase(q)) return
     if (mode === 'pen' || mode === 'outline') {
-      const point = relative(q, panel)
-      if (distance(drag.points.at(-1), point) > unit() * 0.5) drag.points.push(point)
+      const point = relative(q, s.panel)
+      if (distance(drag.points.at(-1), point) <= unit() * 0.5) return
+      drag.points.push(point)
+      drag.path.lineTo(point.x, point.y)
     }
+    // Keep every ink and eraser sample, but preview only once per display frame.
+    drag.frame ??= requestAnimationFrame(preview)
+  }
+  function transform() {
+    const { mode, base, from, last: q } = drag
+    const { item, panel } = s
     if (mode === 'divider') {
       const { axis, offset, extent } = drag
-      s.page.panels = structuredClone(drag.original)
+      s.page.panels = copyPanels(drag.original)
       moveDivider(s.book, s.page, axis, drag.value, ((axis ? q.y : q.x) - offset) / extent)
     }
     if (mode === 'move') {
@@ -197,12 +225,19 @@ export function bindCanvas(canvas, s, api) {
       item.tailX = q.x - panel.x - item.x
       item.tailY = q.y - panel.y - item.y
     }
-    if (['divider', 'move', 'resize', 'tail'].includes(mode)) drag.changed = true
+    drag.changed = true
+  }
+  function preview() {
+    const { mode } = drag
+    drag.frame = null
     if (mode === 'pen' || mode === 'outline') {
       overlay()
       previewStroke()
     } else if (mode === 'cut') overlay()
-    else api.paint()
+    else {
+      if (mode !== 'erase') transform()
+      api.paint()
+    }
   }
   function previewStroke() {
     ctx.save()
@@ -212,13 +247,15 @@ export function bindCanvas(canvas, s, api) {
     ctx.strokeStyle = drag.mode === 'outline' ? '#5956ef' : s.pen.color
     ctx.lineCap = ctx.lineJoin = 'round'
     ctx.lineWidth = s.pen.weight
-    ctx.beginPath()
-    for (const q of drag.points) ctx.lineTo(q.x, q.y)
-    ctx.stroke()
+    ctx.stroke(drag.path)
     ctx.restore()
   }
   function finish(e) {
     if (!drag || drag.pointer !== e.pointerId) return
+    if (drag.frame != null) {
+      cancelAnimationFrame(drag.frame)
+      if (['divider', 'move', 'resize', 'tail'].includes(drag.mode)) transform()
+    }
     const { panel, book, page } = s
     if (drag.mode === 'outline' && drag.points.length > 4) {
       const points = drag.points.map((q) => [clamp(q.x / panel.w, 0, 1), clamp(q.y / panel.h, 0, 1)])
@@ -270,7 +307,7 @@ export function bindCanvas(canvas, s, api) {
     const { changed } = drag
     drag = null
     if (changed) api.commit()
-    else api.paint()
+    else overlay()
   }
   canvas.onpointerup = canvas.onlostpointercapture = finish
   canvas.ondblclick = () => {

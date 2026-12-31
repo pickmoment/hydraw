@@ -40,6 +40,18 @@ export function framePath(p, radius) {
   return path
 }
 
+const strokes = new WeakMap()
+function strokePath({ points, w, h }) {
+  const cached = strokes.get(points)
+  if (cached?.w === w && cached.h === h) return cached.path
+  const path = new Path2D()
+  for (const [x, y] of points) path.lineTo(x * w, y * h)
+  const [x, y] = points.at(-1)
+  path.lineTo(x * w + 0.01, y * h)
+  strokes.set(points, { w, h, path })
+  return path
+}
+
 export function paintItem(ctx, item, images) {
   ctx.save()
   ctx.translate(item.x, item.y)
@@ -55,23 +67,23 @@ export function paintItem(ctx, item, images) {
     if (item.blur) ctx.filter = 'blur(' + item.blur + 'px)'
     ctx.drawImage(styled(images.get(item.asset), item.photo), 0, 0, item.w, item.h)
   } else if (item.type === 'stroke') {
-    ctx.beginPath()
     ctx.lineCap = ctx.lineJoin = 'round'
     ctx.lineWidth = item.weight
     ctx.strokeStyle = item.color
-    for (const [x, y] of item.points) ctx.lineTo(x * item.w, y * item.h)
-    ctx.lineTo(item.points.at(-1)[0] * item.w + 0.01, item.points.at(-1)[1] * item.h)
-    ctx.stroke()
+    ctx.stroke(strokePath(item))
   } else drawArt(ctx, item)
   ctx.restore()
 }
 
 export function drawPage(canvas, book, index, images, scale = 1, visible = Infinity) {
   const page = book.pages[index]
-  canvas.width = Math.max(1, Math.round(book.width * scale))
-  canvas.height = Math.max(1, Math.round(page.height * scale))
+  const width = Math.max(1, Math.round(book.width * scale))
+  const height = Math.max(1, Math.round(page.height * scale))
+  if (canvas.width !== width) canvas.width = width
+  if (canvas.height !== height) canvas.height = height
   const ctx = canvas.getContext('2d')
-  ctx.scale(canvas.width / book.width, canvas.height / page.height)
+  ctx.save()
+  ctx.setTransform(width / book.width, 0, 0, height / page.height, 0, 0)
   ctx.fillStyle = page.paper
   ctx.fillRect(0, 0, book.width, page.height)
   const over = []
@@ -110,5 +122,6 @@ export function drawPage(canvas, book, index, images, scale = 1, visible = Infin
   if (book.signature) ctx.fillText(book.signature, Math.max(10, page.margin), y, book.width * 0.7)
   ctx.textAlign = 'right'
   if (book.numbers) ctx.fillText(String(index + 1), book.width - Math.max(10, page.margin), y)
+  ctx.restore()
   return canvas
 }

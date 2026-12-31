@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   newBook,
+  newPage,
   presets,
   layout,
   moveDivider,
@@ -13,6 +14,51 @@ import {
 import { compact, readBook } from '../src/comic/store.js'
 import { speechDefaults } from '../src/comic/speech.js'
 import { artDefaults } from '../src/comic/art.js'
+import { bookSnapshots } from '../src/comic/snapshots.js'
+
+test('comic snapshots share untouched pages and ink but isolate edits after undo', () => {
+  const book = newBook(presets[5])
+  const first = book.pages[0],
+    second = newPage(book)
+  book.pages.push(second)
+  const panel = first.panels[0]
+  panel.background = artDefaults('background')
+  panel.items.push({
+    type: 'stroke',
+    x: 2,
+    points: [
+      [0, 0],
+      [1, 1],
+    ],
+  })
+  const snapshots = bookSnapshots(book)
+  const before = snapshots.capture()
+  panel.items[0].x = 10
+  panel.background.scene = '공원'
+  book.shelf.push({ name: '장면', panel: clonePanel(panel) })
+  const after = snapshots.capture(first)
+  assert.equal(after.pages[1], before.pages[1])
+  assert.equal(after.pages[0].panels[0].items[0].points, panel.items[0].points)
+  assert.equal(before.pages[0].panels[0].items[0].x, 2)
+  assert.equal(before.pages[0].panels[0].background.scene, '침실')
+  assert.equal(before.shelf.length, 0)
+  book.pages.reverse()
+  assert.deepEqual(snapshots.capture().pages, [after.pages[1], after.pages[0]])
+  snapshots.restore(before)
+  book.pages[0].panels[0].cell[2] = 0.5
+  book.pages[0].panels[0].items.pop()
+  assert.equal(before.pages[0].panels[0].cell[2], 1)
+  assert.equal(before.pages[0].panels[0].items.length, 1)
+  snapshots.restore(after)
+  book.shelf.pop()
+  assert.equal(after.shelf.length, 1)
+  assert.equal(book.pages[0].panels[0].items[0].x, 10)
+  snapshots.invalidate()
+  for (const page of book.pages) page.panels[0].background = artDefaults('background')
+  const all = snapshots.capture(book.pages[0])
+  assert.equal(all.pages[1].panels[0].background.scene, '침실')
+  assert.equal(after.pages[1].panels[0].background, undefined)
+})
 
 test('layouts, custom gutters and split cuts keep art editable', () => {
   const book = newBook(presets[0]),

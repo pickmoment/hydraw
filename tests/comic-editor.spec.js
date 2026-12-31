@@ -12,6 +12,113 @@ async function launch(page) {
 const command = (page, cmd) => page.locator(`[data-cmd="${cmd}"]:visible`).first().click()
 const save = async (page) => JSON.parse(await downloadText(page, () => command(page, 'save')))
 
+test('quick sketch keeps every point without repainting the page during input', async ({ page }) => {
+  await launch(page)
+  await command(page, 'new')
+  await command(page, 'insert')
+  await command(page, 'quick')
+  const overlay = page.locator('.toon-overlay')
+  const box = await overlay.boundingBox()
+  await page.mouse.move(box.x + 60, box.y + 60)
+  await overlay.evaluate((el) => {
+    el.addEventListener('pointerdown', (e) => {
+      for (let i = 1; i <= 40; i++)
+        el.dispatchEvent(
+          new PointerEvent('pointermove', {
+            pointerId: e.pointerId,
+            clientX: e.clientX + i * 2,
+            clientY: e.clientY + i,
+          }),
+        )
+    })
+    const ctx = document.querySelector('.toon-canvas').getContext('2d')
+    const fill = ctx.fillRect.bind(ctx)
+    window.paints = 0
+    ctx.fillRect = (...args) => {
+      window.paints++
+      fill(...args)
+    }
+    window.resizes = 0
+    new MutationObserver((records) => (window.resizes += records.length)).observe(el, {
+      attributeFilter: ['width', 'height'],
+    })
+  })
+  await page.mouse.down()
+  await page.mouse.up()
+  const counts = await page.evaluate(() => [window.paints, window.resizes])
+  const book = await save(page)
+  expect(book.pages[0].panels[0].items[0].points).toHaveLength(41)
+  expect(counts).toEqual([1, 0])
+})
+
+test('releasing a divider before the next paint commits its last position exactly once', async ({
+  page,
+}) => {
+  await launch(page)
+  await command(page, 'new')
+  await command(page, 'frames')
+  await command(page, 'layout:2')
+  const overlay = page.locator('.toon-overlay')
+  await overlay.evaluate((el) => {
+    el.addEventListener(
+      'pointerdown',
+      (e) => {
+        for (const dy of [20, 40, 60]) {
+          el.dispatchEvent(
+            new PointerEvent('pointermove', {
+              pointerId: e.pointerId,
+              clientX: e.clientX,
+              clientY: e.clientY + dy,
+            }),
+          )
+        }
+        el.dispatchEvent(new PointerEvent('pointerup', { pointerId: e.pointerId }))
+      },
+      { once: true },
+    )
+  })
+  await overlay.click()
+  const { height } = await overlay.boundingBox()
+  const [sheet] = (await save(page)).pages
+  const [top, bottom] = sheet.panels
+  expect(top.cell[3]).toEqual(bottom.cell[1])
+  expect((top.y + top.h + bottom.y) / 2 / sheet.height).toBeCloseTo(0.5 + 60 / height)
+  await command(page, 'undo')
+  expect((await save(page)).pages[0].panels[0].cell[3]).toBe(0.5)
+})
+
+test('webtoon navigation reuses scene slots and refreshes all backgrounds on undo and redo', async ({
+  page,
+}) => {
+  await launch(page)
+  await page.locator('[data-format="5"]').click()
+  await command(page, 'demo')
+  const first = page.locator('.toon-scene[data-scene="0"]')
+  const second = page.locator('.toon-scene[data-scene="1"]')
+  const slot = await first.elementHandle()
+  await command(page, 'next')
+  expect(await slot.evaluate((el) => el.isConnected)).toBe(true)
+  await expect(first).toHaveAttribute('role', 'button')
+  await expect(second.locator('.toon-sheet')).toBeVisible()
+  await command(page, 'frames')
+  await page.locator('[data-key=gap]').fill('400')
+  await page.locator('[data-key=gap]').press('Enter')
+  await expect
+    .poll(() => second.evaluate((el) => parseFloat(el.style.marginBottom) / el.clientWidth))
+    .toBeCloseTo(0.5)
+  await command(page, 'sampleBackground')
+  await page.getByLabel('장소', { exact: true }).selectOption('우주')
+  await command(page, 'allBg')
+  const backgrounds = async () => (await save(page)).pages.map((p) => p.panels[0].background?.scene)
+  expect(await backgrounds()).toEqual(Array(4).fill('우주'))
+  await command(page, 'undo')
+  expect((await backgrounds())[0]).toBe('침실')
+  await command(page, 'redo')
+  expect(await backgrounds()).toEqual(Array(4).fill('우주'))
+  await command(page, 'prev')
+  await expect(page.locator('.toon-layers')).toContainText('우주')
+})
+
 test('comic demo opens from the workspace navigation with four editable illustrated panels', async ({
   page,
 }) => {
